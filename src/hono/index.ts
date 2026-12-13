@@ -72,7 +72,6 @@ export type { GnapAuth, GnapAuthRefreshErrorHook } from "./session";
 
 declare module "hono" {
   interface ContextVariableMap {
-    gnapAuthConfig: GnapAuthConfig;
     gnapAuth: GnapAuth | null;
     gnapAuthCookie: string;
     gnapAuthRefreshErrorHook?: GnapAuthRefreshErrorHook;
@@ -155,7 +154,7 @@ const pollPending = async (
 
   if (answer.token !== undefined) {
     dropSessionCookie(c, config, pointerName);
-    await saveSession(c, config, answer.token, undefined, answer.continue);
+    await saveSession(c, config, { token: answer.token, continue: answer.continue });
 
     return "approved";
   }
@@ -202,7 +201,7 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
   }
 
   const accessItems = access instanceof Function ? await access(c) : access;
-  const fingerprint = await grantFingerprint(endpoint, accessItems, redirectUri);
+  const fingerprint = await grantFingerprint({ endpoint, access: accessItems, redirectUri });
   // The browser is already waiting on a grant (a second tab, a reload): the same interaction, not a second grant.
   const waiting = await readPendingPointer(c, config, fingerprint);
 
@@ -231,7 +230,7 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
   }
 
   if (granted.token !== undefined) {
-    await saveSession(c, config, granted.token, undefined, granted.continue);
+    await saveSession(c, config, { token: granted.token, continue: granted.continue });
 
     return undefined;
   }
@@ -338,7 +337,7 @@ export const processGnapCallback = async (c: Context): Promise<Response> => {
   try {
     const done = await continueGrant(wire, { uri: state.cu, token: state.ct }, interactRef, state.nb);
 
-    await saveSession(c, config, done.token, undefined, done.continue);
+    await saveSession(c, config, { token: done.token, continue: done.continue });
   } catch (error) {
     if (!(error instanceof GnapAuthError)) throw error;
 

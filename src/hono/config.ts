@@ -274,8 +274,11 @@ export const createKeyImporter = (): KeyImporter => {
 
 const defaultKeyImporter = createKeyImporter();
 
-export const setConfig = (c: Context, config: GnapAuthConfig, importer: KeyImporter): void => {
-  if (c.get("gnapAuthConfig") !== undefined) throw httpError(500, "GNAP auth is already configured");
+/** Each request's resolved configuration. Not on `c.var`: an app could `c.set` a config there that skipped the defaults. */
+const configs = new WeakMap<Context, Resolved>();
+
+export const setConfig = (c: Context, config: GnapAuthConfig, importer: KeyImporter): Resolved => {
+  if (configs.has(c)) throw httpError(500, "GNAP auth is already configured");
 
   const ev = env<GnapAuthEnv>(c);
   // An empty (or blank) variable is not set: `Number("")` is 0, which would rotate the token on every request.
@@ -334,7 +337,9 @@ export const setConfig = (c: Context, config: GnapAuthConfig, importer: KeyImpor
     ...(privateJwk !== undefined && { privateJwk }),
   };
 
-  c.set("gnapAuthConfig", resolved);
+  configs.set(c, resolved);
+
+  return resolved;
 };
 
 export type Resolved = GnapAuthConfig & {
@@ -350,12 +355,7 @@ export type Resolved = GnapAuthConfig & {
   readonly importKey: KeyImporter;
 };
 
-export const getConfig = (c: Context): Resolved => {
-  if (c.get("gnapAuthConfig") === undefined) setConfig(c, {}, defaultKeyImporter);
-
-  // SAFETY: setConfig above stores the defaulted fields.
-  return c.get("gnapAuthConfig") as Resolved;
-};
+export const getConfig = (c: Context): Resolved => configs.get(c) ?? setConfig(c, {}, defaultKeyImporter);
 
 export const nowSeconds = (config: GnapAuthConfig): number =>
   Math.floor((config.clock?.() ?? new Date()).getTime() / 1000);

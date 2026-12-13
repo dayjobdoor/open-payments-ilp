@@ -83,7 +83,13 @@ export type PendingPoll = {
   nb: number;
 };
 
-const credentialSchema = Schema.Struct({ uri: Schema.String, token: Schema.String });
+const credentialSchema: Schema.Codec<Credential> = Schema.Struct({ uri: Schema.String, token: Schema.String });
+
+const pendingPollSchema: Schema.Codec<PendingPoll> = Schema.Struct({
+  cu: Schema.String,
+  ct: Schema.String,
+  nb: Schema.Number,
+});
 
 const gnapAuthSchema: Schema.Codec<GnapAuth> = Schema.Struct({
   accessToken: Schema.String,
@@ -110,7 +116,7 @@ const pendingPointerSchema: Schema.Codec<PendingPointer> = Schema.Struct({
   fp: Schema.String,
   ru: Schema.optionalKey(Schema.String),
   stexp: Schema.Number,
-  poll: Schema.optionalKey(Schema.Struct({ cu: Schema.String, ct: Schema.String, nb: Schema.Number })),
+  poll: Schema.optionalKey(pendingPollSchema),
 });
 
 export const STATE_SECONDS = 600;
@@ -143,13 +149,22 @@ const withoutQuery = (url: string): string => {
   return bare.toString();
 };
 
-/** Stores a session: seals it into the cookie, and remembers the value to re-set it after the handler ran. */
+/**
+ * Stores a session: seals it into the cookie, and remembers the value to re-set it after the handler ran. `previous`
+ * is the session a rotated `token` replaces; `continue` the grant's credential, when the response carried one.
+ */
 export const saveSession = async (
   c: Context,
   config: Resolved,
-  token: IssuedToken,
-  previous: GnapAuth | undefined,
-  continueCredential: Credential | undefined,
+  {
+    token,
+    previous,
+    continue: continueCredential,
+  }: {
+    readonly token: IssuedToken;
+    readonly previous?: GnapAuth;
+    readonly continue?: Credential | undefined;
+  },
 ): Promise<GnapAuth> => {
   const now = nowSeconds(config);
   // Rotate before the token expires, with a margin; never later than the refresh interval.
@@ -220,11 +235,15 @@ export const readPending = (config: Resolved, cookie: string): Promise<PendingSt
  * What a grant request asked for, as a short text: a pending grant is only reused by a request that would ask for the
  * same (another path of the app may need other access).
  */
-export const grantFingerprint = async (
-  endpoint: string,
-  access: ReadonlyArray<GrantRequestAccessItem>,
-  redirectUri: string,
-): Promise<string> => encodeBase64Url(await sha256(utf8Encode(JSON.stringify([endpoint, access, redirectUri]))));
+export const grantFingerprint = async ({
+  endpoint,
+  access,
+  redirectUri,
+}: {
+  readonly endpoint: string;
+  readonly access: ReadonlyArray<GrantRequestAccessItem>;
+  readonly redirectUri: string;
+}): Promise<string> => encodeBase64Url(await sha256(utf8Encode(JSON.stringify([endpoint, access, redirectUri]))));
 
 /** Writes the pointer cookie, scoped like the session, until `pointer.stexp`; `false` when it does not fit. */
 const setPointer = async (c: Context, config: Resolved, pointer: PendingPointer): Promise<boolean> => {
@@ -413,7 +432,7 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
       try {
         const wire = await resolveWire(config);
 
-        session = await saveSession(c, config, await rotateOnce(wire, session.manage), session, undefined);
+        session = await saveSession(c, config, { token: await rotateOnce(wire, session.manage), previous: session });
       } catch (error) {
         if (!(error instanceof GnapAuthError)) throw error;
         c.set("gnapAuth", null);
