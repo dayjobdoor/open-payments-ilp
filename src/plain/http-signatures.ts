@@ -25,6 +25,7 @@ export {
 } from "../http-signatures/structured-fields";
 export { SIGNATURE_REPLAY_WINDOW_SECONDS, type VerifiedSignature } from "../http-signatures/verify";
 export { type SignOptions, type SigningKey } from "../http-signatures/sign";
+export { type PrivateKeyInput } from "../http-signatures/keys";
 
 /** Builds the RFC 9421 signature base; throws `HttpSignatureError` for a missing header or an invalid component. */
 export const createSignatureBase: Sync<typeof signatureBase.createSignatureBase> = sync(
@@ -50,41 +51,11 @@ export const importEd25519PrivateKeyPem: Task<typeof keys.importEd25519PrivateKe
   keys.importEd25519PrivateKeyPem,
 );
 export const exportPublicJwk: Task<typeof keys.exportPublicJwk> = task(keys.exportPublicJwk);
+/** Resolves a private `CryptoKey`, JWK or PKCS#8 PEM string to a signing key; rejects with `HttpSignatureError`. */
+export const importPrivateKey: Task<typeof keys.importPrivateKey> = task(keys.importPrivateKey);
 export const createContentDigest: Task<typeof digest.createContentDigest> = task(digest.createContentDigest);
 export const verifyContentDigest: Task<typeof digest.verifyContentDigest> = task(digest.verifyContentDigest);
 export const signRequest: Task<typeof signing.signRequest> = task(signing.signRequest);
-
-/** An Ed25519 private key as a WebCrypto key, a private JWK, or a PKCS#8 PEM string. */
-export type PrivateKeyInput = CryptoKey | JsonWebKey | string;
-
-const isEd25519PrivateCryptoKey = (key: unknown): key is CryptoKey => {
-  if (typeof key !== "object" || key === null) return false;
-  // Where the runtime has `CryptoKey`, only its instances count; without that global the shape decides.
-  if (typeof CryptoKey === "function" && !(key instanceof CryptoKey)) return false;
-  // SAFETY: `key` is a non-null object; its two members are read as `unknown` and checked below.
-  const { type, algorithm } = key as { type?: unknown; algorithm?: { name?: unknown } };
-
-  return type === "private" && algorithm?.name === "Ed25519";
-};
-
-const isJwk = (key: unknown): key is JsonWebKey =>
-  typeof key === "object" && key !== null && "kty" in key && typeof key.kty === "string";
-
-/**
- * Resolves a {@link PrivateKeyInput} to a signing `CryptoKey`. Only an Ed25519 private `CryptoKey`, a JWK (it has a
- * string `kty`) or a PEM string is accepted; anything else (a Node `KeyObject`, a public key) rejects with
- * `HttpSignatureError` reason `malformed`.
- */
-export const importPrivateKey = async (key: PrivateKeyInput): Promise<CryptoKey> => {
-  if (typeof key === "string") return importEd25519PrivateKeyPem(key);
-  if (isEd25519PrivateCryptoKey(key)) return key;
-  if (isJwk(key)) return importEd25519PrivateJwk(key);
-
-  throw new HttpSignatureError({
-    reason: "malformed",
-    message: "Private key must be an Ed25519 private CryptoKey, a private JWK or a PKCS#8 PEM string",
-  });
-};
 
 type VerifyOptions = Parameters<typeof verification.verifyRequest>[1];
 

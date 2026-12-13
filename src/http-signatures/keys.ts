@@ -151,6 +151,43 @@ export const importEd25519PrivateKeyPem: (pem: string) => Effect.Effect<CryptoKe
   });
 };
 
+/** An Ed25519 private key as a WebCrypto key, a private JWK, or a PKCS#8 PEM string. */
+export type PrivateKeyInput = CryptoKey | JsonWebKey | string;
+
+const isEd25519PrivateCryptoKey = (key: unknown): key is CryptoKey => {
+  if (typeof key !== "object" || key === null) return false;
+  // Where the runtime has `CryptoKey`, only its instances count; without that global the shape decides.
+  if (typeof CryptoKey === "function" && !(key instanceof CryptoKey)) return false;
+  // SAFETY: `key` is a non-null object; its two members are read as `unknown` and checked below.
+  const { type, algorithm } = key as { type?: unknown; algorithm?: { name?: unknown } };
+
+  return type === "private" && algorithm?.name === "Ed25519";
+};
+
+const isJwk = (key: unknown): key is JsonWebKey =>
+  typeof key === "object" && key !== null && "kty" in key && typeof key.kty === "string";
+
+/**
+ * Resolves a {@link PrivateKeyInput} to a signing `CryptoKey`: a PEM string through
+ * {@link importEd25519PrivateKeyPem}, a JWK (it has a string `kty`) through {@link importEd25519PrivateJwk}, and an
+ * Ed25519 private `CryptoKey` as it is.
+ *
+ * Fails with `HttpSignatureError` (`malformed`) for anything else (a Node `KeyObject`, a public key) and as the import
+ * it delegates to.
+ */
+export const importPrivateKey: (key: PrivateKeyInput) => Effect.Effect<CryptoKey, HttpSignatureError> = (key) => {
+  if (typeof key === "string") return importEd25519PrivateKeyPem(key);
+  if (isEd25519PrivateCryptoKey(key)) return Effect.succeed(key);
+  if (isJwk(key)) return importEd25519PrivateJwk(key);
+
+  return Effect.fail(
+    new HttpSignatureError({
+      reason: "malformed",
+      message: "Private key must be an Ed25519 private CryptoKey, a private JWK or a PKCS#8 PEM string",
+    }),
+  );
+};
+
 /**
  * Exports the public half of an Ed25519 key as a minimal JWK (`kty`, `crv`, `x`). Works for public keys and for
  * extractable private keys (e.g. from `generateEd25519KeyPair`). With `keyId`, returns the JWK Open Payments

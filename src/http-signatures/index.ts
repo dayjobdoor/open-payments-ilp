@@ -15,6 +15,8 @@ export {
   importEd25519PrivateJwk,
   importEd25519PrivateKeyPem,
   importEd25519PublicJwk,
+  importPrivateKey,
+  type PrivateKeyInput,
 } from "./keys";
 
 export { signRequest, type SignOptions, type SigningKey } from "./sign";

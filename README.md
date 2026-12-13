@@ -70,7 +70,7 @@ your code, shaped after `ilp-packet`, `ilp-protocol-ildcp`, `@interledger/http-s
 | ---------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `/plain/ilp`, `/plain/ildcp`       | `/ilp`, `/ildcp`                     | Codecs return the value or throw `IlpCodecError`; `postPrepare` returns a `Promise`.            |
 | `/plain/stream`                    | `/stream`                            | Crypto and receiver return `Promise`; `accept()` / `temporaryDecline()` / `finalDecline()` too. |
-| `/plain/http-signatures`           | `/http-signatures`                   | `Promise`s; `resolveKey` is a plain (async) function; `importPrivateKey` takes key, JWK or PEM. |
+| `/plain/http-signatures`           | `/http-signatures`                   | `Promise`s; `resolveKey` is a plain (async) function.                                           |
 | `/plain/open-payments`             | `/open-payments`                     | `await createAuthenticatedClient(...)`; every route returns a `Promise`, and so do `startPayment`, `finishPayment` and `payWithGrant`, which take a client made by this entry. |
 | `/plain/webhooks`                  | `/webhooks`                          | Sign and verify return `Promise`s; `canonicalizeJson` throws `WebhookError`.                    |
 | `/plain/gnap`                      | `/gnap`                              | Digest helpers return `Promise`s; client-field parsers throw `GnapClientFieldError`.            |
@@ -249,6 +249,7 @@ the time from its `clock` option (default `new Date()`); its other options are `
 covered by a matching `Content-Digest`) and `forbidAlg` (default `false`: refuse an explicit `alg` parameter, as RFC 9635 §7.3.1 does for GNAP).
 `HttpSignatureError` has an optional `cause`: what actually went wrong underneath a `resolveKey` failure.
 `importEd25519PrivateKeyPem` imports a PKCS#8 PEM, `importEd25519PrivateJwk` a private JWK and `importEd25519PublicJwk` a public one;
+`importPrivateKey(key)` takes any of a private `CryptoKey`, a private JWK or a PEM string (`PrivateKeyInput`) and returns the signing key;
 `exportPublicJwk(key, { keyId })` returns the publishable
 Open Payments JWK (`kid`, `alg: "EdDSA"`, `kty`, `crv`, `x`) of a public key or of an extractable private key (from `generateEd25519KeyPair`): the two
 private imports are not extractable, so it fails with `malformed` on them, and the JWK of a PEM key has to come from elsewhere. A server that enforces once-only `nonce`s must remember

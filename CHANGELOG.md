@@ -14,6 +14,7 @@ releases may contain breaking changes.
 - **Fix, `/hono`:** `refreshInterval` (and `GNAP_AUTH_REFRESH_INTERVAL`) must be finite and at most 34 560 000 seconds; `Infinity` passed and wrote a session cookie that never opened again, logging the user out on the next request. `requestTimeoutMs` must be an integer of at most 2 147 483 647; a fraction or larger value made Node's timer throw or fire after 1 ms.
 - **Fix, `/gnap/server`:** a failing `body.cancel()` after a successful interaction push no longer reports the push as `request failed`.
 - **Fix, `/open-payments`:** a fractional `requestTimeoutMs` fails with `invalid-request` before anything is sent, as documented; on Node it made `AbortSignal.timeout` throw inside the request, reported as a retried `transport` error.
+- `/http-signatures`: `importPrivateKey` and `PrivateKeyInput`, as in `/plain/http-signatures`, returning an `Effect`. The plain function wraps it; its behaviour is unchanged.
 - `/open-payments`: `Client` takes `display` (new `ClientDisplay` type) and `AccessOutgoing` takes `cardAuthorization`. `PublicIncomingPayment` and `DIDDocument` keep their previous shapes, as in `@interledger/open-payments` 7.4.1.
 
 ## 0.1.0-alpha.4 (2026-12-14)

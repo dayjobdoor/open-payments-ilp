@@ -3,10 +3,10 @@ import * as effect from "../../src/http-signatures";
 import * as plain from "../../src/plain/http-signatures";
 
 describe("/plain/http-signatures mirrors /http-signatures", () => {
-  it("exports every name of /http-signatures, plus importPrivateKey, which README documents", () => {
+  it("exports every name of /http-signatures and nothing else", () => {
     const names = (module: object): string[] => Object.keys(module).sort();
 
-    expect(names(plain).filter((name) => !(name in effect))).toEqual(["importPrivateKey"]);
+    expect(names(plain).filter((name) => !(name in effect))).toEqual([]);
     expect(names(effect).filter((name) => !(name in plain))).toEqual([]);
   });
 
