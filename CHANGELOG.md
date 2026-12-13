@@ -3,6 +3,14 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
+## Unreleased
+
+- `/gnap/server`: the interaction endpoints (`/interact/*`, the `/grant/*` routes of the identity provider and
+  `getInteraction`) read the interaction columns of a stored grant together. A row that has some of them but not all
+  (a finish URI without the client's nonce, no `interact_ref`, no expiry), which only a faulty custom `GnapStore` can
+  produce, is now an unknown interaction (`404`, `400` at `GET /interact/:id/:nonce`) instead of being finished with
+  empty nonces.
+
 ## 0.1.0-beta.1 (2026-12-14)
 
 - `0.1.0-beta.0` was never published: this is the first beta on npm, and it holds everything below.

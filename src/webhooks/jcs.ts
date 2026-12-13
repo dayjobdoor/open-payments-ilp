@@ -95,11 +95,9 @@ function serialize(root: JsonValue): Result.Result<string, WebhookError> {
   const stack: Frame[] = [];
   const ancestors = new Set<object>();
   let failure = open(root, out, stack, ancestors);
+  let frame: Frame | undefined;
 
-  while (failure === undefined && stack.length > 0) {
-    // SAFETY: the loop condition guarantees a frame.
-    const frame = stack[stack.length - 1]!;
-
+  while (failure === undefined && (frame = stack.at(-1)) !== undefined) {
     if (frame.kind === "array") {
       const elements = frame.container;
 

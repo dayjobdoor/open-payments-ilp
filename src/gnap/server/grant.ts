@@ -22,6 +22,7 @@ import {
   type IssuedToken,
 } from "./core";
 import { decodeJson, fail, noContent, readBody, respond, type ParamHandler } from "./http";
+import { interactionOf } from "./interaction";
 import type { GrantPatch, GrantRecord, TokenRequest } from "./store";
 
 const tokenBody = Schema.Struct({
@@ -331,18 +332,22 @@ const accessTokenField = (grant: GrantRecord, issued: ReadonlyArray<IssuedToken>
       ? {}
       : { access_token: issued[0].token };
 
-/** `interact` and `continue` of a grant waiting for its owner. */
-const pendingResponse = (core: Core, grant: GrantRecord, continueToken: string): PendingGrant => {
-  const redirect = new URL(`${core.baseUrl}/interact/${grant.interactId}/${grant.interactNonce}`);
+/** `interact` and `continue` of a grant waiting for its owner; the grant was just written with its interaction. */
+const pendingResponse = (core: Core, grant: GrantRecord, continueToken: string): Effect.Effect<PendingGrant> => {
+  const interaction = interactionOf(grant);
+
+  if (interaction === null) return Effect.die(new Error("an interactive grant was stored without its interaction"));
+
+  const redirect = new URL(`${core.baseUrl}/interact/${interaction.id}/${interaction.nonce}`);
   const client = grant.client ?? "";
 
   redirect.searchParams.set("clientName", URL.canParse(client) ? new URL(client).hostname : client);
   redirect.searchParams.set("clientUri", client);
 
-  return {
-    interact: { redirect: redirect.toString(), finish: grant.interactNonce ?? "" },
+  return Effect.succeed({
+    interact: { redirect: redirect.toString(), finish: interaction.nonce },
     continue: continueBlock(core, grant, continueToken, core.waitSeconds),
-  };
+  });
 };
 
 const createGrantResponse = (core: Core, request: Request, tenantId: string | undefined) =>
@@ -404,7 +409,7 @@ const createGrantResponse = (core: Core, request: Request, tenantId: string | un
       });
     }
 
-    return Response.json(pendingResponse(core, grant, continueToken));
+    return Response.json(yield* pendingResponse(core, grant, continueToken));
   });
 
 /**
@@ -636,7 +641,7 @@ const modifyGrant = (core: Core, request: Request, continueId: string) =>
         ? Effect.succeed(patch)
         : fail(401, "request_denied", "grant cannot be modified");
 
-    if (interactive) return Response.json(pendingResponse(core, yield* updateGrant(core, grant, decide), token));
+    if (interactive) return Response.json(yield* pendingResponse(core, yield* updateGrant(core, grant, decide), token));
 
     // Approved at once: like a first request, the token(s) come back now. Issued first, undone when the claim is lost.
     const issued = yield* issueGrantTokens(core, { ...grant, ...patch });

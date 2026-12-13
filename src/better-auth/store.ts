@@ -2,15 +2,26 @@
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import * as Effect from "effect/Effect";
 import type { GnapStore, GrantRecord, TokenRecord } from "../gnap/server/index";
-
-const GRANT_DATES: ReadonlyArray<string> = ["interactExpiresAt", "lastContinuedAt", "createdAt", "updatedAt"];
-
-const TOKEN_DATES: ReadonlyArray<string> = ["expiresAt", "revokedAt", "createdAt"];
+import { gnapSchema } from "./schema";
 
 type Row = Record<string, unknown>;
 
-/** The `json` columns of the grant table (see `gnapSchema`). */
-const GRANT_JSON: ReadonlyArray<string> = ["jwk", "access", "subject"];
+/** The columns of `model` that `gnapSchema` declares with `type`; throws at module load when there are none. */
+const columns = (model: "gnapGrant" | "gnapAccessToken", type: "date" | "json"): ReadonlyArray<string> => {
+  const names = Object.entries(gnapSchema[model]?.fields ?? {})
+    .filter(([, field]) => field.type === type)
+    .map(([name]) => name);
+
+  if (names.length === 0) throw new Error(`gnapSchema declares no ${type} column on ${model}`);
+
+  return names;
+};
+
+const GRANT_DATES = columns("gnapGrant", "date");
+
+const TOKEN_DATES = columns("gnapAccessToken", "date");
+
+const GRANT_JSON = columns("gnapGrant", "json");
 
 /**
  * `GnapStore` timestamps are epoch milliseconds; the tables use `date` columns. A `json` column gets its value as JSON

@@ -159,10 +159,17 @@ const isEd25519PrivateCryptoKey = (key: unknown): key is CryptoKey => {
   if (typeof key !== "object" || key === null) return false;
   // Where the runtime has `CryptoKey`, only its instances count; without that global the shape decides.
   if (typeof CryptoKey === "function" && !(key instanceof CryptoKey)) return false;
-  // SAFETY: `key` is a non-null object; its two members are read as `unknown` and checked below.
-  const { type, algorithm } = key as { type?: unknown; algorithm?: { name?: unknown } };
+  if (!("type" in key) || !("algorithm" in key)) return false;
 
-  return type === "private" && algorithm?.name === "Ed25519";
+  const { type, algorithm } = key;
+
+  return (
+    type === "private" &&
+    typeof algorithm === "object" &&
+    algorithm !== null &&
+    "name" in algorithm &&
+    algorithm.name === "Ed25519"
+  );
 };
 
 const isJwk = (key: unknown): key is JsonWebKey =>

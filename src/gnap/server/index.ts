@@ -163,16 +163,17 @@ export function createGnapServer(config: GnapServerConfig): GnapServer {
   const match = (path: string, segments: ReadonlyArray<string>): Params | null => {
     const pattern = path === "" ? [] : path.split("/");
     const params: Params = { id: "", nonce: "", choice: "", tenantId: "" };
+    const isParam = (name: string): name is keyof Params => Object.hasOwn(params, name);
 
     if (pattern.length !== segments.length) return null;
 
     for (const [index, part] of pattern.entries()) {
       const segment = segments[index] ?? "";
 
-      if (part.startsWith(":")) {
-        // SAFETY: `part` is one of the `:id` / `:nonce` / `:choice` / `:tenantId` placeholders of the route table above.
-        params[part.slice(1) as keyof Params] = segment;
-      } else if (part !== segment) return null;
+      const name = part.slice(1);
+
+      if (part.startsWith(":") && isParam(name)) params[name] = segment;
+      else if (part !== segment) return null;
     }
 
     return params;

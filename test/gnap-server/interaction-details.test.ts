@@ -18,6 +18,26 @@ describe("getInteraction", () => {
     });
   });
 
+  it("reports finish: false for a client that polls", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+
+    await seedGrant(h, { state: "PENDING", finishUri: null, clientNonce: null });
+
+    expect(await details(h)).toMatchObject({ _tag: "Success", success: { state: "PENDING", finish: false } });
+  });
+
+  it.each<[string, Parameters<typeof seedGrant>[1]]>([
+    ["a finish URI without the client's nonce", { clientNonce: null }],
+    ["no interact_ref", { interactRef: null }],
+    ["no expiry", { interactExpiresAt: null }],
+  ])("answers 404 unknown_interaction for a stored row with %s", async (_, broken) => {
+    const h = await createServerHarness({ unvalidated: true });
+
+    await seedGrant(h, { state: "PENDING", ...broken });
+
+    expect(await details(h)).toMatchObject({ _tag: "Failure", failure: { status: 404, code: "unknown_interaction" } });
+  });
+
   it("answers 404 unknown_interaction for another nonce and for a revoked grant", async () => {
     const h = await createServerHarness({ unvalidated: true });
 

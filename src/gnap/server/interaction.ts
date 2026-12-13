@@ -14,27 +14,83 @@ interface InteractionParams {
   readonly nonce: string;
 }
 
+/**
+ * The interaction columns of a grant, read once. The server writes them together, so a row with only some of them
+ * (a store that dropped one) is refused as an unknown interaction instead of being finished with empty nonces.
+ */
+export interface Interaction {
+  readonly id: string;
+  readonly nonce: string;
+  readonly ref: string;
+  /** Epoch milliseconds. */
+  readonly expiresAt: number;
+  /** How the client hears the outcome; `null` when it polls. */
+  readonly finish: InteractionFinish | null;
+}
+
+interface InteractionFinish {
+  /** `redirect` sends the owner's browser to `uri`; `push` POSTs the result there (RFC 9635 §2.5.2.2). */
+  readonly method: "redirect" | "push";
+  readonly uri: string;
+  readonly clientNonce: string;
+  readonly hashMethod: NonNullable<GrantRecord["finishHashMethod"]>;
+}
+
+/** The {@link Interaction} of `grant`, or `null` when its interaction columns are absent or incomplete. */
+export const interactionOf = (grant: GrantRecord): Interaction | null => {
+  const { interactId: id, interactNonce: nonce, interactRef: ref, interactExpiresAt: expiresAt } = grant;
+
+  if (id === null || nonce === null || ref === null || expiresAt === null) return null;
+  if (grant.finishUri === null) return { id, nonce, ref, expiresAt, finish: null };
+  if (grant.clientNonce === null) return null;
+
+  return {
+    id,
+    nonce,
+    ref,
+    expiresAt,
+    finish: {
+      method: grant.finishMethod === "push" ? "push" : "redirect",
+      uri: grant.finishUri,
+      clientNonce: grant.clientNonce,
+      hashMethod: grant.finishHashMethod ?? "sha-256",
+    },
+  };
+};
+
+/** An interaction found by `interactId` + `nonce`, with the wallet address of the client the owner is asked about. */
+interface Found {
+  readonly grant: GrantRecord;
+  readonly interaction: Interaction;
+  readonly client: string;
+}
+
 /** The interaction `interactId` + `nonce` name, whatever state its grant is in. */
 const findInteraction = (
   core: Core,
   interactId: string,
   nonce: string,
   status = 404,
-): Effect.Effect<GrantRecord, GnapRouteError> =>
+): Effect.Effect<Found, GnapRouteError> =>
   Effect.gen(function* () {
     const grant = yield* core.store.findGrant("interactId", interactId);
+    const interaction = grant === null ? null : interactionOf(grant);
 
     if (
       grant === null ||
-      grant.interactNonce === null ||
+      interaction === null ||
       grant.client === null ||
-      !constantTimeEqualText(nonce, grant.interactNonce)
+      !constantTimeEqualText(nonce, interaction.nonce)
     ) {
       return yield* fail(status, "unknown_interaction", "unknown interaction");
     }
 
-    return grant;
+    return { grant, interaction, client: grant.client };
   });
+
+/** The finish of a client the owner's browser is sent back to; `null` for a client that polls or is pushed. */
+const redirectFinish = (interaction: Interaction): InteractionFinish | null =>
+  interaction.finish?.method === "redirect" ? interaction.finish : null;
 
 /**
  * Whether `current` is still the interaction `seen` was read from. A `PATCH /continue/:id` keeps a grant `PENDING` but
@@ -44,8 +100,7 @@ const findInteraction = (
 const sameInteraction = (current: GrantRecord, seen: GrantRecord): boolean =>
   current.interactId === seen.interactId && current.interactNonce === seen.interactNonce;
 
-const isExpired = (core: Core, grant: GrantRecord): boolean =>
-  grant.interactExpiresAt !== null && core.now() > grant.interactExpiresAt;
+const isExpired = (core: Core, interaction: Interaction): boolean => core.now() > interaction.expiresAt;
 
 /** What the owner decided (Rafiki's interaction state), whether or not `/finish` has recorded it on the grant yet. */
 const decisionOf = (state: GrantState): InteractionDetails["state"] =>
@@ -55,14 +110,14 @@ const decisionOf = (state: GrantState): InteractionDetails["state"] =>
       ? "DENIED"
       : "PENDING";
 
-const detailsOf = (grant: GrantRecord): InteractionDetails => ({
+const detailsOf = ({ grant, interaction, client }: Found): InteractionDetails => ({
   grantId: grant.id,
-  client: grant.client ?? "",
+  client,
   access: grant.access,
   ...(grant.subject !== null && { subject: grant.subject }),
   state: decisionOf(grant.state),
-  finish: grant.finishUri !== null,
-  expiresAt: new Date(grant.interactExpiresAt ?? grant.createdAt).toISOString(),
+  finish: interaction.finish !== null,
+  expiresAt: new Date(interaction.expiresAt).toISOString(),
 });
 
 /** The client's finish URI with `result` (and `message`) set; a query parameter of that name already on it is replaced. */
@@ -77,25 +132,22 @@ const finishWith = (finishUri: string, result: string, message?: string): string
 };
 
 /** The `interact_ref` and the `hash` that proves the server, the payload of a finish redirect or push. */
-const finishPayload = (core: Core, grant: GrantRecord) =>
-  Effect.gen(function* () {
-    const interactRef = grant.interactRef ?? "";
-
-    const hash = yield* computeInteractionHash({
-      clientNonce: grant.clientNonce ?? "",
-      serverNonce: grant.interactNonce ?? "",
-      interactRef,
+const finishPayload = (core: Core, { grant, interaction }: Found, finish: InteractionFinish) =>
+  Effect.map(
+    computeInteractionHash({
+      clientNonce: finish.clientNonce,
+      serverNonce: interaction.nonce,
+      interactRef: interaction.ref,
       grantEndpoint: grantEndpoint(core, grant),
       encoding: core.config.finishHashEncoding ?? "base64",
-      ...(grant.finishHashMethod !== null && { method: grant.finishHashMethod }),
-    });
-
-    return { interactRef, hash };
-  });
+      method: finish.hashMethod,
+    }),
+    (hash) => ({ interactRef: interaction.ref, hash }),
+  );
 
 /** The client's finish redirect for an approved interaction: `interact_ref` and the `hash` that proves the server. */
-const approvedRedirect = (core: Core, grant: GrantRecord, finishUri: string): Effect.Effect<string> =>
-  Effect.map(finishPayload(core, grant), (payload) => buildFinishUrl(finishUri, payload));
+const approvedRedirect = (core: Core, found: Found, finish: InteractionFinish): Effect.Effect<string> =>
+  Effect.map(finishPayload(core, found, finish), (payload) => buildFinishUrl(finish.uri, payload));
 
 /**
  * `finish.method: "push"` (RFC 9635 §4.2.2): hands the client the finish payload in one `POST`. A delivery that fails
@@ -103,10 +155,10 @@ const approvedRedirect = (core: Core, grant: GrantRecord, finishUri: string): Ef
  * refused polling), so with `interactionBinding` the bound browser's next visit to `/finish` delivers it again. Without
  * a binding nothing repeats it, and the client starts a new grant.
  */
-const pushFinish = (core: Core, grant: GrantRecord, finishUri: string) =>
+const pushFinish = (core: Core, found: Found, finish: InteractionFinish) =>
   Effect.gen(function* () {
-    const { interactRef, hash } = yield* finishPayload(core, grant);
-    const failure = yield* postFinish(core.config.fetch, finishUri, { hash, interact_ref: interactRef });
+    const { interactRef, hash } = yield* finishPayload(core, found, finish);
+    const failure = yield* postFinish(core.config.fetch, finish.uri, { hash, interact_ref: interactRef });
 
     if (failure !== null) {
       yield* Effect.suspend(
@@ -158,9 +210,9 @@ const matchesBinding = (grant: GrantRecord, presented: string | undefined) =>
  * secret in a cookie, and only its hash is stored. A later visit keeps (re-sets) the secret it presents, and gets none
  * when another browser bound first. Returns the `Set-Cookie` value, or `null` for an unbound visit.
  */
-const bindBrowser = (core: Core, request: Request, grant: GrantRecord) =>
+const bindBrowser = (core: Core, request: Request, { grant, interaction }: Found) =>
   Effect.gen(function* () {
-    const interactId = grant.interactId ?? "";
+    const interactId = interaction.id;
     const presented = cookieValue(request, bindingCookieName(interactId));
 
     if (grant.interactBinding !== undefined && grant.interactBinding !== null) {
@@ -188,25 +240,23 @@ const bindBrowser = (core: Core, request: Request, grant: GrantRecord) =>
 /** `GET /interact/:id/:nonce`: where `interact.redirect` points; binds the browser and forwards to the consent page. */
 const startInteraction = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
   Effect.gen(function* () {
-    const grant = yield* findInteraction(core, id, nonce, 400);
-    // Only a redirect client is sent back through the browser: a push client's `finishUri` takes a `POST` from the server.
-    const finishUri = grant.finishMethod === "push" ? null : grant.finishUri;
+    const found = yield* findInteraction(core, id, nonce, 400);
+    const { grant, interaction, client: clientUri } = found;
+    const redirectTo = redirectFinish(interaction);
 
-    if (grant.state !== "PENDING" || isExpired(core, grant)) {
-      if (finishUri === null) return yield* fail(403, "invalid_interaction", "invalid interaction");
+    if (grant.state !== "PENDING" || isExpired(core, interaction)) {
+      if (redirectTo === null) return yield* fail(403, "invalid_interaction", "invalid interaction");
 
-      return redirect(finishWith(finishUri, "invalid_interaction", "invalid interaction"));
+      return redirect(finishWith(redirectTo.uri, "invalid_interaction", "invalid interaction"));
     }
 
     const consentUrl = (yield* tenantConfig(core, grant.tenantId))?.consentUrl;
 
     if (consentUrl === undefined) {
-      if (finishUri === null) return yield* fail(500, "request_denied", "internal server error");
+      if (redirectTo === null) return yield* fail(500, "request_denied", "internal server error");
 
-      return redirect(finishWith(finishUri, "request_denied", "internal server error"));
+      return redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"));
     }
-
-    const clientUri = grant.client ?? "";
 
     const params: ConsentUrlParams = {
       interactId: id,
@@ -239,7 +289,7 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
     ].join("; ");
 
     const response = redirect(location, { "set-cookie": cookie });
-    const binding = hasInteractionBinding(core) ? yield* bindBrowser(core, request, grant) : null;
+    const binding = hasInteractionBinding(core) ? yield* bindBrowser(core, request, found) : null;
 
     if (binding !== null) response.headers.append("set-cookie", binding);
 
@@ -272,14 +322,14 @@ const settle = (core: Core, grant: GrantRecord, from: "ACCEPTED" | "DENIED", to:
  */
 const finishInteraction = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
   Effect.gen(function* () {
-    const grant = yield* findInteraction(core, id, nonce);
-    // Only a redirect client sends the browser back; a push client is told over the back channel.
-    const finishUri = grant.finishMethod === "push" ? null : grant.finishUri;
+    const found = yield* findInteraction(core, id, nonce);
+    const { grant, interaction } = found;
+    const redirectTo = redirectFinish(interaction);
 
-    if (isExpired(core, grant)) {
-      if (finishUri === null) return yield* fail(401, "invalid_interaction", "interaction expired");
+    if (isExpired(core, interaction)) {
+      if (redirectTo === null) return yield* fail(401, "invalid_interaction", "interaction expired");
 
-      return redirect(finishWith(finishUri, "invalid_interaction", "interaction expired"));
+      return redirect(finishWith(redirectTo.uri, "invalid_interaction", "interaction expired"));
     }
 
     const session = cookieValue(request, cookieName(id));
@@ -294,9 +344,9 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
     }
 
     if (grant.state === "REVOKED") {
-      if (finishUri === null) return yield* fail(404, "unknown_interaction", "unknown interaction");
+      if (redirectTo === null) return yield* fail(404, "unknown_interaction", "unknown interaction");
 
-      return redirect(finishWith(finishUri, "unknown_interaction", "unknown interaction"));
+      return redirect(finishWith(redirectTo.uri, "unknown_interaction", "unknown interaction"));
     }
 
     const decision = decisionOf(grant.state);
@@ -305,10 +355,10 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
     if (decision === "APPROVED") approvedNow = yield* settle(core, grant, "ACCEPTED", "APPROVED");
     else if (decision === "DENIED") yield* settle(core, grant, "DENIED", "REJECTED");
 
-    if (finishUri !== null) {
-      if (decision === "APPROVED") return redirect(yield* approvedRedirect(core, grant, finishUri));
+    if (redirectTo !== null) {
+      if (decision === "APPROVED") return redirect(yield* approvedRedirect(core, found, redirectTo));
 
-      return redirect(finishWith(finishUri, decision === "DENIED" ? "grant_rejected" : "grant_invalid"));
+      return redirect(finishWith(redirectTo.uri, decision === "DENIED" ? "grant_rejected" : "grant_invalid"));
     }
 
     if (decision === "PENDING") return yield* fail(401, "invalid_interaction", "interaction is not active");
@@ -317,7 +367,7 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
     // bound browser repeats it until the client continues: `interact_ref` is single-use, a second delivery is harmless.
     const resend = hasInteractionBinding(core) && grant.state === "APPROVED";
 
-    if ((approvedNow || resend) && grant.finishUri !== null) yield* pushFinish(core, grant, grant.finishUri);
+    if ((approvedNow || resend) && interaction.finish !== null) yield* pushFinish(core, found, interaction.finish);
 
     return new Response(null, { status: 202 });
   });
@@ -351,11 +401,11 @@ export const getInteraction = (
   args: { readonly interactId: string; readonly nonce: string },
 ): Effect.Effect<InteractionDetails, GnapRouteError> =>
   Effect.gen(function* () {
-    const grant = yield* findInteraction(core, args.interactId, args.nonce);
+    const found = yield* findInteraction(core, args.interactId, args.nonce);
 
-    if (grant.state === "REVOKED") return yield* fail(404, "unknown_interaction", "unknown interaction");
+    if (found.grant.state === "REVOKED") return yield* fail(404, "unknown_interaction", "unknown interaction");
 
-    return detailsOf(grant);
+    return detailsOf(found);
   });
 
 const MAY_NOT_DECIDE = "the user may not decide on this interaction";
@@ -376,15 +426,17 @@ const mayDecide = (core: Core, grant: GrantRecord, args: { readonly userId?: str
 /** Records a decision on an interaction already looked up (one store read less than {@link decideInteraction}). */
 const decide = (
   core: Core,
-  grant: GrantRecord,
+  found: Found,
   args: { readonly choice: string; readonly userId?: string; readonly binding?: string },
 ): Effect.Effect<{ readonly redirect: string }, GnapRouteError> =>
   Effect.gen(function* () {
+    const { grant, interaction } = found;
+
     if (grant.state === "REJECTED" || grant.state === "REVOKED") {
       return yield* fail(401, "user_denied", "user denied interaction");
     }
 
-    if (grant.state !== "PENDING" || isExpired(core, grant)) {
+    if (grant.state !== "PENDING" || isExpired(core, interaction)) {
       return yield* fail(400, "invalid_interaction", "invalid interaction");
     }
 
@@ -399,7 +451,7 @@ const decide = (
 
     // A signed-in user owns nothing the grant names (a wallet, a subject) until the hook says so: no hook, no decision.
     if (args.userId !== undefined) {
-      if (authorize === undefined || (yield* authorize({ userId: args.userId, details: detailsOf(grant) })) !== true) {
+      if (authorize === undefined || (yield* authorize({ userId: args.userId, details: detailsOf(found) })) !== true) {
         return yield* fail(403, "request_denied", MAY_NOT_DECIDE);
       }
     }
@@ -422,7 +474,7 @@ const decide = (
       }),
     );
 
-    return { redirect: `${core.baseUrl}/interact/${grant.interactId ?? ""}/${grant.interactNonce ?? ""}/finish` };
+    return { redirect: `${core.baseUrl}/interact/${interaction.id}/${interaction.nonce}/finish` };
   });
 
 /**
@@ -441,8 +493,8 @@ export const decideInteraction = (
     readonly binding?: string;
   },
 ): Effect.Effect<{ readonly redirect: string }, GnapRouteError> =>
-  Effect.flatMap(findInteraction(core, args.interactId, args.nonce), (grant) =>
-    decide(core, grant, {
+  Effect.flatMap(findInteraction(core, args.interactId, args.nonce), (found) =>
+    decide(core, found, {
       choice: args.choice,
       ...(args.userId !== undefined && { userId: args.userId }),
       ...(args.binding !== undefined && { binding: args.binding }),
@@ -451,11 +503,11 @@ export const decideInteraction = (
 
 const idpGetGrant = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
   Effect.gen(function* () {
-    const grant = yield* findInteraction(core, id, nonce);
+    const found = yield* findInteraction(core, id, nonce);
 
-    if (grant.state === "REVOKED") return yield* fail(404, "unknown_interaction", "unknown interaction");
-    yield* requireIdpSecret(core, request, grant, "invalid_request");
-    const { grantId, access, subject, state } = detailsOf(grant);
+    if (found.grant.state === "REVOKED") return yield* fail(404, "unknown_interaction", "unknown interaction");
+    yield* requireIdpSecret(core, request, found.grant, "invalid_request");
+    const { grantId, access, subject, state } = detailsOf(found);
 
     return Response.json({ grantId, access, ...(subject !== undefined && { subject }), state });
   });
@@ -466,10 +518,10 @@ const idpDecide = (
   { id, nonce, choice }: InteractionParams & { readonly choice: string },
 ) =>
   Effect.gen(function* () {
-    const grant = yield* findInteraction(core, id, nonce);
+    const found = yield* findInteraction(core, id, nonce);
 
-    yield* requireIdpSecret(core, request, grant, "invalid_interaction");
-    yield* decide(core, grant, { choice });
+    yield* requireIdpSecret(core, request, found.grant, "invalid_interaction");
+    yield* decide(core, found, { choice });
 
     return new Response(null, { status: 202 });
   });
