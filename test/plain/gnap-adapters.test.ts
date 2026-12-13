@@ -152,7 +152,8 @@ describe("public plain gnap entries do not expose the Effect adapters", () => {
     expectTypeOf<NoAdapters<typeof plainBetterAuth>>().toEqualTypeOf<never>();
     expectTypeOf<ReturnType<GnapStore["claimNonce"]>>().toEqualTypeOf<Promise<boolean>>();
     expectTypeOf<ReturnType<GnapStore["findGrant"]>>().toExtend<Promise<unknown>>();
-    expect(true).toBe(true);
+    // @ts-expect-error control: a module with an adapter method is caught.
+    expectTypeOf<NoAdapters<{ toPromiseStore: unknown }>>().toEqualTypeOf<never>();
   });
 });
 

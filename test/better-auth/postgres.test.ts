@@ -51,7 +51,7 @@ if (url === undefined) {
   });
 } else {
   storeContract({ describe, it }, "betterAuthGnapStore on PostgreSQL", async () => {
-    const { auth, pool } = await freshAuth(url);
+    const { auth } = await freshAuth(url);
     const { adapter } = await auth.$context;
     const now = new Date();
 
@@ -68,7 +68,6 @@ if (url === undefined) {
       },
       forceAllowId: true,
     });
-    void pool;
 
     return betterAuthGnapStore(adapter);
   });

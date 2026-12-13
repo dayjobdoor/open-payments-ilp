@@ -291,6 +291,8 @@ try {
       "// One typed call per plain entry: a wrapper that returns a Result, an Effect or `never` fails to compile here.",
       "type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;",
       "const expectType = <_ extends true>(): void => {};",
+      "// @ts-expect-error control: `Equal` fails for different types, so the checks below can fail.",
+      "expectType<Equal<string, number>>();",
       "expectType<Equal<ReturnType<typeof plainIlp.serializePrepare>, Uint8Array<ArrayBuffer>>>();",
       "expectType<Equal<ReturnType<typeof plainIlp.deserializePrepare>, plainIlp.IlpPrepare>>();",
       "expectType<Equal<ReturnType<typeof plainIldcp.fetchIldcp>, Promise<plainIldcp.IldcpResponse>>>();",

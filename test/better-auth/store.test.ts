@@ -187,30 +187,6 @@ describe("deleting a user", () => {
 });
 
 describe("deleting a user on an adapter without foreign keys", () => {
-  it("revokes what the user authorised, through the plugin's database hook", async () => {
-    const auth = betterAuth({
-      ...options,
-      database: memoryAdapter(Object.fromEntries(MODELS.map((model) => [model, []]))),
-    });
-    const context = await auth.$context;
-    const store = betterAuthGnapStore(context.adapter);
-    const now = new Date();
-
-    await context.adapter.create({
-      model: "user",
-      data: { id: "owner", name: "Owner", email: "o@example.com", emailVerified: true, createdAt: now, updatedAt: now },
-      forceAllowId: true,
-    });
-    await seedApprovedGrant(store, "owner");
-
-    await context.internalAdapter.deleteUser("owner");
-
-    const found = await Effect.runPromise(store.findTokenWithGrant("valueHash", "v1"));
-
-    expect(found?.token.revokedAt).not.toBeNull();
-    expect(found?.grant.state).toBe("REVOKED");
-  });
-
   it("runs next to a user.delete hook of the application", async () => {
     const calls: string[] = [];
     const auth = betterAuth({

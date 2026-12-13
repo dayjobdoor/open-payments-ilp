@@ -60,9 +60,12 @@ describe("readCapped", () => {
   });
 
   it("rejects with the signal's reason when the signal aborts, and cancels the stream", async () => {
+    let cancelledWith: unknown;
     const stalled = new ReadableStream<Uint8Array>({
       start: () => undefined,
-      cancel: () => undefined,
+      cancel: (cause) => {
+        cancelledWith = cause;
+      },
     });
     const controller = new AbortController();
     const reason = new DOMException("too slow", "TimeoutError");
@@ -71,6 +74,7 @@ describe("readCapped", () => {
     controller.abort(reason);
 
     await expect(pending).rejects.toBe(reason);
+    expect(cancelledWith).toBe(reason);
   });
 
   it("rejects at once when the signal is already aborted", async () => {

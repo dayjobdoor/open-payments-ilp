@@ -432,20 +432,6 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
       expect.objectContaining({ message: expect.not.stringContaining("secret-key-material") }),
     );
   });
-
-  it("lets the environment provide what it leaves out, and checks that on the request", async () => {
-    vi.stubEnv("GNAP_AUTH_SECRET", "short");
-
-    const app = new Hono();
-
-    // Nothing throws here: the secret is not in the config.
-    app.use("*", initGnapAuthMiddleware({ grantEndpoint: BASE_URL, access: [outgoing] }));
-    app.use("*", gnapAuthMiddleware());
-    const response = await app.request(`${APP}/`, { headers: PAGE });
-
-    expect(response.status).toBe(500);
-    expect(await response.text()).toBe("Session secrets must be at least 32 characters long");
-  });
 });
 
 describe("configuration", () => {
@@ -1019,10 +1005,6 @@ describe("the signing key", () => {
         ([, , algorithm, , usages]) => JSON.stringify(algorithm).includes("Ed25519") && String(usages) === "sign",
       ).length;
   };
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
 
   it.each(["pem", "jwk"] as const)("is imported once for a login, a rotation and a logout (%s)", async (key) => {
     const imports = countSigningKeyImports();

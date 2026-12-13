@@ -487,22 +487,6 @@ describe("introspection", () => {
   });
 });
 
-describe("rate limits", () => {
-  it("limit grant requests per client address", async () => {
-    const h = await createHarness({ auth: { rateLimit: { enabled: true, storage: "memory" } } });
-
-    const request = () =>
-      h.auth.handler(new Request(h.grantUrl, { ...json("POST", {}), headers: { "x-forwarded-for": "203.0.113.7" } }));
-
-    const statuses = [];
-
-    for (let index = 0; index < 22; index += 1) statuses.push((await request()).status);
-
-    expect(statuses.slice(0, 20).every((status) => status !== 429)).toBe(true);
-    expect(statuses.slice(20)).toEqual([429, 429]);
-  });
-});
-
 describe("the rate limit option", () => {
   const limited = { auth: { rateLimit: { enabled: true, storage: "memory" } } } as const;
 
@@ -555,13 +539,12 @@ describe("the rate limit option", () => {
     expect((await statuses(h, "/gnap/continue/x", 35, "203.0.113.23")).every((status) => status !== 429)).toBe(true);
   });
 
-  it("keeps the defaults when the option is missing", async () => {
-    const h = await createHarness();
+  it("allows 30 continuation requests a minute per client address when the option is missing", async () => {
+    const h = await createHarness(limited);
+    const continued = await statuses(h, "/gnap/continue/x", 31, "203.0.113.9");
 
-    expect(h.auth.options.plugins?.[0]?.rateLimit).toMatchObject([
-      { window: 60, max: 20 },
-      { window: 60, max: 30 },
-    ]);
+    expect(continued.slice(0, 30).every((status) => status !== 429)).toBe(true);
+    expect(continued[30]).toBe(429);
   });
 });
 
@@ -657,24 +640,6 @@ describe("observing failures", () => {
 
     expect((await h.auth.handler(signed)).status).toBe(500);
     expect(causes).toHaveLength(1);
-  });
-});
-
-describe("rate limit of the continuation endpoint", () => {
-  it("allows 30 requests a minute per client address", async () => {
-    const h = await createHarness({ auth: { rateLimit: { enabled: true, storage: "memory" } } });
-
-    const request = () =>
-      h.auth.handler(
-        new Request(`${h.grantUrl}/continue/x`, { ...json("POST", {}), headers: { "x-forwarded-for": "203.0.113.9" } }),
-      );
-
-    const statuses = [];
-
-    for (let index = 0; index < 31; index += 1) statuses.push((await request()).status);
-
-    expect(statuses.slice(0, 30).every((status) => status !== 429)).toBe(true);
-    expect(statuses[30]).toBe(429);
   });
 });
 

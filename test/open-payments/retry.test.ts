@@ -578,7 +578,7 @@ describe("interruption", () => {
 
     await expect(
       Effect.runPromise(getWallet(createUnauthenticatedClient({ fetch, retry })), { signal: controller.signal }),
-    ).rejects.toBeDefined();
+    ).rejects.toThrow("All fibers interrupted without error");
     expect(cancelled).toBe(true);
     expect(seen).toHaveLength(1);
   });
@@ -602,7 +602,7 @@ describe("interruption", () => {
 
     await expect(
       Effect.runPromise(getWallet(createUnauthenticatedClient({ fetch, retry })), { signal: controller.signal }),
-    ).rejects.toBeDefined();
+    ).rejects.toThrow("All fibers interrupted without error");
     expect(fetchSignal?.aborted).toBe(true);
     expect(calls).toBe(1);
     expect(sleeps).toEqual([]);

@@ -11,7 +11,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { Hono } from "hono";
 import * as Result from "effect/Result";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { gnap, gnapSchema } from "../src/better-auth/index";
 import { gnapClient } from "../src/better-auth/client";
 import {
@@ -619,10 +619,8 @@ describe("README is in sync with this file", () => {
     }
 
     // Assignable both ways: a method added, dropped or retyped on either side no longer compiles.
-    const asDocumented = (store: ServerGnapStore): GnapStore => store;
-    const asDeclared = (store: GnapStore): ServerGnapStore => store;
-
-    expect([asDocumented, asDeclared]).toHaveLength(2);
+    expectTypeOf<ServerGnapStore>().toExtend<GnapStore>();
+    expectTypeOf<GnapStore>().toExtend<ServerGnapStore>();
   });
 
   it("plain", async () => {

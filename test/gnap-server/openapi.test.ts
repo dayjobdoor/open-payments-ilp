@@ -27,6 +27,8 @@ describe("OpenAPI response check (the harness is not vacuous)", () => {
   });
 
   it("rejects an undocumented status", async () => {
-    await expect(expectConformsToSpec(request, "/continue/x", new Response(null, { status: 418 }))).rejects.toThrow();
+    await expect(expectConformsToSpec(request, "/continue/x", new Response(null, { status: 418 }))).rejects.toThrow(
+      /418 violates .*unknown status code/,
+    );
   });
 });
