@@ -3,7 +3,7 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## Unreleased
+## 0.1.0-alpha.4 (2026-12-14)
 
 - `/hono`: the `hono` peer range is `^4.7.11 || ^5.0.0`, so a Hono v5 app installs without a peer conflict. The tests run against Hono v5.
 - **Fix, `/hono`:** on Cloudflare Workers, a request dispatched without bindings (`app.request(url)`, `app.fetch(request)` from another handler or a test) no longer fails with a `TypeError` while reading the `GNAP_*` variables; the configuration passed to `initGnapAuthMiddleware` is used.
