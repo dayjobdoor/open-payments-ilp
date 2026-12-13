@@ -281,7 +281,8 @@ export function startPayment(
  * Second half of the flow, on the finish redirect: checks that `pending` is a {@link PendingPayment} of this version
  * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, continues the grant with
  * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
- * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment.
+ * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment. When that
+ * re-quote or payment fails, the grant is revoked before the error is returned: `interactRef` is spent, so start over.
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
  * `result=grant_rejected` has nothing to finish.
  */
@@ -338,10 +339,19 @@ export function finishPayment(
       resourceServer: pending.resourceServer,
       accessToken: grant.access_token.value,
     };
-    const quote = yield* client.quote.get({ url: pending.quoteId, accessToken: payer.accessToken });
-    // An Invalid Date from `clock` compares false: the quote is made anew rather than trusted.
-    const live = quote.expiresAt === undefined || Date.parse(quote.expiresAt) > clock().getTime();
-    const payment = yield* pay(client, payer, pending.incomingPayment, pending.amount, live ? quote : undefined);
+    // `interactRef` is spent: a failure from here on would strand a live outgoing-payment token nobody holds, so the
+    // grant is revoked and the error passed on; the user starts over.
+    const payment = yield* Effect.gen(function* () {
+      const quote = yield* client.quote.get({ url: pending.quoteId, accessToken: payer.accessToken });
+      // An Invalid Date from `clock` compares false: the quote is made anew rather than trusted.
+      const live = quote.expiresAt === undefined || Date.parse(quote.expiresAt) > clock().getTime();
+
+      return yield* pay(client, payer, pending.incomingPayment, pending.amount, live ? quote : undefined);
+    }).pipe(
+      Effect.tapError(() =>
+        Effect.ignore(client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value })),
+      ),
+    );
 
     return { payment, accessToken: grant.access_token, continue: grant.continue };
   });

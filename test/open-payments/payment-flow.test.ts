@@ -116,6 +116,27 @@ describe("payment flow", () => {
     expect(network.requests.filter((entry) => entry.startsWith(`DELETE ${BASE_URL}`))).toHaveLength(1);
   });
 
+  it("revokes the granted token when the payment fails after the grant was continued", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    const error = await fail(
+      finishPayment(network.client, { pending: { ...pending, quoteId: `${RS}/quotes/missing` }, ...back }),
+    );
+
+    expect(error.reason).toBe("http");
+    expect(count(network.requests, `POST ${pending.continueUri}`)).toBe(1);
+    expect(network.requests.filter((entry) => entry.startsWith(`DELETE ${BASE_URL}`))).toHaveLength(1);
+  });
+
   it("re-quotes at the finish when the stored quote has expired", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
 
