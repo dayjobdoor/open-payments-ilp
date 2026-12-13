@@ -13,8 +13,8 @@ import {
   type GnapAuthConfig,
 } from "../../src/hono/index";
 import { decodeBase64Url, encodeBase64Url } from "../../src/internal/bytes";
-import { BASE_URL, KEY_ID, createClientKey, outgoing } from "../gnap-server/support";
-import { APP, PAGE, SECRET, createBrowser, createRafikiHarness, exportPrivateKey } from "./support";
+import { BASE_URL, KEY_ID, createClientKey, createRafikiHarness, outgoing } from "../gnap-server/support";
+import { APP, PAGE, SECRET, createBrowser, exportPrivateKey } from "./support";
 
 const incoming: GrantRequestAccessItem = { type: "incoming-payment", actions: ["create", "read"] };
 

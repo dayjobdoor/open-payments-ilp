@@ -1,8 +1,7 @@
 import * as Effect from "effect/Effect";
 import type { AccessItem } from "../../src/gnap/index";
 import { createAuthenticatedClient, type Amount, type Quote } from "../../src/open-payments/index";
-import { BASE_URL, WALLET } from "../gnap-server/support";
-import { createRafikiHarness } from "../hono/support";
+import { BASE_URL, WALLET, createRafikiHarness } from "../gnap-server/support";
 
 export const RS = "https://rs.test";
 

@@ -1,19 +1,7 @@
-import * as Effect from "effect/Effect";
 import type { Hono } from "hono";
 import { vi } from "vite-plus/test";
-import { createGnapServer, memoryGnapStore, type GnapServerConfig } from "../../src/gnap/server/index";
 import { encodeBase64 } from "../../src/internal/bytes";
-import { cookiesOf } from "../support/cookies";
-import {
-  BASE_URL,
-  CONSENT_URL,
-  IDP_SECRET,
-  WALLET,
-  createClientKey,
-  createClock,
-  walletFetch,
-  type ClientKey,
-} from "../gnap-server/support";
+import type { ClientKey } from "../gnap-server/support";
 
 export const APP = "https://app.test";
 
@@ -190,89 +178,4 @@ export const pump = async <T>(work: Promise<T>): Promise<T> => {
   }
 
   return guarded;
-};
-
-/** A Rafiki-compatible authorisation server (the package's own) on an injectable clock. */
-export const createRafikiHarness = async (
-  clock: ReturnType<typeof createClock> = createClock(),
-  policy?: GnapServerConfig["policy"],
-) => {
-  const clientKey = await createClientKey();
-  /** The keys the wallet address's `jwks.json` publishes: a key rotation announces the new key before using it. */
-  const published: Array<ClientKey> = [clientKey];
-
-  const server = createGnapServer({
-    baseUrl: BASE_URL,
-    clock: clock.now,
-    store: memoryGnapStore(),
-    fetch: walletFetch(published),
-    interaction: { consentUrl: CONSENT_URL },
-    idpSecret: IDP_SECRET,
-    ...(policy && { policy }),
-  });
-
-  const calls: Array<string> = [];
-  const digests: Array<string> = [];
-  /** `keyid` of the signature of every request, in order. */
-  const keyIds: Array<string> = [];
-
-  const fetch: typeof globalThis.fetch = async (input) => {
-    const request = new Request(input);
-
-    calls.push(`${request.method} ${new URL(request.url).pathname}`);
-
-    const digest = request.headers.get("content-digest");
-
-    if (digest !== null) digests.push(digest);
-    keyIds.push(/keyid="([^"]+)"/.exec(request.headers.get("signature-input") ?? "")?.[1] ?? "");
-
-    return Effect.runPromise(server.route(request));
-  };
-
-  /** The user's side: follows `interact.redirect`, consents through the back channel, returns the callback URL. */
-  const consent = async (
-    redirect: string,
-    choice: "accept" | "reject" = "accept",
-    elapsedSeconds = 6,
-  ): Promise<string> => {
-    const start = await Effect.runPromise(server.route(new Request(redirect, { redirect: "manual" })));
-    const [interactId = "", nonce = ""] = new URL(redirect).pathname.split("/").slice(-2);
-    // Every cookie of the start step (session and interaction binding), as a browser sends them back.
-    const cookie = cookiesOf(start);
-
-    await Effect.runPromise(
-      server.route(
-        new Request(`${BASE_URL}/grant/${interactId}/${nonce}/${choice}`, {
-          method: "POST",
-          headers: { "x-idp-secret": IDP_SECRET },
-        }),
-      ),
-    );
-
-    // Rafiki-style servers refuse to continue a grant within `wait` seconds of the last request.
-    clock.advance(elapsedSeconds);
-
-    const finish = await Effect.runPromise(
-      server.route(
-        new Request(`${BASE_URL}/interact/${interactId}/${nonce}/finish`, { redirect: "manual", headers: { cookie } }),
-      ),
-    );
-
-    return finish.headers.get("location") ?? "";
-  };
-
-  return {
-    clientKey,
-    clock,
-    server,
-    fetch,
-    calls,
-    digests,
-    keyIds,
-    consent,
-    wallet: WALLET,
-    publish: (key: ClientKey): void => {
-      published.push(key);
-    },
-  };
 };

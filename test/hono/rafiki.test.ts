@@ -12,8 +12,8 @@ import {
   type GnapAuthConfig,
 } from "../../src/hono/index";
 import type { GrantRequestAccessItem } from "../../src/gnap/index";
-import { BASE_URL, KEY_ID, createClientKey, outgoing } from "../gnap-server/support";
-import { APP, SECRET, createBrowser, createRafikiHarness, exportPrivateKey, pump } from "./support";
+import { BASE_URL, KEY_ID, createClientKey, createRafikiHarness, outgoing } from "../gnap-server/support";
+import { APP, SECRET, createBrowser, exportPrivateKey, pump } from "./support";
 
 const incoming: GrantRequestAccessItem = { type: "incoming-payment", actions: ["create", "read"] };
 
