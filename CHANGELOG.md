@@ -3,8 +3,9 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## 0.1.0-beta.0 (2026-12-14)
+## 0.1.0-beta.1 (2026-12-14)
 
+- `0.1.0-beta.0` was never published: this is the first beta on npm, and it holds everything below.
 - First beta, on the `beta` dist-tag. The public subpaths are considered feature-complete for Open Payments spec v1.5.1 and Rafiki v2.4; breaking changes before 0.1.0 are still possible and are listed here.
 - Docs: `docs/compatibility.md` is now `docs/requirements.md` (scope, direction, compatibility rows), `docs/workflow.md` is `docs/maintenance.md`, `CODING_STANDARDS.md` is `REVIEW.md`, and `docs/architecture.md` holds the boundary, ports and layers.
 - The vendored Open Payments OpenAPI documents (`auth-server`, `resource-server`, `wallet-address-server`) are spec v1.5.1 (were v1.3.0).
