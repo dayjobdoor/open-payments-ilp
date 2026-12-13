@@ -1,8 +1,10 @@
 import type * as Effect from "effect/Effect";
 import * as amount from "../open-payments/amount";
 import * as client from "../open-payments/client";
+import * as flow from "../open-payments/payment-flow";
 import { sync, task, type Promisified, type Sync } from "../internal/plain";
 import type { RetryOptions as EffectRetryOptions } from "../open-payments/retry";
+import type { OutgoingPaymentWithSpentAmounts } from "../open-payments/types";
 import { importPrivateKey, type PrivateKeyInput } from "./http-signatures";
 
 /**
@@ -79,6 +81,15 @@ export type {
   UnauthenticatedResourceRequestArgs,
 } from "../open-payments/client";
 export type { PrivateKeyInput } from "./http-signatures";
+export type {
+  FinishedPayment,
+  FinishPaymentInput,
+  PaymentAmount,
+  PaymentReceiver,
+  PayWithGrantInput,
+  PendingPayment,
+  StartPaymentInput,
+} from "../open-payments/payment-flow";
 
 /** Retry policy; `sleep` is a plain `(ms) => Promise<void>` here. */
 export interface RetryOptions extends Omit<EffectRetryOptions, "sleep"> {
@@ -159,11 +170,46 @@ const promisifyAuthenticated = (built: client.AuthenticatedClient): Authenticate
 export const createUnauthenticatedClient = async (options: ClientOptions = {}): Promise<UnauthenticatedClient> =>
   promisifyUnauthenticated(client.createUnauthenticatedClient(options));
 
+/** The Effect client behind each plain authenticated client, for the payment flow functions. */
+const effectClients = new WeakMap<AuthenticatedClient, client.AuthenticatedClient>();
+
 /** Client for every Open Payments API; requests that need authorisation are signed with `privateKey`. */
-export const createAuthenticatedClient = async (options: AuthenticatedClientOptions): Promise<AuthenticatedClient> =>
-  promisifyAuthenticated(
-    client.createAuthenticatedClient({
-      ...options,
-      privateKey: await importPrivateKey(options.privateKey),
-    }),
-  );
+export const createAuthenticatedClient = async (options: AuthenticatedClientOptions): Promise<AuthenticatedClient> => {
+  const built = client.createAuthenticatedClient({
+    ...options,
+    privateKey: await importPrivateKey(options.privateKey),
+  });
+  const plain = promisifyAuthenticated(built);
+
+  effectClients.set(plain, built);
+
+  return plain;
+};
+
+/** Throws a `TypeError` for a client that {@link createAuthenticatedClient} did not make: the flow needs its Effect twin. */
+const effectClient = (plain: AuthenticatedClient): client.AuthenticatedClient => {
+  const built = effectClients.get(plain);
+
+  if (built === undefined) throw new TypeError("Pass a client made by createAuthenticatedClient of this entry");
+
+  return built;
+};
+
+/** `startPayment` of the main entry, with a client of this entry; rejects with `OpenPaymentsError`. */
+export const startPayment = async (
+  plain: AuthenticatedClient,
+  input: flow.StartPaymentInput,
+): Promise<{ readonly redirect: string; readonly pending: flow.PendingPayment }> =>
+  task(flow.startPayment)(effectClient(plain), input);
+
+/** `finishPayment` of the main entry, with a client of this entry; rejects with `OpenPaymentsError`. */
+export const finishPayment = async (
+  plain: AuthenticatedClient,
+  input: flow.FinishPaymentInput,
+): Promise<flow.FinishedPayment> => task(flow.finishPayment)(effectClient(plain), input);
+
+/** `payWithGrant` of the main entry, with a client of this entry; rejects with `OpenPaymentsError`. */
+export const payWithGrant = async (
+  plain: AuthenticatedClient,
+  input: flow.PayWithGrantInput,
+): Promise<OutgoingPaymentWithSpentAmounts> => task(flow.payWithGrant)(effectClient(plain), input);

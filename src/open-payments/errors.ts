@@ -33,7 +33,14 @@ export type OpenPaymentsErrorReason =
   /** Returned by the amount helpers (`parseAmountValue`, `compareAmounts`, `addAmounts`, …): a value out of range or malformed, or assets differ. */
   | "invalid-amount"
   /** HTTP message signing of the request failed. */
-  | "signing";
+  | "signing"
+  /** `finishPayment`: the finish redirect's `hash` does not match the pending payment; the grant was not continued. */
+  | "interaction-hash-mismatch"
+  /**
+   * The payment flow got no usable grant: a non-interactive grant asked for interaction or came without an access
+   * token, the outgoing-payment grant did not ask for interaction, or its continuation came back without an access token.
+   */
+  | "grant-not-approved";
 
 interface OpenPaymentsErrorFields {
   readonly reason: OpenPaymentsErrorReason;

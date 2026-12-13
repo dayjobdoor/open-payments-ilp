@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import type { Hono } from "hono";
 import { vi } from "vite-plus/test";
-import { createGnapServer, memoryGnapStore } from "../../src/gnap/server/index";
+import { createGnapServer, memoryGnapStore, type GnapServerConfig } from "../../src/gnap/server/index";
 import { encodeBase64 } from "../../src/internal/bytes";
 import { cookiesOf } from "../support/cookies";
 import {
@@ -193,7 +193,10 @@ export const pump = async <T>(work: Promise<T>): Promise<T> => {
 };
 
 /** A Rafiki-compatible authorisation server (the package's own) on an injectable clock. */
-export const createRafikiHarness = async (clock: ReturnType<typeof createClock> = createClock()) => {
+export const createRafikiHarness = async (
+  clock: ReturnType<typeof createClock> = createClock(),
+  policy?: GnapServerConfig["policy"],
+) => {
   const clientKey = await createClientKey();
   /** The keys the wallet address's `jwks.json` publishes: a key rotation announces the new key before using it. */
   const published: Array<ClientKey> = [clientKey];
@@ -205,6 +208,7 @@ export const createRafikiHarness = async (clock: ReturnType<typeof createClock> 
     fetch: walletFetch(published),
     interaction: { consentUrl: CONSENT_URL },
     idpSecret: IDP_SECRET,
+    ...(policy && { policy }),
   });
 
   const calls: Array<string> = [];

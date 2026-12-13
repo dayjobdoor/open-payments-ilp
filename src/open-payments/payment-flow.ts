@@ -1,0 +1,328 @@
+import * as Effect from "effect/Effect";
+import { verifyInteractionHash } from "../gnap/interaction";
+import { encodeBase64Url } from "../internal/bytes";
+import type { AuthenticatedClient } from "./client";
+import { OpenPaymentsError } from "./errors";
+import {
+  isFinalizedGrantWithAccessToken,
+  isPendingGrant,
+  type AccessOutgoingLimits,
+  type Amount,
+  type Grant,
+  type GrantRequestAccessItem,
+  type GrantWithAccessToken,
+  type OutgoingPaymentWithSpentAmounts,
+  type Quote,
+} from "./types";
+
+/** What one payment is worth: the sender's debit or the receiver's credit, as in a quote request. */
+export type PaymentAmount =
+  | { readonly debitAmount: Amount; readonly receiveAmount?: never }
+  | { readonly receiveAmount: Amount; readonly debitAmount?: never };
+
+/**
+ * Who is paid: a wallet address URL (an incoming payment is created there under a non-interactive grant, with
+ * `incomingAmount` set to a `receiveAmount`), or the URL of an existing incoming payment, used as it is.
+ */
+export type PaymentReceiver =
+  | { readonly walletAddress: string; readonly incomingPayment?: never }
+  | { readonly incomingPayment: string; readonly walletAddress?: never };
+
+/**
+ * What {@link finishPayment} needs after the redirect, JSON-serializable: store it between {@link startPayment} and the
+ * finish request (cookie, database, KV). It carries the grant's continue token, a credential that turns the user's
+ * consent into an access token: keep it server-side, or in a sealed (encrypted and authenticated) cookie.
+ */
+export interface PendingPayment {
+  /** The sender's wallet address (`id` of its document). */
+  readonly walletAddress: string;
+  /** The sender's resource server. */
+  readonly resourceServer: string;
+  /** URL of the receiver's incoming payment. */
+  readonly incomingPayment: string;
+  /** URL of the quote made at the start; re-made at the finish when it has expired. */
+  readonly quoteId: string;
+  /** `continue.uri` of the pending grant. */
+  readonly continueUri: string;
+  /** `continue.access_token.value` of the pending grant: a credential. */
+  readonly continueToken: string;
+  /** The `interact.finish.nonce` this client sent. */
+  readonly clientNonce: string;
+  /** The `interact.finish` nonce the authorisation server returned. */
+  readonly finishNonce: string;
+  /** The grant endpoint the grant request was sent to (the sender's `authServer`). */
+  readonly grantEndpoint: string;
+  /** The amount of the payment, for re-quoting. */
+  readonly amount: PaymentAmount;
+}
+
+/** Input of {@link startPayment}. */
+export interface StartPaymentInput {
+  /** The sender's wallet address URL. */
+  readonly walletAddress: string;
+  readonly receiver: PaymentReceiver;
+  readonly amount: PaymentAmount;
+  /** Where the authorisation server sends the user back, with `interact_ref` and `hash` (or `result=grant_rejected`). */
+  readonly finishUri: string;
+  /**
+   * Limits of the outgoing-payment grant, for a mandate that pays several times (`interval` an ISO 8601 repeating
+   * interval). Without a `debitAmount` or `receiveAmount` here, the grant is limited to the quote's `debitAmount`.
+   */
+  readonly limits?: AccessOutgoingLimits;
+}
+
+/** Input of {@link finishPayment}: the stored pending payment and the finish redirect's query parameters. */
+export interface FinishPaymentInput {
+  readonly pending: PendingPayment;
+  /** `interact_ref` of the finish redirect. */
+  readonly interactRef: string;
+  /** `hash` of the finish redirect. */
+  readonly hash: string;
+  /** Time source for the quote's `expiresAt`. Defaults to `new Date()`. */
+  readonly clock?: () => Date;
+}
+
+/** Result of {@link finishPayment}: the payment, and the grant's token and continuation to keep paying or manage it. */
+export interface FinishedPayment {
+  readonly payment: OutgoingPaymentWithSpentAmounts;
+  /** The granted access token (`value`, `manage`, `expires_in`, `access`); pass `value` to {@link payWithGrant}. */
+  readonly accessToken: GrantWithAccessToken["access_token"];
+  readonly continue: Grant["continue"];
+}
+
+/** Input of {@link payWithGrant}. */
+export interface PayWithGrantInput {
+  /** The sender's wallet address URL: the one the grant was issued for. */
+  readonly walletAddress: string;
+  /** Access token value of a grant with outgoing-payment `create` and quote `create`, such as {@link finishPayment}'s. */
+  readonly accessToken: string;
+  readonly receiver: PaymentReceiver;
+  readonly amount: PaymentAmount;
+}
+
+interface Payer {
+  readonly walletAddress: string;
+  readonly resourceServer: string;
+  readonly accessToken: string;
+}
+
+const notApproved = (description: string): OpenPaymentsError =>
+  new OpenPaymentsError({ reason: "grant-not-approved", message: "Grant not approved", description });
+
+const nonInteractiveToken = (
+  client: AuthenticatedClient,
+  authServer: string,
+  item: GrantRequestAccessItem,
+): Effect.Effect<string, OpenPaymentsError> =>
+  client.grant
+    .request({ url: authServer }, { access_token: { access: [item] } })
+    .pipe(
+      Effect.flatMap((grant) =>
+        isPendingGrant(grant) || !isFinalizedGrantWithAccessToken(grant)
+          ? Effect.fail(notApproved(`${authServer} did not grant ${item.type} access without interaction`))
+          : Effect.succeed(grant.access_token.value),
+      ),
+    );
+
+const resolveIncomingPayment = (
+  client: AuthenticatedClient,
+  receiver: PaymentReceiver,
+  amount: PaymentAmount,
+): Effect.Effect<string, OpenPaymentsError> =>
+  receiver.incomingPayment !== undefined
+    ? Effect.succeed(receiver.incomingPayment)
+    : Effect.gen(function* () {
+        const wallet = yield* client.walletAddress.get({ url: receiver.walletAddress });
+        const accessToken = yield* nonInteractiveToken(client, wallet.authServer, {
+          type: "incoming-payment",
+          actions: ["create", "read"],
+        });
+        const payment = yield* client.incomingPayment.create(
+          { url: wallet.resourceServer, accessToken },
+          {
+            walletAddress: wallet.id,
+            ...(amount.receiveAmount !== undefined && { incomingAmount: amount.receiveAmount }),
+          },
+        );
+
+        return payment.id;
+      });
+
+const createQuote = (
+  client: AuthenticatedClient,
+  payer: Payer,
+  incomingPayment: string,
+  amount: PaymentAmount,
+): Effect.Effect<Quote, OpenPaymentsError> =>
+  client.quote.create(
+    { url: payer.resourceServer, accessToken: payer.accessToken },
+    { walletAddress: payer.walletAddress, receiver: incomingPayment, method: "ilp", ...amount },
+  );
+
+/** The last step of {@link finishPayment} and all of {@link payWithGrant}: quote unless given one, then pay it. */
+const pay = (
+  client: AuthenticatedClient,
+  payer: Payer,
+  incomingPayment: string,
+  amount: PaymentAmount,
+  quote: Quote | undefined,
+): Effect.Effect<OutgoingPaymentWithSpentAmounts, OpenPaymentsError> =>
+  Effect.gen(function* () {
+    const usable = quote ?? (yield* createQuote(client, payer, incomingPayment, amount));
+
+    return yield* client.outgoingPayment.create(
+      { url: payer.resourceServer, accessToken: payer.accessToken },
+      { walletAddress: payer.walletAddress, quoteId: usable.id },
+    );
+  });
+
+const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): AccessOutgoingLimits =>
+  limits !== undefined && (limits.debitAmount !== undefined || limits.receiveAmount !== undefined)
+    ? limits
+    : { ...limits, debitAmount: quote.debitAmount };
+
+/**
+ * First half of the Open Payments flow (https://openpayments.dev/concepts/op-flow): reads the sender's wallet
+ * address, resolves the receiver's incoming payment, quotes under a non-interactive quote grant, then requests the
+ * interactive grant: outgoing-payment `create`/`read` for the sender with `limits`, plus quote `create`/`read` so
+ * {@link finishPayment} can re-quote. Send the user to `redirect` and store `pending` until they come back.
+ * Fails with `OpenPaymentsError`: the client's reasons, and `grant-not-approved` when a non-interactive grant is
+ * refused or the outgoing-payment grant does not ask for interaction.
+ */
+export function startPayment(
+  client: AuthenticatedClient,
+  input: StartPaymentInput,
+): Effect.Effect<{ readonly redirect: string; readonly pending: PendingPayment }, OpenPaymentsError> {
+  return Effect.gen(function* () {
+    const sender = yield* client.walletAddress.get({ url: input.walletAddress });
+    const incomingPayment = yield* resolveIncomingPayment(client, input.receiver, input.amount);
+    const quoteToken = yield* nonInteractiveToken(client, sender.authServer, {
+      type: "quote",
+      actions: ["create", "read"],
+    });
+    const payer: Payer = {
+      walletAddress: sender.id,
+      resourceServer: sender.resourceServer,
+      accessToken: quoteToken,
+    };
+    const quote = yield* createQuote(client, payer, incomingPayment, input.amount);
+    const clientNonce = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+
+    const grant = yield* client.grant.request(
+      { url: sender.authServer },
+      {
+        access_token: {
+          access: [
+            {
+              type: "outgoing-payment",
+              actions: ["create", "read"],
+              identifier: sender.id,
+              limits: grantLimits(input.limits, quote),
+            },
+            { type: "quote", actions: ["create", "read"] },
+          ],
+        },
+        interact: { start: ["redirect"], finish: { method: "redirect", uri: input.finishUri, nonce: clientNonce } },
+      },
+    );
+
+    if (!isPendingGrant(grant)) {
+      // Granted outright: a live outgoing-payment token this flow will not hand out, so it is revoked before failing.
+      yield* client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value });
+
+      return yield* Effect.fail(notApproved(`${sender.authServer} did not ask for interaction`));
+    }
+
+    return {
+      redirect: grant.interact.redirect,
+      pending: {
+        walletAddress: sender.id,
+        resourceServer: sender.resourceServer,
+        incomingPayment,
+        quoteId: quote.id,
+        continueUri: grant.continue.uri,
+        continueToken: grant.continue.access_token.value,
+        clientNonce,
+        finishNonce: grant.interact.finish,
+        grantEndpoint: sender.authServer,
+        amount: input.amount,
+      },
+    };
+  });
+}
+
+/**
+ * Second half of the flow, on the finish redirect: checks `hash` (`interaction-hash-mismatch`, before anything is
+ * sent), continues the grant with `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
+ * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment.
+ * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
+ * `result=grant_rejected` has nothing to finish.
+ */
+export function finishPayment(
+  client: AuthenticatedClient,
+  input: FinishPaymentInput,
+): Effect.Effect<FinishedPayment, OpenPaymentsError> {
+  return Effect.gen(function* () {
+    const { pending, clock = () => new Date() } = input;
+
+    const matches = yield* verifyInteractionHash({
+      clientNonce: pending.clientNonce,
+      serverNonce: pending.finishNonce,
+      interactRef: input.interactRef,
+      grantEndpoint: pending.grantEndpoint,
+      hash: input.hash,
+    });
+
+    if (!matches) {
+      return yield* Effect.fail(
+        new OpenPaymentsError({
+          reason: "interaction-hash-mismatch",
+          message: "Interaction hash mismatch",
+          description: "The finish redirect's hash does not match this pending payment",
+        }),
+      );
+    }
+
+    const grant = yield* client.grant.continue(
+      { url: pending.continueUri, accessToken: pending.continueToken },
+      { interact_ref: input.interactRef },
+    );
+
+    if (!isFinalizedGrantWithAccessToken(grant)) {
+      return yield* Effect.fail(notApproved("The grant continuation returned no access token"));
+    }
+
+    const payer: Payer = {
+      walletAddress: pending.walletAddress,
+      resourceServer: pending.resourceServer,
+      accessToken: grant.access_token.value,
+    };
+    const quote = yield* client.quote.get({ url: pending.quoteId, accessToken: payer.accessToken });
+    // An Invalid Date from `clock` compares false: the quote is made anew rather than trusted.
+    const live = quote.expiresAt === undefined || Date.parse(quote.expiresAt) > clock().getTime();
+    const payment = yield* pay(client, payer, pending.incomingPayment, pending.amount, live ? quote : undefined);
+
+    return { payment, accessToken: grant.access_token, continue: grant.continue };
+  });
+}
+
+/**
+ * Pays again under a grant already obtained (a mandate): resolves the receiver's incoming payment, quotes and creates
+ * the outgoing payment with `accessToken`. The resource server refuses a payment beyond the grant's limits (`http`).
+ */
+export function payWithGrant(
+  client: AuthenticatedClient,
+  input: PayWithGrantInput,
+): Effect.Effect<OutgoingPaymentWithSpentAmounts, OpenPaymentsError> {
+  return Effect.gen(function* () {
+    const sender = yield* client.walletAddress.get({ url: input.walletAddress });
+    const incomingPayment = yield* resolveIncomingPayment(client, input.receiver, input.amount);
+    const payer: Payer = {
+      walletAddress: sender.id,
+      resourceServer: sender.resourceServer,
+      accessToken: input.accessToken,
+    };
+
+    return yield* pay(client, payer, incomingPayment, input.amount, undefined);
+  });
+}

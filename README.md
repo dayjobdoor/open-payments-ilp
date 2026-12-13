@@ -50,7 +50,7 @@ are untested. `engines` is not set because the requirement is a runtime feature,
   `APIError` from its consent endpoints (the GNAP protocol routes answer with GNAP error bodies). Protocol strings (GNAP error `code`s, ILP error codes) are wire values and keep the protocol's spelling.
 - **Explicit time.** Anything that reads the current time takes `clock?: () => Date` (default `new Date()`):
   `verifyRequest`, `signWebhook`, `verifyWebhookSignature`, `isValidWebhookSignature`, `fetchIldcp`, the Open Payments clients (the
-  `created` of their signatures), `createGnapServer`, the `/better-auth` plugin and `/hono`. Pure codecs and helpers take
+  `created` of their signatures), `finishPayment` (a quote's `expiresAt`), `createGnapServer`, the `/better-auth` plugin and `/hono`. Pure codecs and helpers take
   the value itself: `expiresAt`, `serveIldcp({ now })`, `currentAccessIntervalStart(anchor, interval, now)` and
   `SignOptions.created` (the last two default to the current time).
 - **Tree-shakeable.** `sideEffects: false`; each subpath is its own entry point.
@@ -71,7 +71,7 @@ your code, shaped after `ilp-packet`, `ilp-protocol-ildcp`, `@interledger/http-s
 | `/plain/ilp`, `/plain/ildcp`       | `/ilp`, `/ildcp`                     | Codecs return the value or throw `IlpCodecError`; `postPrepare` returns a `Promise`.            |
 | `/plain/stream`                    | `/stream`                            | Crypto and receiver return `Promise`; `accept()` / `temporaryDecline()` / `finalDecline()` too. |
 | `/plain/http-signatures`           | `/http-signatures`                   | `Promise`s; `resolveKey` is a plain (async) function; `importPrivateKey` takes key, JWK or PEM. |
-| `/plain/open-payments`             | `/open-payments`                     | `await createAuthenticatedClient(...)`; every route returns a `Promise`.                        |
+| `/plain/open-payments`             | `/open-payments`                     | `await createAuthenticatedClient(...)`; every route returns a `Promise`, and so do `startPayment`, `finishPayment` and `payWithGrant`, which take a client made by this entry. |
 | `/plain/webhooks`                  | `/webhooks`                          | Sign and verify return `Promise`s; `canonicalizeJson` throws `WebhookError`.                    |
 | `/plain/gnap`                      | `/gnap`                              | Digest helpers return `Promise`s; client-field parsers throw `GnapClientFieldError`.            |
 | `/plain/gnap/server`               | `/gnap/server`                       | `GnapStore` and every hook (`tenants`, `resolveClientKeys`, `authorize`, `onError`, ...) may be `async`; handlers return `Promise`s. |
@@ -320,6 +320,57 @@ const client = createUnauthenticatedClient({
 });
 
 const wallet = await Effect.runPromise(client.walletAddress.get({ url: "https://wallet.example/alice" }));
+```
+
+**Payment flow.** Three functions on an authenticated client run the [Open Payments flow](https://openpayments.dev/concepts/op-flow)
+end to end. `startPayment(client, { walletAddress, receiver, amount, finishUri, limits })` reads the sender's wallet address, gets
+the receiver's incoming payment (`receiver: { walletAddress }` creates one under a non-interactive grant, with `incomingAmount`
+set to a `receiveAmount`; `receiver: { incomingPayment }` uses an existing one), quotes `amount` (`{ debitAmount }` or
+`{ receiveAmount }`) under a non-interactive quote grant, and requests the interactive grant: outgoing-payment `create`/`read` with
+`limits` (default: the quote's `debitAmount`; pass `debitAmount` or `receiveAmount` and an `interval` for a mandate that pays
+several times) plus quote `create`/`read`. It returns `{ redirect, pending }`: send the user to `redirect` and store `pending`
+(`PendingPayment`, plain JSON) until the finish request. **`pending` carries the grant's continue token**, a credential: keep it
+server-side or in a sealed cookie. `finishPayment(client, { pending, interactRef, hash, clock })` checks the finish redirect's
+`hash` before anything is sent (`interaction-hash-mismatch`), continues the grant (`grant-not-approved` when no access token
+comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock` (default `new Date()`), and creates the outgoing
+payment; it returns `{ payment, accessToken, continue }`. `payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
+pays again under that grant (incoming payment, quote, outgoing payment); the resource server refuses a payment beyond the grant's
+limits (`http`). A finish redirect with `result=grant_rejected` (the user declined) has nothing to finish.
+
+```ts
+import * as Effect from "effect/Effect";
+import { startPayment } from "open-payments-ilp/open-payments";
+
+const usd = (value: string) => ({ value, assetCode: "USD", assetScale: 2 });
+
+// On checkout: store `pending` server-side (it holds a credential) and send the user to `redirect`.
+const { redirect, pending } = await Effect.runPromise(
+  startPayment(client, {
+    walletAddress: "https://wallet.example/alice",
+    receiver: { walletAddress: "https://wallet.example/bob" },
+    amount: { debitAmount: usd("500") },
+    finishUri: "https://shop.example/finish",
+    limits: { debitAmount: usd("2000"), interval: "R/2026-12-01T00:00:00Z/P1M" },
+  }),
+);
+```
+
+```ts
+import * as Effect from "effect/Effect";
+import { finishPayment, payWithGrant } from "open-payments-ilp/open-payments";
+
+// On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
+const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
+
+// Later, under the same mandate:
+const next = await Effect.runPromise(
+  payWithGrant(client, {
+    walletAddress: pending.walletAddress,
+    accessToken: accessToken.value,
+    receiver: { walletAddress: "https://wallet.example/bob" },
+    amount: { debitAmount: usd("500") },
+  }),
+);
 ```
 
 ### `open-payments-ilp/gnap`

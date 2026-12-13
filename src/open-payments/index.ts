@@ -40,6 +40,19 @@ export {
 
 export { OpenPaymentsError, type OpenPaymentsErrorReason } from "./errors";
 
+export {
+  finishPayment,
+  payWithGrant,
+  startPayment,
+  type FinishedPayment,
+  type FinishPaymentInput,
+  type PaymentAmount,
+  type PaymentReceiver,
+  type PayWithGrantInput,
+  type PendingPayment,
+  type StartPaymentInput,
+} from "./payment-flow";
+
 export { type RetryOptions } from "./retry";
 
 export {

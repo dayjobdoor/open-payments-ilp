@@ -49,7 +49,14 @@ import {
   serializePrepare,
   serializeReply,
 } from "../src/ilp/index";
-import { addAmounts, createUnauthenticatedClient, parseAmountValue } from "../src/open-payments/index";
+import {
+  addAmounts,
+  createUnauthenticatedClient,
+  finishPayment,
+  parseAmountValue,
+  payWithGrant,
+  startPayment,
+} from "../src/open-payments/index";
 import {
   buildStreamPrepare,
   createStreamReply,
@@ -60,6 +67,7 @@ import { signWebhook, verifyWebhookSignature } from "../src/webhooks/index";
 import { deserializeIlpPrepare, serializeIlpPrepare } from "../src/plain/ilp";
 import { createAuthenticatedClient } from "../src/plain/open-payments";
 import { encodeBase64 } from "../src/internal/bytes";
+import { createPaymentNetwork } from "./open-payments/flow-support";
 
 /** An Ed25519 key in the two formats the hono examples use as `privateKeyPem` and `privateJwk`. */
 const createPrivateKeys = async () => {
@@ -211,6 +219,42 @@ describe("README examples", () => {
     expect(Result.getOrThrow(total).value).toBe("350");
     expect(Result.getOrThrow(parseAmountValue("350"))).toBe(350n);
     expect(wallet.authServer).toBe("https://auth.example");
+  });
+
+  it("open-payments payment flow", async () => {
+    const network = await createPaymentNetwork(["https://wallet.example/alice", "https://wallet.example/bob"]);
+    const { client } = network;
+
+    const usd = (value: string) => ({ value, assetCode: "USD", assetScale: 2 });
+
+    // On checkout: store `pending` server-side (it holds a credential) and send the user to `redirect`.
+    const { redirect, pending } = await Effect.runPromise(
+      startPayment(client, {
+        walletAddress: "https://wallet.example/alice",
+        receiver: { walletAddress: "https://wallet.example/bob" },
+        amount: { debitAmount: usd("500") },
+        finishUri: "https://shop.example/finish",
+        limits: { debitAmount: usd("2000"), interval: "R/2026-12-01T00:00:00Z/P1M" },
+      }),
+    );
+
+    const { interactRef, hash } = await network.consent(redirect);
+
+    // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
+    const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
+
+    // Later, under the same mandate:
+    const next = await Effect.runPromise(
+      payWithGrant(client, {
+        walletAddress: pending.walletAddress,
+        accessToken: accessToken.value,
+        receiver: { walletAddress: "https://wallet.example/bob" },
+        amount: { debitAmount: usd("500") },
+      }),
+    );
+
+    expect(payment.walletAddress).toBe("https://wallet.example/alice");
+    expect(next.grantSpentDebitAmount).toEqual(usd("1000"));
   });
 
   it("gnap", async () => {
