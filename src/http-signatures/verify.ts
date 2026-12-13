@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { utf8Encode } from "../internal/bytes";
 import { announcesMoreThan, readCapped } from "../internal/http";
-import { isLimit } from "../internal/limits";
+import { isOptionalNonNegative } from "../internal/limits";
 import { verifyContentDigest } from "./digest";
 import { HttpSignatureError } from "./errors";
 import { importEd25519PublicJwk } from "./keys";
@@ -114,7 +114,7 @@ export const verifyRequest: (
     const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
     // NaN compares false with everything: unchecked, it would switch the freshness checks and the size cap off.
-    if (!isLimit(options.maxAgeSeconds) || !isLimit(options.maxBodyBytes)) {
+    if (!isOptionalNonNegative(options.maxAgeSeconds) || !isOptionalNonNegative(options.maxBodyBytes)) {
       return yield* fail("invalid-config", "maxAgeSeconds and maxBodyBytes must be finite numbers of at least 0");
     }
 

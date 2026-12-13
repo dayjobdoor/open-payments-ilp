@@ -6,7 +6,8 @@
 //    and `/plain/better-auth` must fail with nothing but a clean "Cannot find package" for their own peer. Then one
 //    real call per plain entry runs against the packed code, so a wrapper wired to the wrong function fails here.
 // 2. With the peers present, imports `/better-auth`, `/hono` and `/plain/better-auth` for real (they must load and
-//    expose their named exports), then type-checks a consumer file against the built declarations (the
+//    expose their named exports).
+// 3. Type-checks a consumer file against the built declarations (the
 //    `declare module "hono"` augmentation must survive declaration bundling, and one typed call per plain entry must
 //    resolve to a plain value, not a Result, an Effect or `never`). Any tsc error line outside the peers' own
 //    declarations fails.

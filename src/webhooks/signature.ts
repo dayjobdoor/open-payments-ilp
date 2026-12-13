@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { constantTimeEqual, hmacSha256, toHex, utf8Encode } from "../internal/bytes";
-import { isLimit } from "../internal/limits";
+import { isOptionalNonNegative } from "../internal/limits";
 import { WebhookError } from "./errors";
 import { canonicalizeJson, type JsonValue } from "./jcs";
 
@@ -97,7 +97,7 @@ const verify = (
 
   if (version !== expectedVersion) return fail("version-mismatch", `Unexpected signature version v${version}`);
 
-  if (!isLimit(config.maxAgeMs) || !isLimit(config.futureSkewMs)) {
+  if (!isOptionalNonNegative(config.maxAgeMs) || !isOptionalNonNegative(config.futureSkewMs)) {
     return invalidConfig("maxAgeMs and futureSkewMs must be finite numbers of at least 0");
   }
 

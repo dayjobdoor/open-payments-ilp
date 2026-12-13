@@ -126,7 +126,9 @@ const pollPending = async (
 ): Promise<Polled> => {
   const pointerName = pendingCookieName(config);
 
-  if (nowSeconds(config) < poll.nb) return stillPending(c, waiting.ru, poll.nb - nowSeconds(config));
+  const now = nowSeconds(config);
+
+  if (now < poll.nb) return stillPending(c, waiting.ru, poll.nb - now);
   let answer: GrantResponse;
 
   try {
@@ -138,9 +140,7 @@ const pollPending = async (
     if (error.code === "too_fast") return stillPending(c, waiting.ru, 1);
 
     if (error.status >= 500 || error.status === 408 || error.status === 429) {
-      throw error.status === 429 || error.status === 503 || error.status === 504
-        ? httpError(503, "The authorisation server is unavailable")
-        : httpError(502, "The authorisation server did not answer the poll of the pending grant");
+      throw upstreamError(error, "The authorisation server did not answer the poll of the pending grant");
     }
 
     dropSessionCookie(c, config, pointerName);
@@ -167,8 +167,10 @@ const pollPending = async (
 
   const { uri, token, wait } = answer.continue;
 
-  // +1: `nowSeconds` floors, the server's `wait` period ends inside the next second.
-  await savePolling(c, config, { ...waiting, poll: { cu: uri, ct: token, nb: nowSeconds(config) + 1 + wait } });
+  await savePolling(c, config, {
+    ...waiting,
+    poll: { cu: uri, ct: token, nb: pollNotBefore(nowSeconds(config), wait) },
+  });
 
   return stillPending(c, waiting.ru, wait);
 };
@@ -221,12 +223,9 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
   try {
     granted = await requestGrant(wire, { endpoint, access: accessItems, client, redirectUri, nonce });
   } catch (error) {
-    // The server could not be asked (or is overloaded): 503, retry later. It answered no: 502.
     if (!(error instanceof GnapAuthError)) throw error;
 
-    throw error.status === 429 || error.status === 503 || error.status === 504
-      ? httpError(503, "The authorisation server is unavailable")
-      : httpError(502, "The authorisation server refused the grant request");
+    throw upstreamError(error, "The authorisation server refused the grant request");
   }
 
   if (granted.token !== undefined) {
@@ -257,8 +256,7 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
     await savePolling(c, config, {
       fp: fingerprint,
       stexp: now + lifetime,
-      // +1: `nowSeconds` floors, the server's `wait` period ends inside the next second.
-      poll: { cu: next.uri, ct: next.token, nb: now + 1 + next.wait },
+      poll: { cu: next.uri, ct: next.token, nb: pollNotBefore(now, next.wait) },
       ...(interact?.redirect !== undefined && { ru: interact.redirect }),
     });
 
@@ -275,8 +273,7 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
     ge: endpoint,
     rt: publicRequestUrl(c, config),
     stexp: now + lifetime,
-    // +1: `nowSeconds` floors, the server's `wait` period ends inside the next second.
-    nb: now + 1 + next.wait,
+    nb: pollNotBefore(now, next.wait),
   };
 
   await savePending(c, config, pending, { redirect: interact.redirect, fingerprint }, statePath(config));
@@ -284,9 +281,18 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
   return c.redirect(interact.redirect);
 };
 
+/** When the grant may be polled again: +1 because `nowSeconds` floors, so the server's `wait` ends inside the next second. */
+const pollNotBefore = (now: number, wait: number): number => now + 1 + wait;
+
+/** The server could not be asked (or is overloaded): 503, retry later. It answered no: 502 with `refused`. */
+const upstreamError = (error: GnapAuthError, refused: string): HTTPException =>
+  error.status === 429 || error.status === 503 || error.status === 504
+    ? httpError(503, "The authorisation server is unavailable")
+    : httpError(502, refused);
+
 /** A failed interaction that means "the user said no" (401), whichever way the server reports it. */
-const failureStatus = (result: string): 400 | 401 =>
-  result === "grant_rejected" || result === "request_denied" || result === "user_denied" ? 401 : 400;
+const failureStatus = (code: string): 400 | 401 =>
+  code === "grant_rejected" || code === "request_denied" || code === "user_denied" ? 401 : 400;
 
 /**
  * Handles the redirect back from the authorisation server: reads the state cookie (a request without this browser's

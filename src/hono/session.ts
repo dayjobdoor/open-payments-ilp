@@ -123,6 +123,9 @@ export const STATE_SECONDS = 600;
 
 const MAX_COOKIE_BYTES = 4096;
 
+/** Seconds before the access token expires at which the session rotates it. */
+const ROTATION_MARGIN_SECONDS = 30;
+
 export const cookieOptions = (config: Resolved, path: string = config.cookiePath): CookieOptions => ({
   path,
   httpOnly: true,
@@ -168,7 +171,10 @@ export const saveSession = async (
 ): Promise<GnapAuth> => {
   const now = nowSeconds(config);
   // Rotate before the token expires, with a margin; never later than the refresh interval.
-  const rotateIn = Math.min(config.refreshInterval, Math.max((token.expiresAt ?? Infinity) - now - 30, 0));
+  const rotateIn = Math.min(
+    config.refreshInterval,
+    Math.max((token.expiresAt ?? Infinity) - now - ROTATION_MARGIN_SECONDS, 0),
+  );
   const manage = token.manage ?? previous?.manage;
 
   // Only the credential is kept: a response's `wait` is the pending state's business, not the session's.
@@ -399,11 +405,11 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
   const cached = c.get("gnapAuth");
 
   if (cached !== undefined) return cached;
-  const jwt = getCookie(c, config.cookieName);
+  const cookie = getCookie(c, config.cookieName);
 
-  if (jwt === undefined) return null;
+  if (cookie === undefined) return null;
 
-  const stored = await readSession(config, jwt);
+  const stored = await readSession(config, cookie);
 
   if (stored === undefined) {
     dropSessionCookie(c, config);
@@ -463,14 +469,14 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
  */
 export const revokeGnapSession = async (c: Context): Promise<void> => {
   const config = getConfig(c);
-  const jwt = getCookie(c, config.cookieName);
+  const cookie = getCookie(c, config.cookieName);
   // The session of this request (rotated or created in it) wins over the cookie the browser sent.
   const current = c.get("gnapAuth");
 
   dropSessionCookie(c, config);
   c.set("gnapAuth", null);
 
-  const session = current ?? (jwt === undefined ? undefined : await readSession(config, jwt));
+  const session = current ?? (cookie === undefined ? undefined : await readSession(config, cookie));
 
   if (session === undefined) return;
   const wire = await resolveWire(config);

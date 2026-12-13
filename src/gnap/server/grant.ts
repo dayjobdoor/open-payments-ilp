@@ -123,6 +123,9 @@ const isValidReceiver = (receiver: string): boolean => URL.canParse(receiver) &&
 /** Most tokens one `access_token` array may ask for. */
 const MAX_ACCESS_TOKENS = 10;
 
+/** auth-server.yaml: `access` has at most 3 items. */
+const MAX_ACCESS_ITEMS = 3;
+
 type TokenBody = typeof tokenBody.Type;
 
 /** The checked access items of one requested token. */
@@ -136,8 +139,7 @@ const parseAccessItems = (token: TokenBody) =>
       return yield* fail(400, "invalid_flag", "invalid access token flags");
     }
 
-    // auth-server.yaml: `access` has at most 3 items.
-    if (token.access.length > 3) return yield* fail(400, "invalid_request", "too many access items");
+    if (token.access.length > MAX_ACCESS_ITEMS) return yield* fail(400, "invalid_request", "too many access items");
 
     const access: AccessItem[] = [];
 
@@ -148,9 +150,12 @@ const parseAccessItems = (token: TokenBody) =>
       if (Result.isFailure(item)) return yield* fail(400, "invalid_request", "invalid access item");
       const parsed = item.success;
 
-      if (parsed.type === "outgoing-payment" && parsed.limits?.receiver !== undefined) {
-        if (!isValidReceiver(parsed.limits.receiver))
-          return yield* fail(400, "invalid_request", "invalid receiver limit");
+      if (
+        parsed.type === "outgoing-payment" &&
+        parsed.limits?.receiver !== undefined &&
+        !isValidReceiver(parsed.limits.receiver)
+      ) {
+        return yield* fail(400, "invalid_request", "invalid receiver limit");
       }
 
       if (itemNeedsInteraction(parsed) && (!("identifier" in parsed) || !parsed.identifier)) {

@@ -3,7 +3,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { encodeBase64Url, utf8Encode } from "../internal/bytes";
 import { bufferResponse } from "../internal/http";
-import { isLimit, MAX_TIMER_MS } from "../internal/limits";
+import { isOptionalNonNegative, MAX_TIMER_MS } from "../internal/limits";
 import type { HttpSignatureError } from "../http-signatures/index";
 import { signHeaders } from "../http-signatures/sign";
 import {
@@ -390,7 +390,7 @@ const requestUrl = (transport: Transport, call: Call): string => {
   return url.href;
 };
 
-const isTimeout = (value: number | undefined): boolean => isLimit(value) && (value ?? 0) <= MAX_TIMER_MS;
+const isTimeout = (value: number | undefined): boolean => isOptionalNonNegative(value) && (value ?? 0) <= MAX_TIMER_MS;
 
 const toError = (cause: unknown): Error => (cause instanceof Error ? cause : new Error(String(cause)));
 
@@ -458,9 +458,9 @@ const attempt = (transport: Transport, call: Call): Effect.Effect<Response, Atte
     // a `Retry-After` stall the client for good; a NaN or negative base delay would make the backoff vanish.
     if (
       !isTimeout(requestTimeoutMs) ||
-      !isLimit(maxResponseBytes) ||
-      !isLimit(retry?.baseDelayMs) ||
-      !isLimit(retry?.maxDelayMs)
+      !isOptionalNonNegative(maxResponseBytes) ||
+      !isOptionalNonNegative(retry?.baseDelayMs) ||
+      !isOptionalNonNegative(retry?.maxDelayMs)
     ) {
       return yield* Effect.fail(
         permanent(
@@ -476,14 +476,14 @@ const attempt = (transport: Transport, call: Call): Effect.Effect<Response, Atte
     const headers = new Headers({ Accept: "application/json" });
     const body = call.body === undefined ? undefined : JSON.stringify(call.body);
 
-    // The token comes from a server's document: `Headers` refuses a CR, LF, NUL or a character above U+00FF in it,
-    // which must not surface as a defect.
     if (call.accessToken === "") {
       return yield* Effect.fail(
         permanent(invalidRequestError(call, "Invalid access token", "an access token cannot be empty")),
       );
     }
 
+    // The token comes from a server's document: `Headers` refuses a CR, LF, NUL or a character above U+00FF in it,
+    // which must not surface as a defect.
     if (call.accessToken !== undefined) {
       yield* Effect.try({
         try: () => headers.set("Authorization", `GNAP ${call.accessToken}`),

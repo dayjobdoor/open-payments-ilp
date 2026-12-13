@@ -4,7 +4,7 @@
  */
 
 /** Whether an optional numeric option is unset or a finite number of at least 0. */
-export const isLimit = (value: number | undefined): boolean =>
+export const isOptionalNonNegative = (value: number | undefined): boolean =>
   value === undefined || (Number.isFinite(value) && value >= 0);
 
 /** The longest timer Node honours is 2^31 - 1 ms; it reads a longer one as 1 ms, which would abort every request. */
