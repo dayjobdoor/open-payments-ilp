@@ -7,15 +7,15 @@ client, a [Better Auth](https://better-auth.com) GNAP plugin, and a [Hono](https
 ## Install
 
 ```sh
-npm i open-payments-ilp@alpha effect
+npm i open-payments-ilp@beta effect
 # only for the /better-auth subpaths:
 npm i better-auth
 # only for the /hono subpath:
 npm i hono
 ```
 
-Releases are prereleases on the `alpha` dist-tag (`latest` still points at `0.1.0-alpha.0`), so install
-`open-payments-ilp@alpha`.
+Releases are prereleases on the `beta` dist-tag (`alpha` holds the earlier `0.1.0-alpha.*` and `latest` still points
+at `0.1.0-alpha.0`), so install `open-payments-ilp@beta`.
 
 `effect` (`^4.0.0`) is a peer dependency. `better-auth` (`^1.6.19`) is an optional peer dependency used by
 `open-payments-ilp/better-auth`, `/better-auth/client` and `/plain/better-auth` only, `hono` (`^4.7.11 || ^5.0.0`) by `open-payments-ilp/hono` only. The package is ESM only and ships TypeScript declarations.
@@ -58,7 +58,7 @@ are untested. `engines` is not set because the requirement is a runtime feature,
 ## Plain Promises and exceptions: `open-payments-ilp/plain/*`
 
 **`effect` is still a required peer dependency**: these entry points run the Effect code internally, so only your own
-code is free of Effect. npm 7+, pnpm and Bun install required peers on their own, so `npm i open-payments-ilp@alpha` is enough
+code is free of Effect. npm 7+, pnpm and Bun install required peers on their own, so `npm i open-payments-ilp@beta` is enough
 there; install `effect` yourself on tooling that does not (npm 6, `legacy-peer-deps`).
 
 Every subpath that returns `Effect` or `Result` has a plain counterpart (except the OER primitives `OerReader`,
@@ -917,7 +917,7 @@ the `manage` URI) and cancel the grant (`DELETE` the `continue` URI) instead of 
 
 ## Compatibility
 
-How each part behaves against the packages and servers it is compared with (`ilp-packet`, `ilp-protocol-ildcp`, `ilp-protocol-stream`, `@interledger/open-payments`, `@interledger/http-signature-utils`, Rafiki's auth server and webhooks), with every deliberate deviation and the reason, is in [docs/compatibility.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/compatibility.md).
+How each part behaves against the packages and servers it is compared with (`ilp-packet`, `ilp-protocol-ildcp`, `ilp-protocol-stream`, `@interledger/open-payments`, `@interledger/http-signature-utils`, Rafiki's auth server and webhooks), with every deliberate deviation and the reason, is in [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md).
 
 ## Versioning
 

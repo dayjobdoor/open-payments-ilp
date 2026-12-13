@@ -1,6 +1,6 @@
 {
   "name": "open-payments-ilp",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-beta.0",
   "description": "Web Standards toolkit for Open Payments and Interledger: ILP/IL-DCP/STREAM codecs, RFC 9421 HTTP message signatures, GNAP server, Open Payments client, Rafiki webhooks, a Better Auth GNAP plugin and Hono GNAP middleware. Effect-native, with Promise entry points under /plain/*.",
   "keywords": [
     "better-auth",

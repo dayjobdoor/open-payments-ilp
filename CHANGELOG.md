@@ -3,8 +3,10 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## Unreleased
+## 0.1.0-beta.0 (2026-12-14)
 
+- First beta, on the `beta` dist-tag. The public subpaths are considered feature-complete for Open Payments spec v1.5.1 and Rafiki v2.4; breaking changes before 0.1.0 are still possible and are listed here.
+- Docs: `docs/compatibility.md` is now `docs/requirements.md` (scope, direction, compatibility rows), `docs/workflow.md` is `docs/maintenance.md`, `CODING_STANDARDS.md` is `REVIEW.md`, and `docs/architecture.md` holds the boundary, ports and layers.
 - The vendored Open Payments OpenAPI documents (`auth-server`, `resource-server`, `wallet-address-server`) are spec v1.5.1 (were v1.3.0).
 - `/gnap/server`: a grant request's `client` object may carry `display` (spec v1.5). It is validated against the spec (`name`, absolute `uri` and `logo_uri`, no other member; otherwise `400` `Invalid client field`) and not stored or shown on the consent page: the client supplies it unverified. `parseClientField` accepts it the same way.
 - `/gnap/server`: an outgoing-payment access item may carry `cardAuthorization` (spec v1.4), validated against the spec and kept with the item (grant, access token, introspection) without `pinBlock` and `pwk`: the encrypted PIN next to its key is never stored or returned. The server does no card authorization itself.
@@ -106,4 +108,4 @@ kebab-case.
   - Grants answered with `continue` but no `interact.finish` are polled by later navigations (RFC 9635 §5.2); `interact.expires_in` shortens the pending state (0 or less is `502`).
   - `revokeGnapSession` revokes the token, then cancels the grant, in that order. A swap of `keyId` and the signing key applies from the next request and keeps sessions; rebinding a token's key (§6.1.1) is not implemented.
 
-Every deliberate deviation from Rafiki and from the RFCs is listed in [docs/compatibility.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/compatibility.md).
+Every deliberate deviation from Rafiki and from the RFCs is listed in [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md).
