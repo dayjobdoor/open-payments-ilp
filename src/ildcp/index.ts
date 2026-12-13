@@ -10,6 +10,7 @@ import * as Result from "effect/Result";
 import { IlpErrorCode } from "../ilp/codes";
 import { codecFail, IlpCodecError } from "../ilp/errors";
 import { asciiBytes, asciiString, readOer, utf8String, writeOer } from "../ilp/oer";
+import { FULFILLMENT_LENGTH } from "../internal/limits";
 import { isValidIlpAddress } from "../ilp/address";
 import {
   deserializeFulfill,
@@ -44,8 +45,6 @@ export interface IldcpRequest {
 // SHA-256 of 32 zero bytes: every IL-DCP request uses this condition and every response its all-zero preimage.
 // Never handed out or mutated: serializers copy it into the packet.
 const ILDCP_CONDITION = decodeBase64("Zmh6rfhivXdsj8GLjp+OIAiXFIVu4jOzkCpZHQ1fKSU=");
-
-const FULFILLMENT_LENGTH = 32;
 
 /**
  * Serializes an IL-DCP request (a zero-amount Prepare to `peer.config`).

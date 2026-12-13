@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { constantTimeEqual, hmacSha256, toHex, utf8Encode } from "../internal/bytes";
+import { isLimit } from "../internal/limits";
 import { WebhookError } from "./errors";
 import { canonicalizeJson, type JsonValue } from "./jcs";
 
@@ -23,9 +24,6 @@ const readClock = (config: WebhookClock): Effect.Effect<number, WebhookError> =>
 
   return Number.isNaN(now) ? invalidConfig("The clock returned an Invalid Date") : Effect.succeed(now);
 };
-
-const isDuration = (value: number | undefined): boolean =>
-  value === undefined || (Number.isFinite(value) && value >= 0);
 
 /** `v<N>` of the header is digits only, so a version that is not a non-negative safe integer could never verify. */
 const isVersion = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
@@ -99,7 +97,7 @@ const verify = (
 
   if (version !== expectedVersion) return fail("version-mismatch", `Unexpected signature version v${version}`);
 
-  if (!isDuration(config.maxAgeMs) || !isDuration(config.futureSkewMs)) {
+  if (!isLimit(config.maxAgeMs) || !isLimit(config.futureSkewMs)) {
     return invalidConfig("maxAgeMs and futureSkewMs must be finite numbers of at least 0");
   }
 

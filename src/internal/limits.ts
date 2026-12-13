@@ -1,0 +1,23 @@
+/**
+ * Numeric bounds and checks shared by several modules. Web Standards only.
+ * @internal Not exported from any public entry point.
+ */
+
+/** Whether an optional numeric option is unset or a finite number of at least 0. */
+export const isLimit = (value: number | undefined): boolean =>
+  value === undefined || (Number.isFinite(value) && value >= 0);
+
+/** The longest timer Node honours is 2^31 - 1 ms; it reads a longer one as 1 ms, which would abort every request. */
+export const MAX_TIMER_MS: number = 2 ** 31 - 1;
+
+export const MAX_UINT64: bigint = (1n << 64n) - 1n;
+
+/** Length in bytes of an ILP fulfillment (and of its SHA-256 condition). */
+export const FULFILLMENT_LENGTH = 32;
+
+/** Days in `month` (1–12) of the proleptic Gregorian `year`. */
+export function daysInMonth(year: number, month: number): number {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}

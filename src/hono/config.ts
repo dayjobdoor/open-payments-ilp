@@ -11,6 +11,7 @@ import { HTTPException } from "hono/http-exception";
 import type { GrantRequestAccessItem } from "../gnap/index";
 import { importEd25519PrivateJwk, importEd25519PrivateKeyPem } from "../http-signatures/index";
 import type { JWK } from "../open-payments/types";
+import { MAX_TIMER_MS } from "../internal/limits";
 import { isLoopbackHost } from "../internal/url";
 import type { Wire } from "./wire";
 
@@ -202,7 +203,7 @@ export const validateConfig = (config: Checked): void => {
   // `AbortSignal.timeout` takes an integer delay that fits a 32-bit timer; Node throws or clamps to 1 ms otherwise.
   if (
     requestTimeoutMs !== undefined &&
-    !(Number.isInteger(requestTimeoutMs) && requestTimeoutMs > 0 && requestTimeoutMs <= 2 ** 31 - 1)
+    !(Number.isInteger(requestTimeoutMs) && requestTimeoutMs > 0 && requestTimeoutMs <= MAX_TIMER_MS)
   ) {
     throw httpError(500, "Invalid request timeout");
   }

@@ -1,4 +1,5 @@
 import * as Result from "effect/Result";
+import { daysInMonth } from "../internal/limits";
 import { parseAmountValue, UINT128_MAX } from "../open-payments/amount";
 import type { Amount } from "../open-payments/types";
 
@@ -142,12 +143,6 @@ interface RepeatingInterval {
 }
 
 const INSTANT = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
-
-function daysInMonth(year: number, month: number): number {
-  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
-
-  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
-}
 
 /**
  * An ISO 8601 date or date-time; without an offset it is UTC (as Rafiki's `Settings.defaultZone`). A day that the month

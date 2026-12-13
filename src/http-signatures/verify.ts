@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { utf8Encode } from "../internal/bytes";
 import { announcesMoreThan, readCapped } from "../internal/http";
+import { isLimit } from "../internal/limits";
 import { verifyContentDigest } from "./digest";
 import { HttpSignatureError } from "./errors";
 import { importEd25519PublicJwk } from "./keys";
@@ -45,8 +46,6 @@ const ED25519_SIGNATURE_BYTES = 64;
 function fail(reason: HttpSignatureError["reason"], message: string): Effect.Effect<never, HttpSignatureError> {
   return Effect.fail(new HttpSignatureError({ reason, message }));
 }
-
-const isLimit = (value: number | undefined): boolean => value === undefined || (Number.isFinite(value) && value >= 0);
 
 function header(request: Request, name: string): Effect.Effect<string, HttpSignatureError> {
   const value = request.headers.get(name);

@@ -1,9 +1,8 @@
 import * as Effect from "effect/Effect";
 import { IlpCodecError } from "./errors";
 import { constantTimeEqual, sha256 } from "../internal/bytes";
+import { FULFILLMENT_LENGTH } from "../internal/limits";
 import { owned } from "../internal/web-bytes";
-
-const FULFILLMENT_LENGTH = 32;
 
 /**
  * The execution condition of `fulfillment`: its SHA-256 digest (RFC 27).

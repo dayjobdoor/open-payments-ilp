@@ -102,7 +102,6 @@ const isAcceptableFinish = (finish: {
 
 /** Rafiki's rule for one item: outgoing payments and `list-all` access need the owner's consent. */
 const itemNeedsInteraction = (item: AccessItem): boolean =>
-  // SAFETY: widening the action literals of every access item type to `string` for a membership test.
   item.type === "outgoing-payment" || item.actions.some((action) => action === "list-all");
 
 /** Rafiki's default policy: a subject, or any item that {@link itemNeedsInteraction}, needs the owner's consent. */

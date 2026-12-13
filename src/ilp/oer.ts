@@ -1,8 +1,7 @@
 import * as Result from "effect/Result";
 import { utf8Decode } from "../internal/bytes";
+import { daysInMonth, MAX_UINT64 } from "../internal/limits";
 import { codecFail, IlpCodecError } from "./errors";
-
-const MAX_UINT64 = (1n << 64n) - 1n;
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -457,12 +456,4 @@ function byteWidth(value: number): number {
 /** Total bytes of the canonical length determinant for `length`. */
 function lengthWidth(length: number): number {
   return length < 0x80 ? 1 : 1 + byteWidth(length);
-}
-
-/** Days in `month` (1–12) of the proleptic Gregorian `year`. */
-function daysInMonth(year: number, month: number): number {
-  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
-
-  // 31 days in odd months up to July and even months from August.
-  return 30 + ((month + (month >> 3)) & 1);
 }

@@ -3,6 +3,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { encodeBase64Url, utf8Encode } from "../internal/bytes";
 import { bufferResponse } from "../internal/http";
+import { isLimit, MAX_TIMER_MS } from "../internal/limits";
 import type { HttpSignatureError } from "../http-signatures/index";
 import { signHeaders } from "../http-signatures/sign";
 import {
@@ -389,11 +390,6 @@ const requestUrl = (transport: Transport, call: Call): string => {
   return url.href;
 };
 
-const isLimit = (value: number | undefined): boolean => value === undefined || (Number.isFinite(value) && value >= 0);
-
-/** The longest timer Node honours is 2^31 - 1 ms; it reads a longer one as 1 ms, which would abort every request. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
-
 const isTimeout = (value: number | undefined): boolean => isLimit(value) && (value ?? 0) <= MAX_TIMER_MS;
 
 const toError = (cause: unknown): Error => (cause instanceof Error ? cause : new Error(String(cause)));
@@ -666,7 +662,8 @@ const requestJson = <T>(transport: Transport, call: Call, decode: Decoder<T>): R
       yield* decode(json).pipe(Effect.mapError((error) => decodeFailure(response.status, error.message)));
     }
 
-    // SAFETY: `decode` accepted `json`, so it has the shape of `T`; the schemas add no transformation.
+    // SAFETY: `decode` accepted `json`, so it has the shape of `T`; the schemas add no transformation. With
+    // `validateResponses: false` nothing checked it, and the caller who switched validation off vouches for the shape.
     return json as T;
   });
 
