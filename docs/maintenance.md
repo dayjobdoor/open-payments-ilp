@@ -1,4 +1,4 @@
-# Workflow
+# Maintenance
 
 How changes get into `main` and onto npm. History is managed with [jj](https://jj-vcs.github.io/jj/) colocated with git (in a fresh git clone run `jj git init --colocate` first, then `.jj/` and `.git/` both exist). Use jj commands; avoid `git commit`, `git add`, `git checkout`, `git reset` and `git stash` (they confuse jj's state; park work with `jj new`).
 

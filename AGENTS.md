@@ -1,22 +1,27 @@
 # open-payments-ilp
 
-Publishable npm toolkit (Apache-2.0): ILP/STREAM codecs, HTTP message signatures, GNAP server and client, Open Payments client, webhooks, a Better Auth plugin and a Hono client middleware. Commit and push only when asked. Workflow (jj, gh, SSH, releases): [docs/workflow.md](docs/workflow.md). Review rules: [CODING_STANDARDS.md](CODING_STANDARDS.md). Compatibility rows: [docs/compatibility.md](docs/compatibility.md).
+Publishable npm toolkit (Apache-2.0) for Open Payments and Interledger. Commit and push only when asked.
 
-## Boundary
+## Reading order
 
-- `src/` uses Web Standards only: no Node APIs, no platform bindings. Peers: `effect` (required), `better-auth` and `hono` (optional, their subpaths only).
-- The package reads no file outside its own tree. OpenAPI specs are vendored in `openapi/`; `bun run generate:types` regenerates `src/open-payments/generated/` from them. Never edit generated files by hand.
-- Consumers import public subpaths only (`open-payments-ilp/<subpath>`, see `exports` in `package.json`).
-- Ports stay here, implementations live in the consumer: `GnapStore` is implemented by a consumer's database adapter and by `src/better-auth/store.ts`. Change a port additively (optional fields or a capability flag such as `extendedRecords`); the contract suite is `storeContract` in `src/gnap/server/testing`.
-- The package carries wire contracts and protocol logic. Application behaviour (tenants, accounting, admin) belongs to the consumer.
+Read this file, then only the matching `docs/*`:
 
-## Conventions
+- What ships, the direction (Rafiki wire first) and every deviation: [docs/requirements.md](docs/requirements.md)
+- Boundary, ports, Effect and plain layers: [docs/architecture.md](docs/architecture.md)
+- jj, gh, SSH and releases: [docs/maintenance.md](docs/maintenance.md)
+- Review rules: [REVIEW.md](REVIEW.md)
 
-- Effect-native: see the Design section of `README.md` (`Effect` for I/O, `Result` for codecs, tagged errors, `clock?: () => Date`).
-- `src/plain/*` (`open-payments-ilp/plain/*`) is a Promise/exception facade over the Effect modules: add behaviour to the Effect module first, then wrap it with `task`/`sync` from `src/internal/plain.ts`. It must not duplicate logic, and it throws the same tagged errors.
-- Direction: Rafiki / Open Payments wire compatibility first (short term), RFC 9635 / 9767 conformance as the medium-term goal. Default to the Rafiki wire wherever clients would notice; a stricter RFC behaviour ships behind an option, or only where no Open Payments client can observe it. Every deliberate deviation (stricter or additive, on or off by default) is a row in `docs/compatibility.md`, with the opt-out where one exists (for example `encryptCookies: false`).
+Intent lives in `docs/`, runtime in code. When they conflict, code wins; fix the doc in the same change. Adding or removing a requirement is the maintainer's call, except syncing a factual drift.
+
+## Bans
+
+- No Node APIs in `src/`. Never edit `src/open-payments/generated/` by hand (`bun run generate:types`).
+- Agents never run `npm publish`, `npm trust` or any `npm` command that needs the maintainer's 2FA. Releases are keyless from CI: [docs/maintenance.md](docs/maintenance.md#releasing).
+
+## Update rules
+
 - Each ` ```ts ` block of `README.md` is mirrored by `test/readme-examples.test.ts`; change both together.
-- A feature change updates `CHANGELOG.md` and `docs/compatibility.md` in the same change. A release needs a `package.json` version and a `## <version> (<date>)` CHANGELOG heading.
+- A feature change updates `CHANGELOG.md` and `docs/requirements.md` in the same change. A release needs a `package.json` version and a `## <version> (<date>)` CHANGELOG heading.
 
 ## Verify
 
@@ -25,7 +30,3 @@ Publishable npm toolkit (Apache-2.0): ILP/STREAM codecs, HTTP message signatures
 Test entry points: the GNAP server harness is `test/gnap-server/support.ts` (`createServerHarness`, `startGrant`, `browserStart`, `idp`, `seedGrant`, `unboundStore`); shared helpers (cookies, seeded randomness, the STREAM oracle) are in `test/support/`.
 
 Subagents own disjoint files. Give each a time budget, and have it write its final report to `/tmp/<name>.md` and return the path: long tool output is truncated.
-
-## Release
-
-Keyless, from CI: [docs/workflow.md](docs/workflow.md#releasing). Agents never run `npm publish`, `npm trust` or any `npm` command that needs the maintainer's 2FA.

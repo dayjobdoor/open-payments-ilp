@@ -1,10 +1,10 @@
-# Coding standards
+# Review
 
 Read during review, not while implementing. Mechanical rules are not here: formatting, lint, and `SAFETY:` comments on type assertions are enforced by `mise run check`. This file holds judgement calls.
 
 ## Compatibility and docs
 
-- A behaviour change that a client, a store or a consumer can observe updates `CHANGELOG.md` and a row of [docs/compatibility.md](docs/compatibility.md) in the same change. A stricter-than-the-counterpart behaviour is a "deviation" row with its opt-out, if there is one.
+- A behaviour change that a client, a store or a consumer can observe updates `CHANGELOG.md` and a row of [docs/requirements.md](docs/requirements.md) in the same change. A stricter-than-the-counterpart behaviour is a "deviation" row with its opt-out, if there is one.
 - Every concrete claim in a README section or a doc comment (a name, a default, a status code, an error `reason`, "never", "always", "only") is checked against the code it describes. A claim you cannot check is removed or marked unverified.
 - A new option or public export appears in its README subpath section, and in `/plain/*` when its Effect counterpart has one.
 

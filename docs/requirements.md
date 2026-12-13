@@ -1,4 +1,11 @@
-# Compatibility
+# Requirements
+
+## Scope
+
+- The package ships wire contracts and protocol logic: ILP/STREAM codecs, HTTP message signatures, GNAP server and client, the Open Payments client, webhooks, a Better Auth plugin and a Hono client middleware. Application behaviour (tenants, accounting, admin) belongs to the consumer.
+- Direction: Rafiki / Open Payments wire compatibility first (short term), RFC 9635 / 9767 conformance as the medium-term goal. Default to the Rafiki wire wherever clients would notice; a stricter RFC behaviour ships behind an option, or only where no Open Payments client can observe it. Every deliberate deviation (stricter or additive, on or off by default) is a row below, with the opt-out where one exists (for example `encryptCookies: false`).
+
+## Compatibility
 
 The ILP, IL-DCP, STREAM, HTTP-signature and Open Payments client rows were differentially tested against the official
 packages (byte for byte, on seeded random input, or against one shared HTTP server), except the `/plain/*` rows, which wrap
@@ -8,7 +15,7 @@ the same code and are tested on their own only. The GNAP server rows are checked
 webhook rows by a reimplementation of Rafiki's signer. **match** = same observable behaviour; **deviation** =
 deliberate, with the reason.
 
-## ILP, IL-DCP, STREAM
+### ILP, IL-DCP, STREAM
 
 | Counterpart                                                                                                                                               | Status    | Notes                                                                                                                                                                                                                                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -24,7 +31,7 @@ deliberate, with the reason.
 | `/stream` sender vs `@interledger/pay`                                                                                                                    | deviation | No quote, rate probe loop or `pay` loop (they need a transport, timers, congestion state). Primitives are provided: probes, `minDestinationAmount`, `decryptStreamPacket`, receipts, `planStreamChunks`. `minDestinationAmount` defaults to `amount` (same asset). |
 | `/plain/stream` | deviation | Same wire behaviour as `/stream` (thin wrapper). Frame and packet codecs throw `IlpCodecError`, crypto and receiver functions reject with `StreamError`, and the pending reply's `accept` / `temporaryDecline` / `finalDecline` return `Promise`s. Not differentially tested on its own. |
 
-## HTTP signatures and webhooks
+### HTTP signatures and webhooks
 
 | Counterpart                                                                                                                          | Status    | Notes                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,7 +43,7 @@ deliberate, with the reason.
 | `/webhooks` verification                                                                                                             | deviation | Requires the header, enforces a replay window (300 s) and future skew (30 s); Rafiki's POS middleware accepts a missing header and ignores the timestamp.                                                                                                                                                                                    |
 | `/webhooks` receiving                                                                                                                | n/a       | Rafiki sends `{ id, type, data }` with a 2 s timeout and counts only HTTP `200` as delivered (up to 10 retries): answer `200`.                                                                                                                                                                                                               |
 
-## Open Payments client
+### Open Payments client
 
 | Counterpart ([`@interledger/open-payments`](https://www.npmjs.com/package/@interledger/open-payments) 7.4) | Status    | Notes                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,7 +58,7 @@ deliberate, with the reason.
 | Payment flow (`startPayment`, `finishPayment`, `payWithGrant`) | n/a | No counterpart in `@interledger/open-payments`: an additive layer over the client routes, following [the Open Payments flow](https://openpayments.dev/concepts/op-flow). The interactive grant asks for quote `create`/`read` next to outgoing-payment `create`/`read`, so the finish can re-quote an expired quote; its `limits` default to the quote's `debitAmount`. The finish checks the interaction `hash` (base64url or Rafiki's padded base64) before continuing. Tested against this package's GNAP server and an introspecting test resource server, not against Rafiki. |
 | Retry                                                                                                      | deviation | Opt-in `retry` option (backoff + jitter, `Retry-After`, re-signed per attempt; `POST` only with `retryNonIdempotent`, which the client-wide flag does not grant to `token.rotate` and `grant.continue`; a `Retry-After` over `maxDelayMs` ends the retries); off by default, `Effect.retry` still composes (errors expose `status`, `attempts`). |
 
-## GNAP
+### GNAP
 
 | Counterpart ([Rafiki auth](https://github.com/interledger/rafiki))                    | Status    | Notes                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -97,7 +104,7 @@ deliberate, with the reason.
 | `finish.method: "push"`                                                               | supported | RFC 9635 §2.5.2.2, §4.2.2: `{ hash, interact_ref }` is POSTed on approval to a public https URL (no redirects, 5 s timeout); the browser gets `202`; failures go to `onError`. With `interactionBinding` the bound browser's later visits to `/finish` POST it again until the client continues (a failed push is repaired; `interact_ref` is single-use, so a second delivery does no harm); without it the push is made once. Needs `extendedRecords`.                                                                                                                         |
 | Not implemented                                                                       | n/a       | String access references, the `bearer` flag (it would let a resource server skip signature checks; stays `400 invalid_flag`), `user_code` / `app` start, `user` / `display` claims, key proofs other than `httpsig`, subject assertions.                                                                                             |
 
-## GNAP client (`open-payments-ilp/hono`)
+### GNAP client (`open-payments-ilp/hono`)
 
 RFC 9635 is the standard the middleware follows; where Rafiki / Open Payments servers differ it accepts both.
 

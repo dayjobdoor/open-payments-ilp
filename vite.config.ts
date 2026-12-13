@@ -50,7 +50,7 @@ export default defineConfig({
       "bun.lock",
       "CHANGELOG.md",
       "README.md",
-      "docs/compatibility.md",
+      "docs/requirements.md",
     ],
   },
   lint: {
