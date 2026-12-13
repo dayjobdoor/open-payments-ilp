@@ -7,7 +7,10 @@ export type GnapClientFieldErrorReason =
   | "client-missing"
   /** The `client` field is neither a string nor an object. */
   | "client-invalid-type"
-  /** The `client` field is an object that is neither `{ walletAddress }` nor `{ jwk }`. */
+  /**
+   * The `client` field is an object that is not exactly `{ walletAddress }` or `{ jwk }` (optionally with a valid
+   * `display`): both members, an unknown member, an invalid `display` or an invalid JWK.
+   */
   | "client-invalid-shape"
   /** A stored grant has neither a client wallet address nor a JWK. */
   | "client-missing-identity";

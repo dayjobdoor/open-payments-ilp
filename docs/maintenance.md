@@ -15,7 +15,7 @@ jj split -m "fix: ..." <paths>     # cut <paths> out of @
 jj undo                            # undo the last operation; `jj op log` lists them all
 ```
 
-- Push straight to `main`, no pull requests, no long-lived branches:
+- Maintainers push straight to `main`, no pull requests of their own, no long-lived branches (Dependabot's PRs are the exception, see below):
 
   ```sh
   jj git fetch && jj rebase -d main@origin

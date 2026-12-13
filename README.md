@@ -676,7 +676,9 @@ session consent API takes `interactId` and `nonce`. Server-side,
 whole access list), not tenant-scoped; it is not the RFC 9767 response that `POST /gnap/introspect` answers, so do not
 forward it as an HTTP response. The
 memory adapter in the example needs every table created up front, which is why the GNAP tables are listed; with a real
-database the migration creates them. Bring another database layer by implementing `GnapStore` yourself (see
+database the migration creates them. `betterAuthGnapStore` sets `interactionBinding` but not `extendedRecords`, so grant
+modification (`PATCH /continue/:id`), `access_token` arrays and `finish.method: "push"` are answered `501
+invalid_request` (see **Extended records**). Bring another database layer by implementing `GnapStore` yourself (see
 [`/gnap/server`](#open-payments-ilpgnapserver)); `betterAuthGnapStore(adapter)` is the Better Auth implementation.
 
 With `tenants` (Rafiki v2 multi-tenancy) the grant endpoint is `POST /gnap/:tenantId` and the rate limit follows. A
