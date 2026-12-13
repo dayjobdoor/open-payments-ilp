@@ -3,6 +3,13 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
+## Unreleased
+
+- The vendored Open Payments OpenAPI documents (`auth-server`, `resource-server`, `wallet-address-server`) are spec v1.5.1 (were v1.3.0).
+- `/gnap/server`: a grant request's `client` object may carry `display` (spec v1.5). It is validated against the spec (`name`, absolute `uri` and `logo_uri`, no other member; otherwise `400` `Invalid client field`) and not stored or shown on the consent page: the client supplies it unverified. `parseClientField` accepts it the same way.
+- `/gnap/server`: an outgoing-payment access item may carry `cardAuthorization` (spec v1.4), validated against the spec and kept with the item (grant, access token, introspection) without `pinBlock` and `pwk`: the encrypted PIN next to its key is never stored or returned. The server does no card authorization itself.
+- `/open-payments`: `Client` takes `display` (new `ClientDisplay` type) and `AccessOutgoing` takes `cardAuthorization`. `PublicIncomingPayment` and `DIDDocument` keep their previous shapes, as in `@interledger/open-payments` 7.4.1.
+
 ## 0.1.0-alpha.4 (2026-12-14)
 
 - `/hono`: the `hono` peer range is `^4.7.11 || ^5.0.0`, so a Hono v5 app installs without a peer conflict. The tests run against Hono v5.

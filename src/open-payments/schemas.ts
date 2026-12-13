@@ -10,6 +10,7 @@ import type {
   Subject,
   AccessToken,
   Amount,
+  ClientDisplay,
   DIDDocument,
   Grant,
   IlpPaymentMethod,
@@ -165,6 +166,28 @@ export const outgoingPaymentPage: Schema.Codec<OutgoingPaymentPaginationResult> 
   result: mutableArray(outgoingPayment),
 });
 
+/** `format: uri`: an absolute URI (`data:` included, which `logo_uri` allows). */
+const uri = Schema.String.check(
+  Schema.makeFilter((value: string) => URL.canParse(value) || "Expected an absolute URI"),
+);
+
+/** `client-display` in auth-server.yaml (`additionalProperties: false`). */
+export const clientDisplay: Schema.Codec<ClientDisplay> = Schema.Struct({
+  name: Schema.optionalKey(Schema.String),
+  uri: Schema.optionalKey(uri),
+  logo_uri: Schema.optionalKey(uri),
+});
+
+/** `card-authorization` in auth-server.yaml: `pinBlock` requires `pwk` (`dependentRequired`). */
+const cardAuthorization = Schema.Struct({
+  tlvData: Schema.String,
+  pinBlock: Schema.optionalKey(Schema.String),
+  pwk: Schema.optionalKey(Schema.Struct({ key: Schema.String, kvc: Schema.String, iv: Schema.String })),
+  requestId: Schema.String,
+}).check(
+  Schema.makeFilter((value) => value.pinBlock === undefined || value.pwk !== undefined || "pinBlock requires pwk"),
+);
+
 export const subject: Schema.Codec<Subject> = Schema.Struct({
   sub_ids: mutableArray(Schema.Struct({ id: Schema.String, format: Schema.Literal("uri") })),
 });
@@ -195,6 +218,7 @@ export const accessItem: Schema.Codec<AccessItem> = Schema.Union([
         Schema.Struct({ receiver: Schema.optionalKey(Schema.String), interval: Schema.optionalKey(Schema.String) }),
       ]),
     ),
+    cardAuthorization: Schema.optionalKey(cardAuthorization),
   }),
   Schema.Struct({
     type: Schema.Literal("quote"),

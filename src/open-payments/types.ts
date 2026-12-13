@@ -16,8 +16,11 @@ export type JWK = WAComponents["schemas"]["json-web-key"];
 /** JSON Web Key Set (`GET {walletAddress}/jwks.json`). */
 export type JWKS = WAComponents["schemas"]["json-web-key-set"];
 
-/** DID document (`GET {walletAddress}/did.json`). */
-export type DIDDocument = WAComponents["schemas"]["did-document"];
+/**
+ * DID document (`GET {walletAddress}/did.json`). Spec v1.5 dropped the route; `@interledger/open-payments` 7.4.1
+ * still has `getDIDDocument`, so the type stays.
+ */
+export type DIDDocument = { [key: string]: unknown };
 
 /** Open Payments amount: `value` is a uint64 string in the smallest unit of the asset. */
 export type Amount = RSComponents["schemas"]["amount"];
@@ -25,8 +28,15 @@ export type Amount = RSComponents["schemas"]["amount"];
 /** Incoming payment as returned to an authorised client. */
 export type IncomingPayment = RSComponents["schemas"]["incoming-payment"];
 
-/** Unauthenticated view of an incoming payment. */
-export type PublicIncomingPayment = RSComponents["schemas"]["public-incoming-payment"];
+/**
+ * Unauthenticated view of an incoming payment: the v1.3 `public-incoming-payment` that Rafiki and
+ * `@interledger/open-payments` 7.4.1 use. Spec v1.4.1 widened it (`incoming-payment-without-access-token`); the
+ * extra members of such a response are dropped.
+ */
+export type PublicIncomingPayment = {
+  receivedAmount?: Amount;
+  authServer: string;
+};
 
 /** ILP payment method of an incoming payment. */
 export type IlpPaymentMethod = RSComponents["schemas"]["ilp-payment-method"];
@@ -105,8 +115,14 @@ export type ErrorResponse = RSComponents["schemas"]["error-response"];
 /** GNAP subject request/response. */
 export type Subject = ASComponents["schemas"]["subject"];
 
-/** GNAP `client` field: wallet address string, `{ walletAddress }`, or `{ jwk }`. */
-export type Client = string | { walletAddress: string; jwk?: never } | { jwk: JWK; walletAddress?: never };
+/** `client.display` (spec v1.5): what the client says about itself; the AS does not verify it. */
+export type ClientDisplay = ASComponents["schemas"]["client-display"];
+
+/** GNAP `client` field: wallet address string, `{ walletAddress }`, or `{ jwk }`, the objects with an optional `display`. */
+export type Client =
+  | string
+  | { walletAddress: string; jwk?: never; display?: ClientDisplay }
+  | { jwk: JWK; walletAddress?: never; display?: ClientDisplay };
 
 type GrantRequestBody = ASOperations["post-request"]["requestBody"]["content"]["application/json"];
 
@@ -217,6 +233,7 @@ export type AccessOutgoing = {
   actions: ("create" | "read" | "read-all" | "list" | "list-all")[];
   identifier: string;
   limits?: AccessOutgoingLimits;
+  cardAuthorization?: ASComponents["schemas"]["card-authorization"];
 };
 
 /** Access item accepted in a grant request. */

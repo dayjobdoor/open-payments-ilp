@@ -39,6 +39,7 @@ export {
   type Amount,
   type BackwardPagination,
   type Client,
+  type ClientDisplay,
   type CreateIncomingPaymentArgs,
   type CreateOutgoingPaymentArgs,
   type CreateQuoteArgs,

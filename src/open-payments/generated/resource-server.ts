@@ -21,15 +21,15 @@ export interface paths {
          * Create an Incoming Payment
          * @description A client MUST create an **incoming payment** resource before it is possible to send any payments to the wallet address.
          *
-         *     When a client creates an **incoming payment** the receiving Account Servicing Entity generates unique payment details that can be used to address payments to the account and returns these details to the client as properties of the new **incoming payment**. Any payments received using those details are then associated with the **incoming payment**.
+         *     When a client creates an **incoming payment** the receiving financial service provider generates unique payment details that can be used to address payments to the account and returns these details to the client as properties of the new **incoming payment**. Any payments received using those details are then associated with the **incoming payment**.
          *
          *     All of the input parameters are _optional_.
          *
          *     For example, the client could use the `metadata` property to store an external reference on the **incoming payment** and this can be shared with the account holder to assist with reconciliation.
          *
-         *     If `incomingAmount` is specified and the total received using the payment details equals or exceeds the specified `incomingAmount`, then the receiving Account Servicing Entity MUST reject any further payments and set `completed` to `true`.
+         *     If `incomingAmount` is specified and the total received using the payment details equals or exceeds the specified `incomingAmount`, then the receiving financial service provider MUST reject any further payments and set `completed` to `true`.
          *
-         *     If an `expiresAt` value is defined, and the current date and time on the receiving Account Servicing Entity's systems exceeds that value, the receiving Account Servicing Entity MUST reject any further payments.
+         *     If an `expiresAt` value is defined, and the current date and time on the receiving financial service provider's systems exceeds that value, the receiving financial service provider MUST reject any further payments.
          */
         post: operations["create-incoming-payment"];
         delete?: never;
@@ -55,7 +55,7 @@ export interface paths {
          * Create an Outgoing Payment
          * @description An **outgoing payment** is a sub-resource of a wallet address. It represents a payment from the wallet address.
          *
-         *     Once created, it is already authorized and SHOULD be processed immediately. If payment fails, the Account Servicing Entity must mark the **outgoing payment** as `failed`.
+         *     Once created, it is already authorized and SHOULD be processed immediately. If payment fails, the financial service provider must mark the **outgoing payment** as `failed`.
          */
         post: operations["create-outgoing-payment"];
         delete?: never;
@@ -96,7 +96,7 @@ export interface paths {
         };
         /**
          * Get an Incoming Payment
-         * @description A client can fetch the latest state of an incoming payment to determine the amount received into the wallet address.
+         * @description A client can fetch the latest state of an incoming payment to determine the amount received into the wallet address. Without an access token, the response returns a subset of the incoming payment fields.
          */
         get: operations["get-incoming-payment"];
         put?: never;
@@ -123,7 +123,7 @@ export interface paths {
          * Complete an Incoming Payment
          * @description A client with the appropriate permissions MAY mark a non-expired **incoming payment** as `completed` indicating that the client is not going to make any further payments toward this **incoming payment**, even though the full `incomingAmount` may not have been received.
          *
-         *     This indicates to the receiving Account Servicing Entity that it can begin any post processing of the payment such as generating account statements or notifying the account holder of the completed payment.
+         *     This indicates to the receiving financial service provider that it can begin any post processing of the payment such as generating account statements or notifying the account holder of the completed payment.
          */
         post: operations["complete-incoming-payment"];
         delete?: never;
@@ -202,6 +202,81 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "create-incoming-payment-request": {
+            walletAddress: components["schemas"]["walletAddress"];
+            /** @description The maximum amount that should be paid into the wallet address under this incoming payment. */
+            incomingAmount?: components["schemas"]["amount"];
+            /**
+             * Format: date-time
+             * @description The date and time when payments into the incoming payment must no longer be accepted.
+             */
+            expiresAt?: string;
+            /** @description Additional metadata associated with the incoming payment. (Optional) */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        "create-outgoing-payment-request": components["schemas"]["create-outgoing-payment-request-from-quote"] | components["schemas"]["create-outgoing-payment-request-from-incoming-payment"];
+        "create-quote-request": components["schemas"]["create-quote-request-by-receiver"] | components["schemas"]["create-quote-request-with-receive-amount"] | components["schemas"]["create-quote-request-with-debit-amount"];
+        /** From quote */
+        "create-outgoing-payment-request-from-quote": {
+            walletAddress: components["schemas"]["walletAddress"];
+            /**
+             * Format: uri
+             * @description The URL of the quote defining this payment's amounts.
+             */
+            quoteId: string;
+            /** @description Additional metadata associated with the outgoing payment. (Optional) */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** From incoming payment */
+        "create-outgoing-payment-request-from-incoming-payment": {
+            walletAddress: components["schemas"]["walletAddress"];
+            /**
+             * Format: uri
+             * @description The URL of the incoming payment this outgoing payment will fulfill.
+             */
+            incomingPayment: string;
+            /** @description The fixed amount that would be sent from the sending wallet address given a successful outgoing payment. */
+            debitAmount: components["schemas"]["amount"];
+            /** @description Additional metadata associated with the outgoing payment. (Optional) */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * Receiver with incoming amount
+         * @description Create quote for an `receiver` that is an Incoming Payment with an `incomingAmount`
+         */
+        "create-quote-request-by-receiver": {
+            walletAddress: components["schemas"]["walletAddress"];
+            receiver: components["schemas"]["receiver"];
+            method: components["schemas"]["payment-method"];
+        };
+        /**
+         * With fixed-receive amount
+         * @description Create a quote with a fixed-receive amount
+         */
+        "create-quote-request-with-receive-amount": {
+            walletAddress: components["schemas"]["walletAddress"];
+            receiver: components["schemas"]["receiver"];
+            method: components["schemas"]["payment-method"];
+            /** @description The fixed amount that would be paid into the receiving wallet address given a successful outgoing payment. */
+            receiveAmount: components["schemas"]["amount"];
+        };
+        /**
+         * With fixed-send amount
+         * @description Create a quote with a fixed-send amount
+         */
+        "create-quote-request-with-debit-amount": {
+            walletAddress: components["schemas"]["walletAddress"];
+            receiver: components["schemas"]["receiver"];
+            method: components["schemas"]["payment-method"];
+            /** @description The fixed amount that would be sent from the sending wallet address given a successful outgoing payment. */
+            debitAmount: components["schemas"]["amount"];
+        };
         /** amount */
         amount: {
             /**
@@ -235,6 +310,85 @@ export interface components {
          * @example https://ilp.interledger-test.dev/incoming-payments/1
          */
         receiver: string;
+        /** Incoming Payment Base */
+        "incoming-payment-base": {
+            /**
+             * Format: uri
+             * @description The URL identifying the incoming payment.
+             */
+            readonly id: string;
+            /**
+             * @description Describes whether the incoming payment has completed receiving fund.
+             * @default false
+             */
+            completed: boolean;
+            /** @description The maximum amount that should be paid into the wallet address under this incoming payment. */
+            incomingAmount?: components["schemas"]["amount"];
+            /** @description The total amount that has been paid into the wallet address under this incoming payment. */
+            receivedAmount: components["schemas"]["amount"];
+            /**
+             * Format: date-time
+             * @description The date and time when payments under this incoming payment will no longer be accepted.
+             */
+            expiresAt?: string;
+            /**
+             * Format: date-time
+             * @description The date and time when the incoming payment was created.
+             */
+            createdAt: string;
+        };
+        /** Incoming Payment Base with payment methods */
+        "incoming-payment-base-with-methods": components["schemas"]["incoming-payment-base"] & {
+            /** @description The list of payment methods supported by this incoming payment. */
+            methods: components["schemas"]["ilp-payment-method"][];
+        };
+        /** Incoming Payment Base with details */
+        "incoming-payment-base-with-details": components["schemas"]["incoming-payment-base"] & {
+            /**
+             * Format: uri
+             * @description The URL of the wallet address this payment is being made into.
+             */
+            readonly walletAddress: string;
+            /** @description Additional metadata associated with the incoming payment. (Optional) */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * Incoming payment without an access token
+         * @description An **incoming payment** resource with public details and the authorization server for this wallet address.
+         * @example {
+         *       "id": "https://ilp.interledger-test.dev/incoming-payments/016da9d5-c9a4-4c80-a354-86b915a04ff8",
+         *       "incomingAmount": {
+         *         "value": "250",
+         *         "assetCode": "USD",
+         *         "assetScale": 2
+         *       },
+         *       "receivedAmount": {
+         *         "value": "250",
+         *         "assetCode": "USD",
+         *         "assetScale": 2
+         *       },
+         *       "completed": true,
+         *       "expiresAt": "2022-04-12T23:20:50.52Z",
+         *       "createdAt": "2022-03-12T23:20:50.52Z",
+         *       "authServer": "https://auth.ilp.interledger-test.dev",
+         *       "methods": [
+         *         {
+         *           "type": "ilp",
+         *           "ilpAddress": "g.ilp.iwuyge987y.98y08y",
+         *           "sharedSecret": "1c7eaXa4rd2fFOBl1iydvCT1tV5TbM3RW1WLCafu_JA"
+         *         }
+         *       ]
+         *     }
+         */
+        "incoming-payment-without-access-token": components["schemas"]["incoming-payment-base-with-methods"] & {
+            /**
+             * Format: uri
+             * @description The URL of the authorization server endpoint for getting grants and access tokens for this wallet address.
+             */
+            authServer: string;
+        };
         /**
          * Incoming Payment
          * @description An **incoming payment** resource represents a payment that will be, is currently being, or has been received by the account.
@@ -272,75 +426,45 @@ export interface components {
          *         "assetCode": "USD",
          *         "assetScale": 2
          *       },
+         *       "completed": false,
          *       "expiresAt": "2022-04-12T23:20:50.52Z",
          *       "createdAt": "2022-03-12T23:20:50.52Z"
          *     }
          */
-        "incoming-payment": {
-            /**
-             * Format: uri
-             * @description The URL identifying the incoming payment.
-             */
-            readonly id: string;
-            /**
-             * Format: uri
-             * @description The URL of the wallet address this payment is being made into.
-             */
-            readonly walletAddress: string;
-            /**
-             * @description Describes whether the incoming payment has completed receiving fund.
-             * @default false
-             */
-            completed: boolean;
-            /** @description The maximum amount that should be paid into the wallet address under this incoming payment. */
-            incomingAmount?: components["schemas"]["amount"];
-            /** @description The total amount that has been paid into the wallet address under this incoming payment. */
-            receivedAmount: components["schemas"]["amount"];
-            /**
-             * Format: date-time
-             * @description The date and time when payments under this incoming payment will no longer be accepted.
-             */
-            expiresAt?: string;
-            /** @description Additional metadata associated with the incoming payment. (Optional) */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Format: date-time
-             * @description The date and time when the incoming payment was created.
-             */
-            createdAt: string;
-        };
+        "incoming-payment": components["schemas"]["incoming-payment-base-with-details"];
         /**
-         * Incoming Payment with payment methods
-         * @description An **incoming payment** resource with public details.
-         */
-        "incoming-payment-with-methods": components["schemas"]["incoming-payment"] & {
-            /** @description The list of payment methods supported by this incoming payment. */
-            methods: components["schemas"]["ilp-payment-method"][];
-        };
-        /**
-         * Public Incoming Payment
-         * @description An **incoming payment** resource with public details.
+         * Incoming payment with an access token
+         * @description An **incoming payment** resource with all details and payment methods.
          * @example {
-         *       "receivedAmount": {
-         *         "value": "0",
+         *       "id": "https://ilp.interledger-test.dev/incoming-payments/2f1b0150-db73-49e8-8713-628baa4a17ff",
+         *       "walletAddress": "https://ilp.interledger-test.dev/alice/",
+         *       "incomingAmount": {
+         *         "value": "2500",
          *         "assetCode": "USD",
          *         "assetScale": 2
-         *       }
-         *     }
-         * @example {
-         *       "authServer": "https://auth.ilp.interledger-test.dev"
+         *       },
+         *       "receivedAmount": {
+         *         "value": "1234",
+         *         "assetCode": "USD",
+         *         "assetScale": 2
+         *       },
+         *       "completed": false,
+         *       "expiresAt": "2022-04-12T23:20:50.52Z",
+         *       "createdAt": "2022-03-12T23:20:50.52Z",
+         *       "metadata": {
+         *         "description": "Thanks for the flowers!",
+         *         "externalRef": "INV-12876"
+         *       },
+         *       "methods": [
+         *         {
+         *           "type": "ilp",
+         *           "ilpAddress": "g.ilp.iwuyge987y.98y08y",
+         *           "sharedSecret": "1c7eaXa4rd2fFOBl1iydvCT1tV5TbM3RW1WLCafu_JA"
+         *         }
+         *       ]
          *     }
          */
-        "public-incoming-payment": {
-            receivedAmount?: components["schemas"]["amount"];
-            /**
-             * Format: uri
-             * @description The URL of the authorization server endpoint for getting grants and access tokens for this wallet address.
-             */
-            authServer: string;
-        };
+        "incoming-payment-with-access-token": components["schemas"]["incoming-payment-base-with-methods"] & components["schemas"]["incoming-payment-base-with-details"];
         /**
          * Outgoing Payment
          * @description An **outgoing payment** resource represents a payment that will be, is currently being, or has previously been, sent from the wallet address.
@@ -632,6 +756,7 @@ export interface components {
         /** @enum {string} */
         "payment-method": "ilp";
         /**
+         * ILP payment method
          * @example {
          *       "type": "string",
          *       "ilpAddress": "string",
@@ -781,20 +906,7 @@ export interface operations {
          */
         requestBody: {
             content: {
-                "application/json": {
-                    walletAddress: components["schemas"]["walletAddress"];
-                    /** @description The maximum amount that should be paid into the wallet address under this incoming payment. */
-                    incomingAmount?: components["schemas"]["amount"];
-                    /**
-                     * Format: date-time
-                     * @description The date and time when payments into the incoming payment must no longer be accepted.
-                     */
-                    expiresAt?: string;
-                    /** @description Additional metadata associated with the incoming payment. (Optional) */
-                    metadata?: {
-                        [key: string]: unknown;
-                    };
-                };
+                "application/json": components["schemas"]["create-incoming-payment-request"];
             };
         };
         responses: {
@@ -804,7 +916,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["incoming-payment-with-methods"];
+                    "application/json": components["schemas"]["incoming-payment-with-access-token"];
                 };
             };
             401: components["responses"]["401"];
@@ -871,31 +983,7 @@ export interface operations {
          */
         requestBody: {
             content: {
-                "application/json": {
-                    walletAddress: components["schemas"]["walletAddress"];
-                    /**
-                     * Format: uri
-                     * @description The URL of the quote defining this payment's amounts.
-                     */
-                    quoteId: string;
-                    /** @description Additional metadata associated with the outgoing payment. (Optional) */
-                    metadata?: {
-                        [key: string]: unknown;
-                    };
-                } | {
-                    walletAddress: components["schemas"]["walletAddress"];
-                    /**
-                     * Format: uri
-                     * @description The URL of the incoming payment this outgoing payment will fulfill.
-                     */
-                    incomingPayment: string;
-                    /** @description The fixed amount that would be sent from the sending wallet address given a successful outgoing payment. */
-                    debitAmount: components["schemas"]["amount"];
-                    /** @description Additional metadata associated with the outgoing payment. (Optional) */
-                    metadata?: {
-                        [key: string]: unknown;
-                    };
-                };
+                "application/json": components["schemas"]["create-outgoing-payment-request"];
             };
         };
         responses: {
@@ -931,23 +1019,7 @@ export interface operations {
          */
         requestBody: {
             content: {
-                "application/json": {
-                    walletAddress: components["schemas"]["walletAddress"];
-                    receiver: components["schemas"]["receiver"];
-                    method: components["schemas"]["payment-method"];
-                } | {
-                    walletAddress: components["schemas"]["walletAddress"];
-                    receiver: components["schemas"]["receiver"];
-                    method: components["schemas"]["payment-method"];
-                    /** @description The fixed amount that would be paid into the receiving wallet address given a successful outgoing payment. */
-                    receiveAmount: components["schemas"]["amount"];
-                } | {
-                    walletAddress: components["schemas"]["walletAddress"];
-                    receiver: components["schemas"]["receiver"];
-                    method: components["schemas"]["payment-method"];
-                    /** @description The fixed amount that would be sent from the sending wallet address given a successful outgoing payment. */
-                    debitAmount: components["schemas"]["amount"];
-                };
+                "application/json": components["schemas"]["create-quote-request"];
             };
         };
         responses: {
@@ -989,7 +1061,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["incoming-payment-with-methods"] | components["schemas"]["public-incoming-payment"];
+                    "application/json": components["schemas"]["incoming-payment-with-access-token"] | components["schemas"]["incoming-payment-without-access-token"];
                 };
             };
             401: components["responses"]["401"];
@@ -1115,7 +1187,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description The total amount successfully received (by all receivers) using the current outgoing payment grant. */
                         spentReceiveAmount: components["schemas"]["amount"] | null;
+                        /** @description The total amount successfully deducted from the sender's account using the current outgoing payment grant. */
                         spentDebitAmount: components["schemas"]["amount"] | null;
                     };
                 };

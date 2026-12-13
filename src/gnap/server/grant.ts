@@ -73,6 +73,17 @@ const decodeContinueBody = Schema.decodeUnknownResult(
 // Unknown members of an access item are errors: a misspelled limit must not silently disappear.
 const decodeAccessItem = Schema.decodeUnknownResult(schemas.accessItem, { onExcessProperty: "error" });
 
+/**
+ * Drops `pinBlock` and `pwk` from a card authorization: the PIN encrypted next to its key is the PIN, and the access
+ * is stored, returned in the token response and shown to introspection. Only `tlvData` and `requestId` travel on.
+ */
+const withoutPinMaterial = (item: AccessItem): AccessItem => {
+  if (item.type !== "outgoing-payment" || item.cardAuthorization === undefined) return item;
+  const { tlvData, requestId } = item.cardAuthorization;
+
+  return { ...item, cardAuthorization: { tlvData, requestId } };
+};
+
 /** The finish redirect must be `https` (plain `http` only for loopback development). */
 const isFinishUri = (uri: string): boolean => {
   if (!URL.canParse(uri)) return false;
@@ -147,7 +158,7 @@ const parseAccessItems = (token: TokenBody) =>
         return yield* fail(400, "invalid_request", "access identifier required");
       }
 
-      access.push(parsed);
+      access.push(withoutPinMaterial(parsed));
     }
 
     if (access.some((item, index) => access.findIndex((other) => Equal.equals(item, other)) !== index)) {

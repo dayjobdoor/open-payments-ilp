@@ -15,7 +15,7 @@ export interface paths {
          * Get a Wallet Address
          * @description Retrieve the public information of the Wallet Address.
          *
-         *     This end-point should be open to anonymous requests as it allows clients to verify a Wallet Address URL and get the basic information required to construct new transactions and discover the grant request URL.
+         *     This endpoint should be open to anonymous requests as it allows clients to verify a Wallet Address URL and get the basic information required to construct new transactions and discover the grant request URL.
          *
          *     The content should be slow changing and cacheable for long periods. Servers SHOULD use cache control headers.
          */
@@ -40,26 +40,6 @@ export interface paths {
          * @description Retrieve the public keys of the Wallet Address.
          */
         get: operations["get-wallet-address-keys"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/did.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get the DID Document for this wallet
-         * @description Retrieve the DID Document of the Wallet Address.
-         */
-        get: operations["get-wallet-address-did-document"];
         put?: never;
         post?: never;
         delete?: never;
@@ -153,27 +133,30 @@ export interface components {
          *     }
          */
         "json-web-key": {
+            /** @description A unique identifier for the key. */
             kid: string;
             /**
              * @description The cryptographic algorithm family used with the key. The only allowed value is `EdDSA`.
              * @enum {string}
              */
             alg: "EdDSA";
-            /** @enum {string} */
+            /**
+             * @description The intended use of the key. The only allowed value is `sig` (signature).
+             * @enum {string}
+             */
             use?: "sig";
-            /** @enum {string} */
+            /**
+             * @description The key type. Identifies the cryptographic algorithm family. The only allowed value is `OKP` (Octet Key Pair).
+             * @enum {string}
+             */
             kty: "OKP";
-            /** @enum {string} */
+            /**
+             * @description The cryptographic curve used with the key. The only allowed value is `Ed25519`.
+             * @enum {string}
+             */
             crv: "Ed25519";
             /** @description The base64 url-encoded public key. */
             x: string;
-        };
-        /**
-         * DID Document
-         * @description A DID Document using JSON encoding
-         */
-        "did-document": {
-            [key: string]: unknown;
         };
     };
     responses: never;
@@ -240,33 +223,6 @@ export interface operations {
             };
             /** @description JWKS Document Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    "get-wallet-address-did-document": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description DID Document Found */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["did-document"];
-                };
-            };
-            /** @description DID Document not yet implemented */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };

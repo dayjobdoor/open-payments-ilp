@@ -10,8 +10,8 @@ export type ParsedClientField = { client: string; jwk?: never } | { client?: nev
 
 const rawClient = Schema.Union([
   Schema.NonEmptyString,
-  Schema.Struct({ walletAddress: Schema.NonEmptyString }),
-  Schema.Struct({ jwk: schemas.jwk }),
+  Schema.Struct({ walletAddress: Schema.NonEmptyString, display: Schema.optionalKey(schemas.clientDisplay) }),
+  Schema.Struct({ jwk: schemas.jwk, display: Schema.optionalKey(schemas.clientDisplay) }),
 ]);
 
 // `additionalProperties: false` and "mutually exclusive" in auth-server.yaml: `{ walletAddress, jwk }` or a misspelt
@@ -37,8 +37,9 @@ function rawClientReason<Input>(input: Input): GnapClientFieldErrorReason {
 
 /**
  * Parses the `client` field of a GNAP grant request: a wallet address string, `{ walletAddress }`, or `{ jwk }`.
- * The two objects are exclusive and take no other member (as in auth-server.yaml); a JWK keeps its own additional
- * members. Fails with {@link GnapClientFieldError} (`client-missing`, `client-invalid-type`, `client-invalid-shape`).
+ * The two objects are exclusive and take no other member but an optional `display` (spec v1.5, checked against
+ * `client-display` and then dropped: the AS cannot vouch for it); a JWK keeps its own additional members. Fails with
+ * {@link GnapClientFieldError} (`client-missing`, `client-invalid-type`, `client-invalid-shape`).
  *
  * @see https://openpayments.dev/apis/auth-server/operations/post-request/
  */
