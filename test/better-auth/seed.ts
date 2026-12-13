@@ -38,7 +38,7 @@ export const seedApprovedGrant = async (store: GnapStore, userId: string, n = 1)
       grantId: `g${n}`,
       valueHash: `v${n}`,
       managementId: `m${n}`,
-      expiresAt: Date.now() + 60_000,
+      expiresAt: Date.UTC(2100, 0, 1), // live under any test clock
       revokedAt: null,
       createdAt: 1,
     }),

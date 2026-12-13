@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { IlpCodecError } from "../../src/plain/ilp";
+import { byteSource } from "../support/prng";
 import {
   buildStreamPrepare,
   createStreamReply,
@@ -24,7 +25,7 @@ import {
 } from "../../src/plain/stream";
 
 const server = {
-  serverSecret: crypto.getRandomValues(new Uint8Array(32)),
+  serverSecret: byteSource(1)(32),
   serverAddress: "g.example.receiver",
 };
 
@@ -69,7 +70,7 @@ describe("plain stream", () => {
   it("answers a Prepare for another server with a final reject", async () => {
     const { prepare } = await prepareFor();
     const other = {
-      serverSecret: crypto.getRandomValues(new Uint8Array(32)),
+      serverSecret: byteSource(2)(32),
       serverAddress: "g.example.other",
     };
     const reply = await createStreamReply(other, prepare);

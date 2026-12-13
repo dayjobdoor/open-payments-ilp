@@ -926,22 +926,29 @@ describe("logging out", () => {
   });
 
   it("revokes the access token before it cancels the grant, whatever the pace of the server", async () => {
-    // The token's revocation is the slow one: sent together, the grant's would reach the server first.
-    const slowToken: NonNullable<Setup["wrapFetch"]> = (inner) => async (input) => {
+    // The token's revocation is held unanswered for a macrotask: sent together, the grant's would be sent meanwhile.
+    let cancelledWhileRevoking = false;
+    let revoking = false;
+    const heldToken: NonNullable<Setup["wrapFetch"]> = (inner) => async (input) => {
       const request = new Request(input);
+      const path = new URL(request.url).pathname;
 
-      if (request.method === "DELETE" && new URL(request.url).pathname.includes("/token/")) {
-        await new Promise((resolve) => setTimeout(resolve, 25));
+      if (request.method === "DELETE" && path.includes("/continue/")) cancelledWhileRevoking ||= revoking;
+      if (request.method === "DELETE" && path.includes("/token/")) {
+        revoking = true;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        revoking = false;
       }
 
       return inner(request);
     };
 
-    const h = await createApp({}, { routes: logoutAfterLogin({ manage: undefined }), wrapFetch: slowToken });
+    const h = await createApp({}, { routes: logoutAfterLogin({ manage: undefined }), wrapFetch: heldToken });
 
     await login(h);
     expect((await h.browser.get(`${APP}/logout`)).status).toBe(200);
 
+    expect(cancelledWhileRevoking).toBe(false);
     expect(h.calls.filter((call) => call.startsWith("DELETE"))).toEqual([
       expect.stringContaining("/token/"),
       expect.stringContaining("/continue/"),

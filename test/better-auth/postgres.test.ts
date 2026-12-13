@@ -15,6 +15,7 @@ import { seedApprovedGrant } from "./seed";
 
 const url = process.env["GNAP_TEST_POSTGRES_URL"];
 const pools: Pool[] = [];
+const schemas: string[] = [];
 
 /** A better-auth instance on a schema of its own, with the GNAP tables created by Better Auth's migration. */
 const freshAuth = async (url: string) => {
@@ -22,6 +23,7 @@ const freshAuth = async (url: string) => {
   const admin = new Pool({ connectionString: url, max: 1 });
 
   await admin.query(`CREATE SCHEMA ${schema}`);
+  schemas.push(schema);
   await admin.end();
 
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` });
@@ -38,11 +40,19 @@ const freshAuth = async (url: string) => {
 
   await (await getMigrations(auth.options)).runMigrations();
 
-  return { auth, pool };
+  return { auth };
 };
 
 afterAll(async () => {
   await Promise.all(pools.map((pool) => pool.end()));
+  if (url === undefined || schemas.length === 0) return;
+  const admin = new Pool({ connectionString: url, max: 1 });
+
+  try {
+    for (const schema of schemas) await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+  } finally {
+    await admin.end();
+  }
 });
 
 if (url === undefined) {
