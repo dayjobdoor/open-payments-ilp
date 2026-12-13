@@ -20,7 +20,7 @@ Publishable npm toolkit (Apache-2.0): ILP/STREAM codecs, HTTP message signatures
 
 ## Verify
 
-`mise run check` (`vp fmt --check`, `vp lint --deny-warnings`, `scripts/check-casts.mjs`, tsc for `src` and `test`, tests, `vp pack` with attw and publint, `scripts/smoke-dist.mjs`). Set `GNAP_TEST_POSTGRES_URL` (a server the tests may create schemas in) to include the PostgreSQL store test; CI does. Individually: `npx vp fmt` to format, `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.test.json`, `npx vp test run`.
+`mise run check` (`vp fmt --check`, `vp lint --deny-warnings`, `scripts/check-casts.mjs`, tsc for `src` and `test`, tests, `vp pack` with attw and publint, `scripts/smoke-dist.mjs`, `scripts/smoke-workerd.mjs` (the packed build in workerd through Miniflare, without `nodejs_compat`)). Set `GNAP_TEST_POSTGRES_URL` (a server the tests may create schemas in) to include the PostgreSQL store test; CI does. Individually: `npx vp fmt` to format, `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.test.json`, `npx vp test run`.
 
 Test entry points: the GNAP server harness is `test/gnap-server/support.ts` (`createServerHarness`, `startGrant`, `browserStart`, `idp`, `seedGrant`, `unboundStore`); shared helpers (cookies, seeded randomness, the STREAM oracle) are in `test/support/`.
 

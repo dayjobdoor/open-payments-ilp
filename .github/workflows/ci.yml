@@ -47,3 +47,4 @@ jobs:
           GNAP_TEST_POSTGRES_URL: postgres://postgres:pw@127.0.0.1:5432/postgres
       - run: bunx vp pack
       - run: node scripts/smoke-dist.mjs
+      - run: node scripts/smoke-workerd.mjs

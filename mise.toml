@@ -13,6 +13,7 @@ run = [
   "bunx vp test run",
   "bunx vp pack",
   "node scripts/smoke-dist.mjs",
+  "node scripts/smoke-workerd.mjs",
 ]
 
 [tasks.dryrun]

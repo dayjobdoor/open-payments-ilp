@@ -94,6 +94,7 @@ jobs:
           GNAP_TEST_POSTGRES_URL: postgres://postgres:pw@127.0.0.1:5432/postgres
       - run: bunx vp pack
       - run: node scripts/smoke-dist.mjs
+      - run: node scripts/smoke-workerd.mjs
       - run: mkdir -p "$RUNNER_TEMP/pack" && npm pack --pack-destination "$RUNNER_TEMP/pack"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
