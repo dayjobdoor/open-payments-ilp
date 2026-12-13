@@ -26,7 +26,7 @@ export type OpenPaymentsErrorReason =
    * The request was refused before being sent: a grant request without `access_token` or `subject` or with both a
    * `debitAmount` and a `receiveAmount` limit, a request URL that is not `https:` (`http:` with `useHttp`) or has
    * credentials or a fragment or is refused by `urlPolicy` (which includes a policy that throws), an access token that
-   * cannot be sent as an HTTP header value, a `requestTimeoutMs` that is not a finite number from 0 to 2147483647, or
+   * cannot be sent as an HTTP header value, a `requestTimeoutMs` that is not an integer from 0 to 2147483647, or
    * a `maxResponseBytes`, `retry.baseDelayMs` or `retry.maxDelayMs` that is not a finite number of at least 0.
    */
   | "invalid-request"

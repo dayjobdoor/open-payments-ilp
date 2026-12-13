@@ -243,7 +243,7 @@ describe("redirects are never followed", () => {
 });
 
 describe("numeric options", () => {
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 1500.5])(
     "refuses requestTimeoutMs %s before fetch is called",
     async (value) => {
       const { fetch, calls } = recording();

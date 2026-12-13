@@ -90,10 +90,10 @@ export interface ClientOptions {
    */
   readonly urlPolicy?: (url: URL) => boolean;
   /**
-   * Abort a request after this many milliseconds, a finite number from 0 to 2147483647 (about 24.8 days: Node reads a
+   * Abort a request after this many milliseconds, an integer from 0 to 2147483647 (about 24.8 days: Node reads a
    * longer timer as 1 ms). Defaults to 5000, like the reference client. The deadline covers the response headers and
-   * the body, and holds even for a `fetch` that ignores its `signal`. Anything else (NaN, Infinity, negative, longer)
-   * fails with `invalid-request` before anything is sent.
+   * the body, and holds even for a `fetch` that ignores its `signal`. Anything else (NaN, Infinity, negative, longer,
+   * fractional: Node's `AbortSignal.timeout` throws on it) fails with `invalid-request` before anything is sent.
    */
   readonly requestTimeoutMs?: number;
   /**
@@ -390,7 +390,8 @@ const requestUrl = (transport: Transport, call: Call): string => {
   return url.href;
 };
 
-const isTimeout = (value: number | undefined): boolean => isOptionalNonNegative(value) && (value ?? 0) <= MAX_TIMER_MS;
+const isTimeout = (value: number | undefined): boolean =>
+  value === undefined || (Number.isInteger(value) && value >= 0 && value <= MAX_TIMER_MS);
 
 const toError = (cause: unknown): Error => (cause instanceof Error ? cause : new Error(String(cause)));
 
@@ -467,7 +468,7 @@ const attempt = (transport: Transport, call: Call): Effect.Effect<Response, Atte
           invalidRequestError(
             call,
             "Invalid option",
-            "requestTimeoutMs must be a finite number from 0 to 2147483647; maxResponseBytes, retry.baseDelayMs and retry.maxDelayMs finite numbers of at least 0",
+            "requestTimeoutMs must be an integer from 0 to 2147483647; maxResponseBytes, retry.baseDelayMs and retry.maxDelayMs finite numbers of at least 0",
           ),
         ),
       );
