@@ -979,6 +979,13 @@ describe("a handler that returns an immutable response", () => {
     expect(cookieLine(response, "gnap-auth")).toMatch(/^gnap-auth=[^;]+/);
   });
 
+  it.each(["/redirect", "/no-store"])("sets the session cookie once (%s)", async (path) => {
+    const h = await createApp({ access: [incoming] }, { routes });
+    const response = await h.browser.get(`${APP}${path}`);
+
+    expect(response.headers.getSetCookie().filter((line) => line.startsWith("gnap-auth="))).toHaveLength(1);
+  });
+
   it("keeps the Cache-Control of the handler", async () => {
     const h = await createApp({ access: [incoming] }, { routes });
     const response = await h.browser.get(`${APP}/no-store`);

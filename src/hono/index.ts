@@ -421,7 +421,10 @@ export const gnapAuthMiddleware = (): MiddlewareHandler =>
     const cookie = c.get("gnapAuthCookie");
     const session = c.get("gnapAuth");
 
-    if (cookie !== undefined && session) {
+    // A response built with `c.*` already carries it; one the handler built itself lost the headers set before.
+    const carried = (line: string): boolean => line.startsWith(`${config.cookieName}=${cookie};`);
+
+    if (cookie !== undefined && session && !c.res.headers.getSetCookie().some(carried)) {
       setCookie(c, config.cookieName, cookie, {
         ...cookieOptions(config),
         maxAge: Math.max(session.ssnexp - nowSeconds(config), 1),
