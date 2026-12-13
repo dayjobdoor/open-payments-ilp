@@ -329,11 +329,13 @@ set to a `receiveAmount`; `receiver: { incomingPayment }` uses an existing one),
 `{ receiveAmount }`) under a non-interactive quote grant, and requests the interactive grant: outgoing-payment `create`/`read` with
 `limits` (default: the quote's `debitAmount`; pass `debitAmount` or `receiveAmount` and an `interval` for a mandate that pays
 several times) plus quote `create`/`read`. It returns `{ redirect, pending }`: send the user to `redirect` and store `pending`
-(`PendingPayment`, plain JSON) until the finish request. **`pending` carries the grant's continue token**, a credential: keep it
-server-side or in a sealed cookie. `finishPayment(client, { pending, interactRef, hash, clock })` checks the finish redirect's
-`hash` before anything is sent (`interaction-hash-mismatch`), continues the grant (`grant-not-approved` when no access token
-comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock` (default `new Date()`), and creates the outgoing
-payment; it returns `{ payment, accessToken, continue }`. `payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
+(`PendingPayment`, plain JSON with a format version `v: 1`) until the finish request. **`pending` carries the grant's continue
+token**, a credential: keep it server-side or in a sealed cookie. `finishPayment(client, { pending, interactRef, hash, clock })`
+checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
+malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
+(`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock`
+(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`.
+`payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
 pays again under that grant (incoming payment, quote, outgoing payment); the resource server refuses a payment beyond the grant's
 limits (`http`). A finish redirect with `result=grant_rejected` (the user declined) has nothing to finish.
 

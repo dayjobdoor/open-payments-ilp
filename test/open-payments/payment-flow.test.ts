@@ -75,6 +75,31 @@ describe("payment flow", () => {
     expect(count(network.requests, `POST ${pending.continueUri}`)).toBe(0);
   });
 
+  it.each<[string, (pending: PendingPayment) => unknown]>([
+    ["another version", (pending) => ({ ...pending, v: 2 })],
+    ["no version, as stored before it had one", (pending) => ({ ...pending, v: undefined })],
+    ["a mistyped continue token", (pending) => ({ ...pending, continueToken: 42 })],
+    ["an amount without debitAmount or receiveAmount", (pending) => ({ ...pending, amount: {} })],
+    ["no object at all", () => null],
+  ])("refuses a stored pending payment with %s as invalid-pending, without continuing the grant", async (_, tamper) => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+    const stored = JSON.parse(JSON.stringify(tamper(pending)));
+
+    const error = await fail(finishPayment(network.client, { pending: stored, ...back }));
+
+    expect(error.reason).toBe("invalid-pending");
+    expect(count(network.requests, `POST ${pending.continueUri}`)).toBe(0);
+  });
+
   it("revokes an outgoing-payment grant the authorisation server issued without interaction, then fails", async () => {
     const network = await createPaymentNetwork([ALICE, BOB], { requiresInteraction: () => false });
 
@@ -178,10 +203,14 @@ describe("payment flow", () => {
     const { redirect, pending } = await plain.startPayment(client, input);
     const back = await network.consent(redirect);
     const forged = await plain.finishPayment(client, { pending, ...back, hash: "forged" }).catch((error) => error);
+    const stale = await plain
+      .finishPayment(client, { pending: JSON.parse(JSON.stringify({ ...pending, v: 2 })), ...back })
+      .catch((error) => error);
     const { payment } = await plain.finishPayment(client, { pending, ...back });
 
     expect(forged).toBeInstanceOf(OpenPaymentsError);
     expect(forged).toMatchObject({ reason: "interaction-hash-mismatch" });
+    expect(stale).toMatchObject({ reason: "invalid-pending" });
     expect(payment.debitAmount).toEqual(usd("500"));
     await expect(plain.startPayment({ ...client }, input)).rejects.toThrow(TypeError);
   });

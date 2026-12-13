@@ -34,6 +34,11 @@ export type OpenPaymentsErrorReason =
   | "invalid-amount"
   /** HTTP message signing of the request failed. */
   | "signing"
+  /**
+   * `finishPayment`: the stored `pending` is not a `PendingPayment` of this version (another `v`, a missing or
+   * mistyped field); nothing was sent.
+   */
+  | "invalid-pending"
   /** `finishPayment`: the finish redirect's `hash` does not match the pending payment; the grant was not continued. */
   | "interaction-hash-mismatch"
   /**

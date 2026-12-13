@@ -1,8 +1,11 @@
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { verifyInteractionHash } from "../gnap/interaction";
 import { encodeBase64Url } from "../internal/bytes";
 import type { AuthenticatedClient } from "./client";
 import { OpenPaymentsError } from "./errors";
+import * as schemas from "./schemas";
 import {
   isFinalizedGrantWithAccessToken,
   isPendingGrant,
@@ -32,8 +35,11 @@ export type PaymentReceiver =
  * What {@link finishPayment} needs after the redirect, JSON-serializable: store it between {@link startPayment} and the
  * finish request (cookie, database, KV). It carries the grant's continue token, a credential that turns the user's
  * consent into an access token: keep it server-side, or in a sealed (encrypted and authenticated) cookie.
+ * {@link finishPayment} checks its shape and fails with `invalid-pending` on a value of another version or shape.
  */
 export interface PendingPayment {
+  /** Format version, `1`. A value stored by another version of this package fails with `invalid-pending`. */
+  readonly v: 1;
   /** The sender's wallet address (`id` of its document). */
   readonly walletAddress: string;
   /** The sender's resource server. */
@@ -105,6 +111,25 @@ interface Payer {
   readonly resourceServer: string;
   readonly accessToken: string;
 }
+
+const decodePendingPayment = Schema.decodeUnknownResult(
+  Schema.Struct({
+    v: Schema.Literal(1),
+    walletAddress: Schema.String,
+    resourceServer: Schema.String,
+    incomingPayment: Schema.String,
+    quoteId: Schema.String,
+    continueUri: Schema.String,
+    continueToken: Schema.String,
+    clientNonce: Schema.String,
+    finishNonce: Schema.String,
+    grantEndpoint: Schema.String,
+    amount: Schema.Union([
+      Schema.Struct({ debitAmount: schemas.amount }),
+      Schema.Struct({ receiveAmount: schemas.amount }),
+    ]),
+  }),
+);
 
 const notApproved = (description: string): OpenPaymentsError =>
   new OpenPaymentsError({ reason: "grant-not-approved", message: "Grant not approved", description });
@@ -236,6 +261,7 @@ export function startPayment(
     return {
       redirect: grant.interact.redirect,
       pending: {
+        v: 1,
         walletAddress: sender.id,
         resourceServer: sender.resourceServer,
         incomingPayment,
@@ -252,8 +278,9 @@ export function startPayment(
 }
 
 /**
- * Second half of the flow, on the finish redirect: checks `hash` (`interaction-hash-mismatch`, before anything is
- * sent), continues the grant with `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
+ * Second half of the flow, on the finish redirect: checks that `pending` is a {@link PendingPayment} of this version
+ * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, continues the grant with
+ * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
  * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment.
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
  * `result=grant_rejected` has nothing to finish.
@@ -263,7 +290,21 @@ export function finishPayment(
   input: FinishPaymentInput,
 ): Effect.Effect<FinishedPayment, OpenPaymentsError> {
   return Effect.gen(function* () {
-    const { pending, clock = () => new Date() } = input;
+    const { clock = () => new Date() } = input;
+    const decoded = decodePendingPayment(input.pending);
+
+    if (Result.isFailure(decoded)) {
+      // The schema issue is not passed on: it would quote the stored values, one of them the continue token.
+      return yield* Effect.fail(
+        new OpenPaymentsError({
+          reason: "invalid-pending",
+          message: "Invalid pending payment",
+          description: "The stored pending payment is not a version 1 PendingPayment",
+        }),
+      );
+    }
+
+    const pending: PendingPayment = decoded.success;
 
     const matches = yield* verifyInteractionHash({
       clientNonce: pending.clientNonce,
