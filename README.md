@@ -18,7 +18,7 @@ Releases are prereleases on the `alpha` dist-tag (`latest` still points at `0.1.
 `open-payments-ilp@alpha`.
 
 `effect` (`^4.0.0`) is a peer dependency. `better-auth` (`^1.6.19`) is an optional peer dependency used by
-`open-payments-ilp/better-auth`, `/better-auth/client` and `/plain/better-auth` only, `hono` (`^4.7.11`) by `open-payments-ilp/hono` only. The package is ESM only and ships TypeScript declarations.
+`open-payments-ilp/better-auth`, `/better-auth/client` and `/plain/better-auth` only, `hono` (`^4.7.11 || ^5.0.0`) by `open-payments-ilp/hono` only. The package is ESM only and ships TypeScript declarations.
 
 ## Runtime support
 

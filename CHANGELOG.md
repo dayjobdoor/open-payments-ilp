@@ -5,6 +5,7 @@ releases may contain breaking changes.
 
 ## Unreleased
 
+- `/hono`: the `hono` peer range is `^4.7.11 || ^5.0.0`, so a Hono v5 app installs without a peer conflict. The tests run against Hono v5.
 - **Fix, `/better-auth`:** deleting a user now deletes the grants that user approved, and with them their tokens (`gnapGrant.userId` is `ON DELETE CASCADE`, it was `SET NULL`: the grants and tokens stayed valid with no owner). A database created earlier keeps its old constraint until you alter that foreign key. The plugin also revokes the user's grants and live tokens from a `databaseHooks.user.delete.before` hook, for adapters that do not cascade (the memory adapter, MongoDB); it runs next to a `user.delete.before` hook of your own. `revokeUserGrants` is exported from `/better-auth`.
 - `/better-auth`: `betterAuthGnapStore` deletes expired `gnapNonce` rows itself, at most once a minute per database, when the adapter has `deleteMany` (optional in `GnapDb`).
 - **Fix, `/gnap`:** `validateOutgoingPaymentAmounts` rejects a payment that has no `receive` amount when an access item limits `receiveAmount` (it passed, so a caller that left `receive` out switched the limit off).

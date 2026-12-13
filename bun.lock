@@ -14,7 +14,7 @@
         "@types/pg": "^8.23.1",
         "better-auth": "^1.7.29",
         "effect": "^4.2.0",
-        "hono": "^4.13.23",
+        "hono": "^5.0.2",
         "ilp-packet": "^3.1.4-alpha.2",
         "ilp-protocol-ildcp": "^2.2.4-alpha.2",
         "ilp-protocol-stream": "^2.7.2-alpha.3",
@@ -29,7 +29,7 @@
       "peerDependencies": {
         "better-auth": "^1.6.19",
         "effect": "^4.0.0",
-        "hono": "^4.7.11",
+        "hono": "^4.7.11 || ^5.0.0",
       },
       "optionalPeers": [
         "better-auth",
@@ -464,7 +464,7 @@
 
     "hasown": ["hasown@2.0.4", "", { "dependencies": { "function-bind": "^1.1.2" } }, "sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A=="],
 
-    "hono": ["hono@4.13.23", "", {}, "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="],
+    "hono": ["hono@5.0.2", "", {}, "sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w=="],
 
     "http-assert": ["http-assert@1.5.0", "", { "dependencies": { "deep-equal": "~1.0.1", "http-errors": "~1.8.0" } }, "sha512-uPpH7OKX4H25hBmU6G1jWNaqJGpTXxey+YOUizJUAgu0AjLUeC8D73hTrhvDS5D+GJN1DN1+hhc/eF/wpxtp0w=="],
 
