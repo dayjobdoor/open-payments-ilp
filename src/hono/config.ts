@@ -280,7 +280,9 @@ const configs = new WeakMap<Context, Resolved>();
 export const setConfig = (c: Context, config: GnapAuthConfig, importer: KeyImporter): Resolved => {
   if (configs.has(c)) throw httpError(500, "GNAP auth is already configured");
 
-  const ev = env<GnapAuthEnv>(c);
+  // On workerd `env()` is `c.env`, which is undefined for `app.request()` / `app.fetch(request)` called without bindings.
+  const bindings: GnapAuthEnv | undefined = env<GnapAuthEnv>(c);
+  const ev: GnapAuthEnv = bindings ?? {};
   // An empty (or blank) variable is not set: `Number("")` is 0, which would rotate the token on every request.
   const number = (value: string | undefined): number | undefined =>
     value === undefined || value.trim() === "" ? undefined : Number(value);
