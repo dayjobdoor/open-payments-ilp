@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import * as Effect from "effect/Effect";
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
@@ -425,6 +426,15 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
     ],
   ] as const)("is refused when it holds %s, before any request", (_name, override, message) => {
     expect(() => initGnapAuthMiddleware({ ...passed, ...override })).toThrow(message);
+  });
+
+  const pem = generateKeyPairSync("ed25519").privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+
+  it.each([
+    ["as openssl writes it", pem],
+    ["with its body on one line", pem.replace(/\n/g, "")],
+  ])("accepts a PEM %s, as the key import does", (_name, privateKey) => {
+    expect(() => initGnapAuthMiddleware({ ...passed, privateKey })).not.toThrow();
   });
 
   it("never quotes the key material in the error", () => {

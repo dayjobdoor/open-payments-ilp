@@ -125,7 +125,8 @@ export const importEd25519PrivateJwk: (jwk: JsonWebKey) => Effect.Effect<CryptoK
   });
 };
 
-const PEM_PKCS8 = /^-----BEGIN PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END PRIVATE KEY-----$/;
+/** An unencrypted PKCS #8 PEM, its base64 body captured; `/hono` checks a configured key against it before importing. */
+export const PEM_PKCS8: RegExp = /^-----BEGIN PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END PRIVATE KEY-----$/;
 
 /**
  * Imports an Ed25519 private key from an unencrypted PKCS #8 PEM (`-----BEGIN PRIVATE KEY-----`), the format

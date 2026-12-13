@@ -10,6 +10,7 @@ import { env } from "hono/adapter";
 import { HTTPException } from "hono/http-exception";
 import type { GrantRequestAccessItem } from "../gnap/index";
 import { importEd25519PrivateJwk, importEd25519PrivateKeyPem } from "../http-signatures/index";
+import { PEM_PKCS8 } from "../http-signatures/keys";
 import type { JWK } from "../open-payments/types";
 import { MAX_TIMER_MS } from "../internal/limits";
 import { isLoopbackHost } from "../internal/url";
@@ -146,9 +147,6 @@ const isHttpUrl = (value: string): boolean => URL.canParse(value) && /^https?:$/
 
 /** The signing key as the config or the environment gives it. */
 type KeyMaterial = { readonly pem: string } | { readonly jwk: JsonWebKey };
-
-/** The shape of a private key, without importing it (the import is asynchronous). */
-const PEM_PKCS8 = /^-----BEGIN PRIVATE KEY-----[A-Za-z0-9+/=\s]+-----END PRIVATE KEY-----$/;
 
 /** What the checks look at: every field is optional, and only the ones set are checked. */
 type Checked = {

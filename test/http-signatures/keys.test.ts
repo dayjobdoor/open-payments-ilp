@@ -31,6 +31,10 @@ describe("importEd25519PrivateKeyPem", () => {
     expect(verified.keyId).toBe("pem-key");
   });
 
+  it("imports the PEM with its body on one line, as an environment variable often holds it", async () => {
+    expect((await run(importEd25519PrivateKeyPem(pem.replace(/\n/g, "")))).type).toBe("private");
+  });
+
   it.each([
     ["text that is not a PEM", "hello"],
     ["a PEM of another kind", pem.replace(/PRIVATE KEY/g, "RSA PRIVATE KEY")],
