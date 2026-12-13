@@ -184,15 +184,26 @@ export const validateConfig = (config: Checked): void => {
     throw httpError(500, "Session secrets must be at least 32 characters long");
   }
 
-  if ((refreshInterval !== undefined && !(refreshInterval >= 0)) || (expires !== undefined && !(expires > 0))) {
+  if (
+    (refreshInterval !== undefined && !(Number.isFinite(refreshInterval) && refreshInterval >= 0)) ||
+    (expires !== undefined && !(expires > 0))
+  ) {
     throw httpError(500, "Invalid refresh interval or expiry");
+  }
+
+  if (refreshInterval !== undefined && refreshInterval > MAX_COOKIE_SECONDS) {
+    throw httpError(500, `Refresh interval must be at most ${MAX_COOKIE_SECONDS} seconds (400 days)`);
   }
 
   if (expires !== undefined && expires > MAX_COOKIE_SECONDS) {
     throw httpError(500, `Session expiry must be at most ${MAX_COOKIE_SECONDS} seconds (400 days)`);
   }
 
-  if (requestTimeoutMs !== undefined && !(requestTimeoutMs > 0 && Number.isFinite(requestTimeoutMs))) {
+  // `AbortSignal.timeout` takes an integer delay that fits a 32-bit timer; Node throws or clamps to 1 ms otherwise.
+  if (
+    requestTimeoutMs !== undefined &&
+    !(Number.isInteger(requestTimeoutMs) && requestTimeoutMs > 0 && requestTimeoutMs <= 2 ** 31 - 1)
+  ) {
     throw httpError(500, "Invalid request timeout");
   }
 

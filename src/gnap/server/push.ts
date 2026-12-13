@@ -26,7 +26,7 @@ export const postFinish = (
         signal: AbortSignal.any([signal, AbortSignal.timeout(PUSH_TIMEOUT_MS)]),
       });
 
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
 
       if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
         return "redirects are not followed";

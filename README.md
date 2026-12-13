@@ -836,8 +836,8 @@ the authorisation server and the read of its answer, which is capped at 64 KiB) 
 `getGnapAuth(c)` resolves to the session, a `GnapAuth` (`accessToken`, `expiresAt?`, `access`, `manage?`, `continue?`, `rtkexp`, `ssnexp`), or `null`.
 
 What you pass to `initGnapAuthMiddleware` is checked when it is called, not on the first request: a session secret of
-fewer than 32 characters, a negative or non-numeric `refreshInterval`, an `expires` that is not positive or exceeds 34 560 000, a
-`requestTimeoutMs` that is not a positive finite number, an `externalUrl` that is no URL, a `redirectUri` that is neither
+fewer than 32 characters, a `refreshInterval` that is negative, not a finite number or exceeds 34 560 000, an `expires` that is not positive or exceeds 34 560 000, a
+`requestTimeoutMs` that is not a positive integer of at most 2 147 483 647, an `externalUrl` that is no URL, a `redirectUri` that is neither
 path nor URL (or that is known to be neither HTTPS/`localhost` nor free of a fragment), a `grantEndpoint` or `client`
 that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`), a `__Host-` `cookieName` with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
 (`kty` `OKP`, `crv` `Ed25519`, `x` and `d`) throw an `HTTPException` (`500`) at once (the message names the option, never the key); a key of the right shape that does not import fails with a `500` when the first grant is signed. Values that come from the environment
