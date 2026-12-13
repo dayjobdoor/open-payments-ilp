@@ -24,7 +24,8 @@ Releases are prereleases on the `alpha` dist-tag (`latest` still points at `0.1.
 
 Only Web Standards are used: `fetch`, `Request`/`Response`/`Headers`, `URL`, `TextEncoder`, and WebCrypto
 (`crypto.subtle`, `crypto.getRandomValues`). There are no Node-specific APIs, so the code runs on Cloudflare Workers,
-Deno, Bun, browsers, and Node.
+Deno, Bun, browsers, and Node. CI runs the packed build on workerd without `nodejs_compat` (a `/hono` login against
+`/gnap/server`, `/plain/ilp`, `/better-auth`). React Native works only with a WebCrypto that has Ed25519 (untested).
 
 HTTP signatures need **Ed25519 in WebCrypto**. In Node it is stable since 20.19.3, 22.13.0 and 23.5.0 (experimental
 before that); Workers, Deno, Bun and current browsers support it. CI runs the test suite on Node 24; older Node versions
