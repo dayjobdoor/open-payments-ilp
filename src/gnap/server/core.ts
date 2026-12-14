@@ -49,10 +49,13 @@ const invalid = (option: string, requirement: string): RangeError =>
 
 /**
  * Refuses a configuration that would switch a protection off (a body cap, the `wait` throttle, token and interaction
- * expiry) or build wrong URLs, when the server is created rather than on the first request.
+ * expiry) or build wrong URLs, when the server is created rather than on the first request. `baseUrl` is checked when
+ * given (the Better Auth plugin learns it per request).
  */
-const validateConfig = (config: GnapServerConfig): void => {
-  if (!isBaseUrl(config.baseUrl)) {
+export const validateConfig = (
+  config: Omit<GnapServerConfig, "baseUrl" | "store"> & { readonly baseUrl?: string },
+): void => {
+  if (config.baseUrl !== undefined && !isBaseUrl(config.baseUrl)) {
     throw invalid("baseUrl", "an absolute http(s) URL without credentials, query or fragment");
   }
 

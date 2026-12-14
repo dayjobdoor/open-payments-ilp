@@ -4,6 +4,9 @@ This project follows [semantic versioning](https://semver.org/). While the major
 releases may contain breaking changes.
 
 ## Unreleased
+- `/better-auth`: `gnap()` refuses invalid options (a `NaN` `waitSeconds`...) with a `RangeError` when it is called,
+  like `createGnapServer`, instead of on the first request. `auth.api.gnapIntrospect` is typed with the `tenantId`
+  and `grantAccess` it already returned.
 
 - `/gnap/server`: the interaction endpoints (`/interact/*`, the `/grant/*` routes of the identity provider and
   `getInteraction`) read the interaction columns of a stored grant together. A row that has some of them but not all

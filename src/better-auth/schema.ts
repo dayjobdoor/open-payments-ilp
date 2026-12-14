@@ -2,8 +2,9 @@ import type { BetterAuthPlugin } from "better-auth/types";
 
 /**
  * The three tables the plugin adds to the Better Auth schema (run the Better Auth migration after adding it):
- * `gnapGrant`, with the interaction inline, `gnapAccessToken` and `gnapNonce` (replay guard for signature nonces; the store deletes expired rows itself, at most once a minute per process). Timestamps are `date` columns; the store
- * converts them to the epoch milliseconds of `GnapStore`.
+ * `gnapGrant`, with the interaction inline, `gnapAccessToken` and `gnapNonce` (replay guard for signature nonces; the
+ * store deletes expired rows when the adapter has `deleteMany`, at most once a minute per database). Timestamps are
+ * `date` columns; the store converts them to the epoch milliseconds of `GnapStore`.
  *
  * Indexes the server relies on: `gnapGrant.continueId` and `gnapGrant.interactId` (unique, the latter nullable),
  * `gnapAccessToken.valueHash` and `gnapAccessToken.managementId` (unique), `gnapAccessToken.grantId`, `gnapNonce.key` (unique).

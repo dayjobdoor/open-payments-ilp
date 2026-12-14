@@ -23,13 +23,15 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { StandardSchemaV1 } from "effect/StandardSchema";
-import type { AccessItem, TokenIntrospectionResponse } from "../gnap/index";
+import type { AccessItem } from "../gnap/index";
+import { validateConfig } from "../gnap/server/core";
 import {
   bindingFromRequest,
   createGnapServer,
   type GnapRouteError,
   type GnapServer,
   type GnapServerConfig,
+  type TokenIntrospection,
 } from "../gnap/server/index";
 import * as schemas from "../open-payments/schemas";
 import { GNAP_ERROR_CODES, gnapSchema } from "./schema";
@@ -92,7 +94,7 @@ const introspectionBody = Schema.toStandardSchemaV1(
 export type GnapIntrospectEndpoint = AuthEndpoint<
   string,
   { method: "POST"; body: StandardSchemaV1<IntrospectionInput, IntrospectionInput> },
-  TokenIntrospectionResponse
+  TokenIntrospection
 >;
 
 /** Every endpoint of the plugin, by name (`auth.api.<name>`); the HTTP routes are listed in the module docs. */
@@ -154,10 +156,12 @@ type Method = "GET" | "POST" | "DELETE";
  * `auth.api.gnapIntrospect({ body: { access_token, access? } })` returns the in-process introspection result
  * (`{ active: false }` or `{ active: true, grant, access, client, tenantId, grantAccess }`; `grantAccess` is the grant's
  * whole access list). It is not tenant-scoped and not the RFC 9767 shape that `POST /gnap/introspect` answers, so do
- * not forward it as an HTTP response.
+ * not forward it as an HTTP response. Throws a `RangeError` for options the core refuses (see `createGnapServer`).
  */
 export function gnap(options: GnapOptions = {}): GnapPlugin {
   const { rateLimit, ...serverOptions } = options;
+
+  validateConfig(serverOptions);
 
   /** The core on this request's database and base URL. Cheap: closures only. */
   const serverFor = (context: { readonly baseURL: string; readonly adapter: GnapDb }): GnapServer =>
@@ -223,7 +227,7 @@ export function gnap(options: GnapOptions = {}): GnapPlugin {
 
   const gnapIntrospect = createAuthEndpoint.serverOnly(
     { method: "POST", body: introspectionBody },
-    async (ctx): Promise<TokenIntrospectionResponse> =>
+    async (ctx): Promise<TokenIntrospection> =>
       Effect.runPromise(serverFor(ctx.context).introspectToken(ctx.body.access_token, ctx.body.access)),
   );
 

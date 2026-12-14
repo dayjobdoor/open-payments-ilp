@@ -7,7 +7,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import { gnapClient } from "../../src/better-auth/client";
-import { gnapSchema } from "../../src/better-auth/index";
+import { gnap, gnapSchema } from "../../src/better-auth/index";
 import { computeInteractionHash } from "../../src/gnap/index";
 import { signRequest } from "../../src/http-signatures/index";
 import { cookiesOf } from "../support/cookies";
@@ -441,6 +441,14 @@ describe("consent by the signed-in user", () => {
   });
 });
 
+describe("options", () => {
+  it("refuses invalid options when gnap() is called, not on the first request", () => {
+    expect(() => gnap({ waitSeconds: Number.NaN })).toThrow(
+      new RangeError("GnapServerConfig.waitSeconds must be a finite number of at least 0"),
+    );
+  });
+});
+
 describe("introspection", () => {
   it("`auth.api.gnapIntrospect` answers inactive for unknown tokens and active for issued ones", async () => {
     const h = await createHarness();
@@ -455,6 +463,16 @@ describe("introspection", () => {
         body: { access_token: issued.access_token.value, access: [{ type: "incoming-payment", actions: ["read"] }] },
       }),
     ).toMatchObject({ active: true, access: [incoming], client: { walletAddress: WALLET } });
+
+    const active = await h.auth.api.gnapIntrospect({ body: { access_token: issued.access_token.value } });
+
+    // Typed as the runtime answers: `tenantId` and `grantAccess` are readable without a cast.
+    expect(active.active && { tenantId: active.tenantId, grantAccess: active.grantAccess }).toEqual({
+      tenantId: null,
+      grantAccess: [incoming],
+    });
+    // @ts-expect-error control: a field the result does not have is a type error.
+    expect(active.active && active.notAField).toBeUndefined();
   });
 
   it("serves HTTP introspection only when configured, to callers the hook authorizes", async () => {
