@@ -170,6 +170,11 @@ describe("multiple access tokens (RFC 9635 §2.1.2, §3.2.2)", () => {
       ]),
     ).toMatchObject(invalid);
     expect(await ask([{ label: "", access: [incoming] }])).toMatchObject(invalid);
+    // The single form refuses an empty label as the array form does.
+    expect(await ask({ label: "", access: [incoming] })).toMatchObject({
+      ...invalid,
+      description: "access_token.label must not be empty",
+    });
     expect(await ask([])).toMatchObject(invalid);
     expect(await ask([{ label: "a", access: [] }])).toMatchObject(invalid);
 

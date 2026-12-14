@@ -12,7 +12,7 @@ import type { GrantRequestAccessItem } from "../gnap/index";
 import { importEd25519PrivateJwk, importEd25519PrivateKeyPem } from "../http-signatures/index";
 import { PEM_PKCS8 } from "../http-signatures/keys";
 import type { JWK } from "../open-payments/types";
-import { MAX_TIMER_MS } from "../internal/limits";
+import { MAX_SECONDS, MAX_TIMER_MS } from "../internal/limits";
 import { isLoopbackHost } from "../internal/url";
 import type { Wire } from "./wire";
 
@@ -102,9 +102,6 @@ type GnapAuthEnv = {
 export const httpError = (status: 400 | 401 | 500 | 502 | 503, message: string): HTTPException =>
   new HTTPException(status, { message });
 
-/** The longest cookie lifetime browsers honour (400 days, RFC 6265bis §5.5); Hono refuses longer. */
-const MAX_COOKIE_SECONDS = 34_560_000;
-
 const privateJwkSchema = Schema.Struct({
   kty: Schema.String,
   crv: Schema.String,
@@ -190,12 +187,12 @@ export const validateConfig = (config: Checked): void => {
     throw httpError(500, "Invalid refresh interval or expiry");
   }
 
-  if (refreshInterval !== undefined && refreshInterval > MAX_COOKIE_SECONDS) {
-    throw httpError(500, `Refresh interval must be at most ${MAX_COOKIE_SECONDS} seconds (400 days)`);
+  if (refreshInterval !== undefined && refreshInterval > MAX_SECONDS) {
+    throw httpError(500, `Refresh interval must be at most ${MAX_SECONDS} seconds (400 days)`);
   }
 
-  if (expires !== undefined && expires > MAX_COOKIE_SECONDS) {
-    throw httpError(500, `Session expiry must be at most ${MAX_COOKIE_SECONDS} seconds (400 days)`);
+  if (expires !== undefined && expires > MAX_SECONDS) {
+    throw httpError(500, `Session expiry must be at most ${MAX_SECONDS} seconds (400 days)`);
   }
 
   // `AbortSignal.timeout` takes an integer delay that fits a 32-bit timer; Node throws or clamps to 1 ms otherwise.

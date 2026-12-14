@@ -4,6 +4,12 @@ This project follows [semantic versioning](https://semver.org/). While the major
 releases may contain breaking changes.
 
 ## Unreleased
+
+- `/gnap/server`: `waitSeconds`, `accessTokenExpiresInSeconds` and `interaction.expiresInSeconds` must be integers
+  (from 0, 1 and 1) of at most 34560000 seconds (400 days); a fraction or a larger value is a `RangeError`. A fraction
+  was answered as a non-integer `wait`/`expires_in` and an unusable cookie `Max-Age`, a huge value as an Invalid Date.
+- `/gnap/server`: a single `access_token` with `label: ""` is refused (`400 invalid_request`), as the array form
+  already did.
 - `/better-auth`: `gnap()` refuses invalid options (a `NaN` `waitSeconds`...) with a `RangeError` when it is called,
   like `createGnapServer`, instead of on the first request. `auth.api.gnapIntrospect` is typed with the `tenantId`
   and `grantAccess` it already returned.

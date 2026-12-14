@@ -7,6 +7,7 @@ import { HttpSignatureError } from "../../http-signatures/errors";
 import { parseDictionary } from "../../http-signatures/structured-fields";
 import { verifyRequest } from "../../http-signatures/verify";
 import { encodeBase64Url } from "../../internal/bytes";
+import { MAX_SECONDS } from "../../internal/limits";
 import type { JWK } from "../../open-payments/types";
 import type { GnapServerConfig, TenantConfig } from "./config";
 import { fetchClientKeys, selectKey } from "./client-keys";
@@ -36,6 +37,10 @@ const randomToken = (): string => encodeBase64Url(crypto.getRandomValues(new Uin
 const isFiniteOption = (value: number | undefined, accepts: (value: number) => boolean): boolean =>
   value === undefined || (Number.isFinite(value) && accepts(value));
 
+/** A lifetime in seconds: unset, or a whole number from `min` to {@link MAX_SECONDS} (it becomes a cookie `Max-Age`). */
+const isSecondsOption = (value: number | undefined, min: number): boolean =>
+  value === undefined || (Number.isSafeInteger(value) && value >= min && value <= MAX_SECONDS);
+
 /** An absolute `http(s)` URL that can be extended with a path: no credentials, query or fragment. */
 const isBaseUrl = (baseUrl: string): boolean => {
   if (!URL.canParse(baseUrl) || /[?#]/.test(baseUrl)) return false;
@@ -63,16 +68,16 @@ export const validateConfig = (
     throw invalid("maxBodyBytes", "a finite number of at least 0");
   }
 
-  if (!isFiniteOption(config.waitSeconds, (value) => value >= 0)) {
-    throw invalid("waitSeconds", "a finite number of at least 0");
+  if (!isSecondsOption(config.waitSeconds, 0)) {
+    throw invalid("waitSeconds", `an integer from 0 to ${MAX_SECONDS}`);
   }
 
-  if (!isFiniteOption(config.accessTokenExpiresInSeconds, (value) => value > 0)) {
-    throw invalid("accessTokenExpiresInSeconds", "a finite number above 0");
+  if (!isSecondsOption(config.accessTokenExpiresInSeconds, 1)) {
+    throw invalid("accessTokenExpiresInSeconds", `an integer from 1 to ${MAX_SECONDS}`);
   }
 
-  if (!isFiniteOption(config.interaction?.expiresInSeconds, (value) => value > 0)) {
-    throw invalid("interaction.expiresInSeconds", "a finite number above 0");
+  if (!isSecondsOption(config.interaction?.expiresInSeconds, 1)) {
+    throw invalid("interaction.expiresInSeconds", `an integer from 1 to ${MAX_SECONDS}`);
   }
 
   if (config.finishHashEncoding !== undefined && !["base64", "base64url"].includes(config.finishHashEncoding)) {

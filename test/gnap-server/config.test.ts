@@ -16,6 +16,12 @@ describe("a configuration that cannot be applied", () => {
     ["waitSeconds", { waitSeconds: Number.NaN }],
     ["waitSeconds", { waitSeconds: Number.POSITIVE_INFINITY }],
     ["waitSeconds", { waitSeconds: -1 }],
+    ["waitSeconds", { waitSeconds: 5.5 }],
+    ["waitSeconds", { waitSeconds: 34_560_001 }],
+    ["accessTokenExpiresInSeconds", { accessTokenExpiresInSeconds: 1.5 }],
+    ["accessTokenExpiresInSeconds", { accessTokenExpiresInSeconds: 1e13 }],
+    ["interaction.expiresInSeconds", { interaction: { expiresInSeconds: 1.5 } }],
+    ["interaction.expiresInSeconds", { interaction: { expiresInSeconds: 1e13 } }],
     ["accessTokenExpiresInSeconds", { accessTokenExpiresInSeconds: Number.NaN }],
     ["accessTokenExpiresInSeconds", { accessTokenExpiresInSeconds: Number.POSITIVE_INFINITY }],
     ["accessTokenExpiresInSeconds", { accessTokenExpiresInSeconds: 0 }],
@@ -49,6 +55,13 @@ describe("a configuration that cannot be applied", () => {
         accessTokenExpiresInSeconds: 1,
         interaction: { expiresInSeconds: 1 },
         finishHashEncoding: "base64url",
+      }),
+    ).not.toThrow();
+    expect(() =>
+      create({
+        waitSeconds: 34_560_000,
+        accessTokenExpiresInSeconds: 34_560_000,
+        interaction: { expiresInSeconds: 34_560_000 },
       }),
     ).not.toThrow();
   });

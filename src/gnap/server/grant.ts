@@ -22,7 +22,7 @@ import {
   type IssuedToken,
 } from "./core";
 import { decodeJson, fail, noContent, readBody, respond, type ParamHandler } from "./http";
-import { interactionOf } from "./interaction";
+import { clientNameOf, interactionOf } from "./interaction";
 import type { GrantPatch, GrantRecord, TokenRequest } from "./store";
 
 const tokenBody = Schema.Struct({
@@ -186,6 +186,9 @@ const parseAccessToken = (accessToken: typeof accessTokenBody.Type | undefined) 
     }
 
     if ("access" in accessToken) {
+      // As in the array form, an empty label is no label a client can name the token by.
+      if (accessToken.label === "") return yield* fail(400, "invalid_request", "access_token.label must not be empty");
+
       return { access: yield* parseAccessItems(accessToken), label: accessToken.label, tokens: undefined };
     }
 
@@ -341,7 +344,7 @@ const pendingResponse = (core: Core, grant: GrantRecord, continueToken: string):
   const redirect = new URL(`${core.baseUrl}/interact/${interaction.id}/${interaction.nonce}`);
   const client = grant.client ?? "";
 
-  redirect.searchParams.set("clientName", URL.canParse(client) ? new URL(client).hostname : client);
+  redirect.searchParams.set("clientName", clientNameOf(client));
   redirect.searchParams.set("clientUri", client);
 
   return Effect.succeed({

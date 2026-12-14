@@ -58,6 +58,9 @@ export const interactionOf = (grant: GrantRecord): Interaction | null => {
   };
 };
 
+/** The name the owner is shown for a client: the host of its wallet address (Rafiki's `clientName`). */
+export const clientNameOf = (client: string): string => (URL.canParse(client) ? new URL(client).hostname : client);
+
 /** An interaction found by `interactId` + `nonce`, with the wallet address of the client the owner is asked about. */
 interface Found {
   readonly grant: GrantRecord;
@@ -261,7 +264,7 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
     const params: ConsentUrlParams = {
       interactId: id,
       nonce,
-      clientName: URL.canParse(clientUri) ? new URL(clientUri).hostname : clientUri,
+      clientName: clientNameOf(clientUri),
       clientUri,
     };
 

@@ -444,7 +444,7 @@ describe("consent by the signed-in user", () => {
 describe("options", () => {
   it("refuses invalid options when gnap() is called, not on the first request", () => {
     expect(() => gnap({ waitSeconds: Number.NaN })).toThrow(
-      new RangeError("GnapServerConfig.waitSeconds must be a finite number of at least 0"),
+      new RangeError("GnapServerConfig.waitSeconds must be an integer from 0 to 34560000"),
     );
   });
 });

@@ -145,7 +145,7 @@ export interface GnapServerConfig {
      * unless {@link GnapServerConfig.tenants} supplies it per tenant.
      */
     readonly consentUrl?: TenantConfig["consentUrl"];
-    /** Lifetime of an interaction, from the grant request: a finite number above 0. Default 600 seconds. */
+    /** Lifetime of an interaction, from the grant request: an integer from 1 to 34560000 (400 days). Default 600 seconds. */
     readonly expiresInSeconds?: number;
     /**
      * Required for {@link GnapServer.decideInteraction} with an authenticated `userId` (and so for the Better Auth
@@ -177,11 +177,11 @@ export interface GnapServerConfig {
   readonly introspection?: {
     readonly authorize: (request: Request) => Effect.Effect<boolean | { readonly tenantId: string }>;
   };
-  /** Lifetime of issued access tokens: a finite number above 0. Default 600 seconds. */
+  /** Lifetime of issued access tokens: an integer from 1 to 34560000 (400 days). Default 600 seconds. */
   readonly accessTokenExpiresInSeconds?: number;
   /**
-   * Minimum seconds between continuation requests (`continue.wait`): a finite number of at least 0. Default and floor 5
-   * (RFC 9635 §3.1), so a smaller one is raised to 5.
+   * Minimum seconds between continuation requests (`continue.wait`): an integer from 0 to 34560000 (400 days). Default
+   * and floor 5 (RFC 9635 §3.1), so a smaller one is raised to 5.
    */
   readonly waitSeconds?: number;
   /**

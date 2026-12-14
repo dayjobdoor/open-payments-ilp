@@ -65,7 +65,7 @@ const guardedFetch =
     const response = await fetchImpl(input, { ...init, redirect: "manual" });
 
     if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
 
       throw new Error("Redirects are not followed");
     }

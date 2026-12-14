@@ -669,14 +669,8 @@ const requestJson = <T>(transport: Transport, call: Call, decode: Decoder<T>): R
   });
 
 /** Runs a call whose success response has no body (`204`). */
-const requestVoid = (transport: Transport, call: Call): Result_<void> =>
-  Effect.asVoid(
-    Effect.flatMap(execute(transport, call), (response) =>
-      Effect.promise(async () => {
-        await response.body?.cancel();
-      }),
-    ),
-  );
+/** `execute` has already read the body into memory: nothing is left to cancel. */
+const requestVoid = (transport: Transport, call: Call): Result_<void> => Effect.asVoid(execute(transport, call));
 
 /**
  * Runs a payment invariant on a decoded body. With `validateResponses: false` the body may lack members the

@@ -10,6 +10,12 @@ export const isOptionalNonNegative = (value: number | undefined): boolean =>
 /** The longest timer Node honours is 2^31 - 1 ms; it reads a longer one as 1 ms, which would abort every request. */
 export const MAX_TIMER_MS: number = 2 ** 31 - 1;
 
+/**
+ * 400 days: the longest cookie lifetime browsers honour (RFC 6265bis §5.5; Hono refuses longer). Also the cap of the
+ * GNAP server's lifetimes in seconds, which become cookie `Max-Age`s and epoch-ms `Date`s.
+ */
+export const MAX_SECONDS = 34_560_000;
+
 export const MAX_UINT64: bigint = (1n << 64n) - 1n;
 
 /** Length in bytes of an ILP fulfillment (and of its SHA-256 condition). */

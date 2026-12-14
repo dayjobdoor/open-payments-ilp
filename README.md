@@ -433,8 +433,9 @@ interaction, 600), `generateToken` (a secret generator, default 256 random bits 
 `interaction.consentUrl` is a string, to which the server adds Rafiki's query parameters, or a function that builds the URL from them
 (`interactId`, `nonce`, `clientName`, the host name of the wallet address, and `clientUri`, the wallet address itself).
 `createGnapServer` throws a `RangeError` for a `baseUrl` that is not an absolute `http(s)` URL without credentials, query or fragment, a
-`maxBodyBytes` or `waitSeconds` that is not a finite number of at least 0, an `accessTokenExpiresInSeconds` or `interaction.expiresInSeconds`
-that is not a finite number above 0, and a `finishHashEncoding` other than `"base64"` and `"base64url"`; a `clock` that returns an Invalid Date
+`maxBodyBytes` that is not a finite number of at least 0, a `waitSeconds` that is not an integer from 0 to 34560000 (400 days), an
+`accessTokenExpiresInSeconds` or `interaction.expiresInSeconds` that is not an integer from 1 to 34560000, and a `finishHashEncoding` other
+than `"base64"` and `"base64url"`; a `clock` that returns an Invalid Date
 makes the request fail with `500`. Only `false` from `policy.requiresInteraction` skips the owner: any other answer
 (`undefined`, a Promise) needs consent.
 
