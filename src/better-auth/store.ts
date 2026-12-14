@@ -73,9 +73,9 @@ export const betterAuthGnapStore = (db: GnapDb): GnapStore => {
     });
 
   const claim = async (key: string, expiresAt: number, now: number): Promise<boolean> => {
-    const find = () => db.findOne<Row>({ model: "gnapNonce", where: [equals("key", key)] });
+    const findNonce = () => db.findOne<Row>({ model: "gnapNonce", where: [equals("key", key)] });
 
-    if ((await find()) === null) {
+    if ((await findNonce()) === null) {
       try {
         await db.create({ model: "gnapNonce", data: { key, expiresAt: new Date(expiresAt) } });
 
@@ -83,7 +83,7 @@ export const betterAuthGnapStore = (db: GnapDb): GnapStore => {
       } catch (error) {
         // The unique `key` column makes the loser of a concurrent claim fail here (a replay); any other failure
         // (the database is down) is not a replay and must not look like one.
-        if ((await find()) === null) throw error;
+        if ((await findNonce()) === null) throw error;
 
         return false;
       }
@@ -147,15 +147,16 @@ export const betterAuthGnapStore = (db: GnapDb): GnapStore => {
   };
 };
 
+/** Minimum gap between two sweeps of one database. */
+const SWEEP_EVERY_MS = 60_000;
+
+const lastSweepAt = new WeakMap<GnapDb, number>();
+
 /**
  * Housekeeping at most once a minute per database: claims whose `expiresAt` passed can never block anything again. The
  * marker belongs to the adapter object, not to the process: a process that serves several Better Auth instances (a
  * database per tenant) must clean each of them, however much busier one is than the others.
  */
-const SWEEP_EVERY_MS = 60_000;
-
-const lastSweepAt = new WeakMap<GnapDb, number>();
-
 const sweepExpiredNonces = async (db: GnapDb, now: number): Promise<void> => {
   const last = lastSweepAt.get(db);
 

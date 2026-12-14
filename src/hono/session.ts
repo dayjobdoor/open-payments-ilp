@@ -42,8 +42,9 @@ export type GnapAuthRefreshErrorHook = (error: GnapAuthError, c: Context) => voi
 
 /** Short-lived state of a grant waiting for the user: lives in a (by default encrypted) cookie of the user's browser. */
 export type PendingState = {
-  /** The continue credential. */
+  /** The continuation URI (`continue.uri`). */
   cu: string;
+  /** The continuation access token (`continue.access_token.value`). */
   ct: string;
   /** The nonce the client sent as `interact.finish.nonce`. */
   cn: string;
@@ -53,6 +54,7 @@ export type PendingState = {
   ge: string;
   /** Where to go after login. */
   rt: string;
+  /** Epoch seconds after which the state is refused (the interaction's lifetime). */
   stexp: number;
   /** The end of the server's `wait` period (epoch seconds): the continuation URI is not called before. */
   nb: number;
@@ -69,6 +71,7 @@ export type PendingPointer = {
   fp: string;
   /** The interaction URL the user was sent to; absent when the server offered none (approval out of band). */
   ru?: string;
+  /** Epoch seconds after which the pointer is ignored. */
   stexp: number;
   /** A grant without `interact.finish` (RFC 9635 §5.2): present when it has to be polled. */
   poll?: PendingPoll;
@@ -76,8 +79,9 @@ export type PendingPointer = {
 
 /** How a grant without `interact.finish` is polled. */
 export type PendingPoll = {
-  /** The continue credential. */
+  /** The continuation URI (`continue.uri`). */
   cu: string;
+  /** The continuation access token (`continue.access_token.value`). */
   ct: string;
   /** The end of the server's `wait` period (epoch seconds): the continuation URI is not called before. */
   nb: number;

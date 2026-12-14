@@ -170,7 +170,8 @@ const pushFinish = (core: Core, found: Found, finish: InteractionFinish) =>
     }
   });
 
-const cookieName = (interactId: string): string => `gnap-interaction-${interactId}`;
+/** Rafiki's interaction session cookie: set on the way to the consent page, required back at `/finish`. */
+const sessionCookieName = (interactId: string): string => `gnap-interaction-${interactId}`;
 
 const cookieValue = (request: Request, name: string): string | undefined =>
   request.headers
@@ -283,7 +284,7 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
     // Rafiki's session cookie, with the nonce as its value: it ties the browser to this URL, but anyone who knows the
     // nonce can set it, so it is not a proof that this browser started the interaction.
     const cookie = [
-      `${cookieName(id)}=${nonce}`,
+      `${sessionCookieName(id)}=${nonce}`,
       `Path=${core.basePath}/interact/${id}`,
       `Max-Age=${core.interactionExpiresInSeconds}`,
       "HttpOnly",
@@ -319,9 +320,9 @@ const settle = (core: Core, grant: GrantRecord, from: "ACCEPTED" | "DENIED", to:
   });
 
 /**
- * `GET /interact/:id/:nonce/finish`: sends the user back to the client (or answers `202` when the client polls or
- * is pushed the result, `finish.method: "push"`: the visit that approved the grant pushes, and with `interactionBinding` so does
- * every later visit of the bound browser until the client continues).
+ * `GET /interact/:id/:nonce/finish`: sends the user back to a client that asked for a redirect finish. A client that
+ * polls or is pushed the result (`finish.method: "push"`) gets `202` instead. The visit that approved the grant
+ * pushes; with `interactionBinding` every later visit of the bound browser pushes again until the client continues.
  */
 const finishInteraction = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
   Effect.gen(function* () {
@@ -335,7 +336,7 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
       return redirect(finishWith(redirectTo.uri, "invalid_interaction", "interaction expired"));
     }
 
-    const session = cookieValue(request, cookieName(id));
+    const session = cookieValue(request, sessionCookieName(id));
 
     if (session === undefined || !constantTimeEqualText(session, nonce)) {
       return yield* fail(401, "invalid_request", "invalid session");
@@ -411,6 +412,8 @@ export const getInteraction = (
     return detailsOf(found);
   });
 
+// Repeated as `GNAP_ERROR_CODES.REQUEST_DENIED` in better-auth/schema.ts, which the browser client imports: importing
+// it from here would bundle the server into the client.
 const MAY_NOT_DECIDE = "the user may not decide on this interaction";
 
 /**

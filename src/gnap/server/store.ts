@@ -40,7 +40,7 @@ export interface GrantRecord {
   /** The `interact_ref` handed to the client on finish; single use. */
   readonly interactRef: string | null;
   readonly interactExpiresAt: number | null;
-  /** `interact.finish.uri` the client asked to be redirected to; `null` when the client polls instead. */
+  /** `interact.finish.uri`: where the browser is redirected, or what the server POSTs to with `finishMethod: "push"`; `null` when the client polls. */
   readonly finishUri: string | null;
   /** `interact.finish.nonce` the client sent. */
   readonly clientNonce: string | null;

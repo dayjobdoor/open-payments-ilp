@@ -79,7 +79,7 @@ const scan = (text) => {
     return { end: text.length, open: false };
   };
 
-  const code1 = (ch) => {
+  const copyChar = (ch) => {
     code += ch;
     at += 1;
 
@@ -112,11 +112,11 @@ const scan = (text) => {
       emit(end, { keepFirst: true, keepLast: !open });
     } else if (ch === "{" && interpolations.length > 0) {
       interpolations[interpolations.length - 1] += 1;
-      code1(ch);
+      copyChar(ch);
     } else if (ch === "}" && interpolations.length > 0) {
       if (interpolations[interpolations.length - 1] > 0) {
         interpolations[interpolations.length - 1] -= 1;
-        code1(ch);
+        copyChar(ch);
       } else {
         interpolations.pop();
 
@@ -144,7 +144,7 @@ const scan = (text) => {
 
       emit(Math.min(end, text.length));
     } else {
-      code1(ch);
+      copyChar(ch);
     }
   }
 

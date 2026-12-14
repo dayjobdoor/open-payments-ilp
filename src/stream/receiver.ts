@@ -3,7 +3,7 @@ import * as Result from "effect/Result";
 import { IlpErrorCode, IlpPacketType } from "../ilp/codes";
 import { MAX_ILP_DATA_LENGTH, type IlpFulfill, type IlpPrepare, type IlpReject, type IlpReply } from "../ilp/packets";
 import { constantTimeEqual, sha256, toHex, utf8Encode } from "../internal/bytes";
-import { MAX_UINT64 } from "../internal/limits";
+import { UINT64_MAX } from "../open-payments/amount";
 import { checkServerConfig, openConnection, secretKeys, type SecretKeys, type StreamServerConfig } from "./credentials";
 import { decrypt, encrypt, STREAM_ENCRYPTION_OVERHEAD } from "./crypto";
 import { StreamError } from "./errors";
@@ -87,7 +87,7 @@ export function createStreamReply(
   if (invalid) return Effect.fail(invalid);
 
   // Replies echo the amount in an encrypted STREAM packet; checking here keeps every later encoding infallible.
-  if (prepare.amount < 0n || prepare.amount > MAX_UINT64) {
+  if (prepare.amount < 0n || prepare.amount > UINT64_MAX) {
     return Effect.fail(new StreamError({ reason: "invalid-option", message: "prepare amount is not a uint64" }));
   }
 
@@ -183,7 +183,7 @@ async function replyTo(keys: SecretKeys, serverAddress: string, prepare: IlpPrep
 
       if (!details.receipt || totalReceived === undefined) return Effect.promise(() => fulfillWith(state, fulfillment));
 
-      if (totalReceived < 0n || totalReceived > MAX_UINT64) {
+      if (totalReceived < 0n || totalReceived > UINT64_MAX) {
         return Effect.fail(new StreamError({ reason: "invalid-option", message: "totalReceived is not a uint64" }));
       }
 

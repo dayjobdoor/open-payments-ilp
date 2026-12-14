@@ -124,11 +124,11 @@ export interface GnapPlugin extends BetterAuthPlugin {
   readonly endpoints: GnapEndpoints;
 }
 
-const PER_MINUTE = 60;
+const MINUTE_SECONDS = 60;
 
-const DEFAULT_GRANT_REQUEST_LIMIT: GnapRateLimitRule = { window: PER_MINUTE, max: 20 };
+const DEFAULT_GRANT_REQUEST_LIMIT: GnapRateLimitRule = { window: MINUTE_SECONDS, max: 20 };
 
-const DEFAULT_CONTINUE_LIMIT: GnapRateLimitRule = { window: PER_MINUTE, max: 30 };
+const DEFAULT_CONTINUE_LIMIT: GnapRateLimitRule = { window: MINUTE_SECONDS, max: 30 };
 
 /**
  * A consent failure of the core as the Better Auth error of the same status, except that a denial (`user_denied`,
@@ -179,7 +179,7 @@ export function gnap(options: GnapOptions = {}): GnapPlugin {
       async (ctx) => Effect.runPromise(serverFor(ctx.context).route(ctx.request)),
     );
 
-  /** `userId` of the signed-in user plus the interaction named in the path. */
+  /** The `accept` or `reject` consent endpoint: the signed-in user decides on the interaction named in the path. */
   const decide = (choice: "accept" | "reject") =>
     createAuthEndpoint(
       `/gnap/interaction/:id/:nonce/${choice}`,

@@ -54,7 +54,10 @@ export interface PendingPayment {
   readonly continueToken: string;
   /** The `interact.finish.nonce` this client sent. */
   readonly clientNonce: string;
-  /** The `interact.finish` nonce the authorisation server returned. */
+  /**
+   * The server nonce: the `interact.finish` the authorisation server returned (`serverNonce` of the interaction hash,
+   * `sn` in `/hono`). Named after the response member; the stored format `v: 1` keeps the name.
+   */
   readonly finishNonce: string;
   /** The grant endpoint the grant request was sent to (the sender's `authServer`). */
   readonly grantEndpoint: string;

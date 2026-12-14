@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 import { utf8Decode } from "../internal/bytes";
-import { daysInMonth, MAX_UINT64 } from "../internal/limits";
+import { daysInMonth } from "../internal/limits";
+import { UINT64_MAX } from "../open-payments/amount";
 import { codecFail, IlpCodecError } from "./errors";
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
@@ -153,7 +154,7 @@ export class OerReader {
     if (length === 0) codecFail("invalid-field", "VarUInt of length 0");
     const start = this.#take(length);
 
-    return length > 8 ? MAX_UINT64 : this.#bigint(start, length);
+    return length > 8 ? UINT64_MAX : this.#bigint(start, length);
   }
 
   /** Reads the 17-character ILP timestamp `YYYYMMDDhhmmssfff` (UTC) used by Prepare `expiresAt`. */
@@ -430,7 +431,7 @@ export function writeOer(write: (writer: OerWriter) => void): Result.Result<Uint
 }
 
 function checkUInt64(value: bigint): bigint {
-  if (value < 0n || value > MAX_UINT64) {
+  if (value < 0n || value > UINT64_MAX) {
     codecFail("out-of-range", `${String(value)} is not a uint64`);
   }
 

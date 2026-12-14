@@ -59,16 +59,14 @@ function parseAccessIntervalParts(value: string): AccessIntervalParts | null {
   return { years, months, weeks, days, hours: hours ?? 0, minutes: minutes ?? 0, seconds: seconds ?? 0 };
 }
 
+/** Milliseconds of the weeks to seconds of `parts`, which take the same time wherever on the calendar they start. */
+function elapsedMs(parts: AccessIntervalParts): number {
+  return parts.weeks * WEEK + parts.days * DAY + parts.hours * HOUR + parts.minutes * MINUTE + parts.seconds * SECOND;
+}
+
 /** Milliseconds of a duration (years as 365 days, months as 30 days); `null` unless positive and a safe integer. */
 function durationMs(parts: AccessIntervalParts): number | null {
-  const milliseconds =
-    parts.years * 365 * DAY +
-    parts.months * 30 * DAY +
-    parts.weeks * WEEK +
-    parts.days * DAY +
-    parts.hours * HOUR +
-    parts.minutes * MINUTE +
-    parts.seconds * SECOND;
+  const milliseconds = parts.years * 365 * DAY + parts.months * 30 * DAY + elapsedMs(parts);
 
   return Number.isSafeInteger(Math.trunc(milliseconds)) && milliseconds > 0 ? milliseconds : null;
 }
@@ -88,7 +86,7 @@ function addAccessInterval(date: Date, parts: AccessIntervalParts): Date {
   if (monthDelta !== 0) {
     const day = next.getUTCDate();
 
-    next.setUTCDate(1);
+    // On the 1st first, so the month moves before the day is clamped (Jan 31 + 1 month is Feb 28, not Mar 3).
     next.setUTCFullYear(next.getUTCFullYear(), next.getUTCMonth() + monthDelta, 1);
     const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
 
@@ -99,11 +97,7 @@ function addAccessInterval(date: Date, parts: AccessIntervalParts): Date {
     next.getTime() +
       (parts.years - wholeYears) * 365 * DAY +
       (parts.months - wholeMonths) * 30 * DAY +
-      parts.weeks * WEEK +
-      parts.days * DAY +
-      parts.hours * HOUR +
-      parts.minutes * MINUTE +
-      parts.seconds * SECOND,
+      elapsedMs(parts),
   );
 
   return next;
@@ -192,6 +186,10 @@ function parseRepeating(value: string): RepeatingInterval | null {
     : null;
 }
 
+/**
+ * Bounds the walk over calendar windows of unequal length, the CPU one limit check may spend (100 years of monthly
+ * windows is 1200 steps). Past it no window is found: the functions below answer `null`.
+ */
 const MAX_CALENDAR_WINDOWS = 100_000;
 
 /** Start of the window of `interval` that contains `now`, as Rafiki's `getInterval` finds it; `null` when none does. */
@@ -271,9 +269,11 @@ export function currentAccessIntervalStart(anchor: Date, interval: string, now: 
   }
 
   const parts = parseAccessIntervalParts(interval);
-  const duration = parseAccessIntervalMs(interval);
+  const duration = parts === null ? null : durationMs(parts);
 
-  if (!parts || !duration || !Number.isFinite(anchor.getTime()) || anchor.getTime() > now.getTime()) return null;
+  if (parts === null || duration === null || !Number.isFinite(anchor.getTime()) || anchor.getTime() > now.getTime()) {
+    return null;
+  }
 
   if (isFixedLength(parts)) {
     const cycles = Math.floor((now.getTime() - anchor.getTime()) / duration);
@@ -283,7 +283,7 @@ export function currentAccessIntervalStart(anchor: Date, interval: string, now: 
 
   let start = new Date(anchor);
 
-  for (let step = 0; step < MAX_CALENDAR_WINDOWS; step++) {
+  for (let window = 0; window < MAX_CALENDAR_WINDOWS; window += 1) {
     const next = addAccessInterval(start, parts);
 
     if (next.getTime() > now.getTime()) return start;
