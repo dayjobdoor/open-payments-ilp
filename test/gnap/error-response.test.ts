@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { gnapErrorBody, type GnapErrorCode } from "../../src/gnap/index";
 
 describe("gnapErrorBody", () => {
@@ -15,8 +15,8 @@ describe("gnapErrorBody", () => {
 
 describe("GnapErrorCode", () => {
   // The "GNAP Error Codes" registry of RFC 9635 §10.15.2 and the "GNAP RS-Facing Error Codes" of RFC 9767 §5.9.
-  // Typed, so a code dropped from the union stops the type check of this file.
-  const registry: ReadonlyArray<GnapErrorCode> = [
+  // Checked by the type checker only: a code added to or dropped from the union stops the check of this file.
+  const registry = [
     "invalid_request",
     "invalid_client",
     "invalid_interaction",
@@ -32,9 +32,9 @@ describe("GnapErrorCode", () => {
     "too_many_attempts",
     "invalid_resource_server",
     "invalid_access",
-  ];
+  ] as const;
 
-  it.each(registry)("builds a body for %s", (code) => {
-    expect(gnapErrorBody(code, "d")).toEqual({ error: { code, description: "d" } });
+  it("is exactly the codes of the two registries", () => {
+    expectTypeOf<(typeof registry)[number]>().toEqualTypeOf<GnapErrorCode>();
   });
 });

@@ -195,8 +195,7 @@ describe("interaction binding", () => {
     const decision = await decide(h, pending);
     const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
 
-    expect(attacker).toBeDefined();
-    expect(bindingOf(attacker?.cookie ?? "", pending.interactId)).toBeDefined();
+    expect(bindingOf(attacker?.cookie ?? "", pending.interactId)).toEqual(expect.any(String));
     expect(decision._tag).toBe("Failure");
     expect(stored).toMatchObject({ state: "PENDING", userId: null });
 

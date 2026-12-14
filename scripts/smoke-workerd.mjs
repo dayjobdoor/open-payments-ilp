@@ -2,10 +2,10 @@
 //   node scripts/smoke-workerd.mjs
 //
 // Bundles a Worker that imports dist like a consumer would (esbuild, workerd export conditions) and runs it in
-// Miniflare without `nodejs_compat`: Web Standards only. The Worker logs in through `/hono` against a GNAP server of
-// `/gnap/server` in the same isolate (signed request, JWKS lookup, token, sealed session cookie), checks the
-// callback and a request dispatched without bindings, round-trips an ILP packet through `/plain/ilp` and imports
-// `/better-auth`.
+// Miniflare without `nodejs_compat`. The Worker imports every public subpath (each module's top level runs on
+// workerd), logs in through `/hono` against a GNAP server of `/gnap/server` in the same isolate (signed request, JWKS
+// lookup, token, sealed session cookie), checks the callback and a request dispatched without bindings, and
+// round-trips an ILP packet through `/plain/ilp`.
 import {
   cpSync,
   existsSync,
@@ -26,6 +26,15 @@ import { Miniflare } from "miniflare";
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 if (!existsSync(join(packageDir, "dist"))) throw new Error("dist/ is missing: run `vp pack` in the package first");
+
+const subpaths = Object.keys(JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8")).exports)
+  .filter((subpath) => subpath !== "./package.json")
+  .map((subpath) => `open-payments-ilp${subpath.slice(1)}`);
+
+// Literal specifiers, so esbuild bundles each one.
+const importAll = subpaths
+  .map((specifier) => `${JSON.stringify(specifier)}: async () => import(${JSON.stringify(specifier)})`)
+  .join(",\n  ");
 
 const worker = `
 import * as Effect from "effect/Effect";
@@ -77,12 +86,16 @@ const run = async (bindings) => {
     destination: "g.alice",
     data: new Uint8Array(0),
   };
-  let betterAuth;
+  const imports = { ${importAll} };
+  /** Subpaths that failed to load on workerd, or loaded without exports, with the reason. */
+  const broken = {};
 
-  try {
-    betterAuth = Object.keys(await import("open-payments-ilp/better-auth")).length > 0;
-  } catch (error) {
-    betterAuth = String(error);
+  for (const [specifier, load] of Object.entries(imports)) {
+    try {
+      if (Object.keys(await load()).length === 0) broken[specifier] = "no exports";
+    } catch (error) {
+      broken[specifier] = String(error);
+    }
   }
 
   return {
@@ -91,7 +104,7 @@ const run = async (bindings) => {
     callback: callback.status,
     unbound: unbound.status,
     ilp: deserializePrepare(serializePrepare(prepare)).destination,
-    betterAuth,
+    broken,
   };
 };
 
@@ -104,7 +117,7 @@ const expected = {
   callback: 400,
   unbound: 401,
   ilp: "g.alice",
-  betterAuth: true,
+  broken: {},
 };
 
 const root = mkdtempSync(join(tmpdir(), "open-payments-ilp-workerd-"));
@@ -133,7 +146,8 @@ try {
     target: "es2024",
     mainFields: ["module", "main"],
     conditions: ["workerd", "worker", "browser"],
-    // As wrangler: the runtime provides `node:*` (better-auth imports `node:crypto` under the workerd condition).
+    // As wrangler: `node:*` is left to the runtime. This package imports none (no Node APIs in src/); better-auth
+    // does (`node:crypto` under the workerd condition); `/better-auth` is among the subpaths loaded below.
     external: ["node:*"],
     logLevel: "error",
   });
@@ -160,7 +174,9 @@ try {
     throw new Error(`workerd: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
   }
 
-  console.log("smoke-workerd: login, callback, unbound request, ILP and better-auth work on workerd");
+  console.log(
+    `smoke-workerd: ${subpaths.length} subpaths load; login, callback, unbound request and ILP work on workerd`,
+  );
 } finally {
   await miniflare?.dispose();
   rmSync(root, { recursive: true, force: true });

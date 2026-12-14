@@ -133,6 +133,19 @@ describe("incoming payment routes", () => {
     expect(publicView.authServer).toBe(`${ORIGIN}/as`);
     expect(server.requests.at(-1)?.headers.has("authorization")).toBe(false);
     expect(server.requests.at(-1)?.headers.has("signature")).toBe(false);
+
+    // Spec v1.4.1's wider `incoming-payment-without-access-token` validates; the body comes back as received.
+    const wider = {
+      id: `${ORIGIN}/rs/incoming-payments/1`,
+      walletAddress: WALLET,
+      completed: false,
+      authServer: `${ORIGIN}/as`,
+      receivedAmount: { value: "1", assetCode: "USD", assetScale: 2 },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    server.respondOnce("GET /rs/incoming-payments/{id}", Response.json(wider));
+    expect(await run(client.incomingPayment.getPublic({ url: `${ORIGIN}/rs/incoming-payments/1` }))).toEqual(wider);
   });
 
   it("completes an incoming payment", async () => {

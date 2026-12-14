@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  createAuthenticatedClient,
   finishPayment,
   OpenPaymentsError,
   payWithGrant,
@@ -25,6 +24,12 @@ const fail = (effect: Effect.Effect<unknown, OpenPaymentsError>): Promise<OpenPa
 
 const count = (requests: ReadonlyArray<string>, request: string): number =>
   requests.filter((entry) => entry === request).length;
+
+/** The `DELETE`s the authorisation server received: grant cancellations are `DELETE <AS>/continue/<id>`. */
+const deletes = (requests: ReadonlyArray<string>): ReadonlyArray<string> =>
+  requests.filter((entry) => entry.startsWith("DELETE "));
+
+const CANCEL = new RegExp(`^DELETE ${BASE_URL}/continue/[^/]+$`);
 
 describe("payment flow", () => {
   it("start, consent and finish create the outgoing payment; the pending payment survives JSON", async () => {
@@ -50,6 +55,8 @@ describe("payment flow", () => {
       debitAmount: usd("500"),
     });
     expect(pending.grantEndpoint).toBe(BASE_URL);
+    // A `receiveAmount` is what the receiver's incoming payment asks for.
+    expect(network.incoming.get(pending.incomingPayment)).toMatchObject({ incomingAmount: usd("500") });
     // Without `limits` the grant is limited to the quote's debit amount.
     expect(accessToken.access).toContainEqual(
       expect.objectContaining({ type: "outgoing-payment", identifier: ALICE, limits: { debitAmount: usd("500") } }),
@@ -68,6 +75,8 @@ describe("payment flow", () => {
         finishUri: FINISH,
       }),
     );
+    // A `debitAmount` leaves the incoming payment open.
+    expect(network.incoming.get(pending.incomingPayment)).not.toHaveProperty("incomingAmount");
     const { interactRef } = await network.consent(redirect);
 
     const error = await fail(finishPayment(network.client, { pending, interactRef, hash: "forged" }));
@@ -114,23 +123,84 @@ describe("payment flow", () => {
     );
 
     expect(error.reason).toBe("grant-not-approved");
-    expect(network.requests.filter((entry) => entry.startsWith(`DELETE ${BASE_URL}`))).toHaveLength(1);
+    expect(deletes(network.requests)).toEqual([expect.stringMatching(CANCEL)]);
+  });
+
+  it("fails with grant-not-approved when the quote grant comes back without an access token", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const client = network.clientWith(async (request) => {
+      if (request.url !== BASE_URL || !(await request.clone().text()).includes('"quote"')) {
+        return network.fetch(request);
+      }
+      // A continuation-only answer (no `access_token`), which a grant validates as.
+      const { continue: next } = await (await network.fetch(request)).json();
+
+      return Response.json({ continue: next });
+    });
+
+    const error = await fail(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+
+    expect(error.reason).toBe("grant-not-approved");
+    expect(count(network.requests, `POST ${RS}/quotes`)).toBe(0);
+  });
+
+  it("fails with grant-not-approved when continuing the grant returns no access token", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+    const client = network.clientWith(async (request) => {
+      if (request.method !== "POST" || request.url !== pending.continueUri) return network.fetch(request);
+      // A continuation without `access_token`: the grant is still pending.
+      const { continue: next } = await (await network.fetch(request)).json();
+
+      return Response.json({ continue: next });
+    });
+
+    const error = await fail(finishPayment(client, { pending, ...back }));
+
+    expect(error.reason).toBe("grant-not-approved");
+    expect(count(network.requests, `POST ${RS}/outgoing-payments`)).toBe(0);
+  });
+
+  it("refuses the finish of a consent the user rejected, without continuing the grant", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    // `result=grant_rejected` carries neither `interact_ref` nor `hash`.
+    const back = await network.consent(redirect, "reject");
+
+    const error = await fail(finishPayment(network.client, { pending, ...back }));
+
+    expect(error.reason).toBe("interaction-hash-mismatch");
+    expect(count(network.requests, `POST ${pending.continueUri}`)).toBe(0);
   });
 
   it("still fails with grant-not-approved when revoking the grant issued without interaction fails", async () => {
     const network = await createPaymentNetwork([ALICE, BOB], { requiresInteraction: () => false });
-    const client = createAuthenticatedClient({
-      walletAddressUrl: WALLET,
-      keyId: network.clientKey.signingKey.keyId,
-      privateKey: network.clientKey.signingKey.privateKey,
-      clock: network.clock.now,
-      fetch: async (input, init) => {
-        const request = new Request(input, init);
-
-        return request.method === "DELETE"
-          ? Response.json({ error: "invalid_request" }, { status: 400 })
-          : network.fetch(request);
-      },
+    const client = network.clientWith(async (request) => {
+      return request.method === "DELETE"
+        ? Response.json({ error: "invalid_request" }, { status: 400 })
+        : network.fetch(request);
     });
 
     const error = await fail(
@@ -145,7 +215,7 @@ describe("payment flow", () => {
     expect(error.reason).toBe("grant-not-approved");
   });
 
-  it("revokes the granted token when the payment fails after the grant was continued", async () => {
+  it("cancels the grant when the payment fails after the grant was continued", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
     const { redirect, pending } = await run(
       startPayment(network.client, {
@@ -163,7 +233,7 @@ describe("payment flow", () => {
 
     expect(error.reason).toBe("http");
     expect(count(network.requests, `POST ${pending.continueUri}`)).toBe(1);
-    expect(network.requests.filter((entry) => entry.startsWith(`DELETE ${BASE_URL}`))).toHaveLength(1);
+    expect(deletes(network.requests)).toEqual([expect.stringMatching(CANCEL)]);
   });
 
   it("re-quotes at the finish when the stored quote has expired", async () => {
@@ -185,6 +255,27 @@ describe("payment flow", () => {
 
     expect(payment.quoteId).not.toBe(pending.quoteId);
     expect(payment.debitAmount).toEqual(usd("500"));
+    expect(count(network.requests, `POST ${RS}/quotes`)).toBe(2);
+  });
+
+  it("re-quotes at the finish when the clock answers an Invalid Date, rather than trusting the stored quote", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    const { payment } = await run(
+      finishPayment(network.client, { pending, ...back, clock: () => new Date(Number.NaN) }),
+    );
+
+    expect(payment.quoteId).not.toBe(pending.quoteId);
     expect(count(network.requests, `POST ${RS}/quotes`)).toBe(2);
   });
 

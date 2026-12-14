@@ -30,8 +30,8 @@ export type IncomingPayment = RSComponents["schemas"]["incoming-payment"];
 
 /**
  * Unauthenticated view of an incoming payment: the v1.3 `public-incoming-payment` that Rafiki and
- * `@interledger/open-payments` 7.4.1 use. Spec v1.4.1 widened it (`incoming-payment-without-access-token`); the
- * extra members of such a response are dropped.
+ * `@interledger/open-payments` 7.4.1 use. Spec v1.4.1 widened it (`incoming-payment-without-access-token`); such a
+ * response validates, and its extra members stay on the returned object untyped, as every response body does.
  */
 export type PublicIncomingPayment = {
   receivedAmount?: Amount;

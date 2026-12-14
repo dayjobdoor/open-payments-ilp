@@ -933,7 +933,11 @@ describe("a grant the server does not finish with a callback (RFC 9635 §5.2, po
     expect(first.status).toBe(302);
     expect(first.headers.get("location")).toBe(`${AS}/interact/abc`);
     // The request asked for a finish: the server offered none, so no callback follows. Only the pointer is kept.
-    expect(h.as.calls[0]?.body?.interact?.finish).toBeDefined();
+    expect(h.as.calls[0]?.body?.interact?.finish).toMatchObject({
+      method: "redirect",
+      uri: expect.any(String),
+      nonce: expect.any(String),
+    });
     expect([...h.browser.cookies.keys()]).toEqual(["gnap-auth-pending"]);
 
     // Back inside the server's wait: sent to the interaction again, the server is not called.

@@ -37,7 +37,7 @@ const prepareFor = async (amount = 500n) => {
     amount,
     sequence: 1n,
     sourceAddress: "g.example.sender",
-    expiresAt: new Date(Date.now() + 30_000),
+    expiresAt: new Date("2030-01-01T00:00:00.000Z"),
   });
 
   return { credentials, prepare };

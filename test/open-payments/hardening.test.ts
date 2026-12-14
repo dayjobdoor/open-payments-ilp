@@ -298,6 +298,19 @@ describe("numeric options", () => {
     }
   });
 
+  it("stops reading a body that never ends instead of buffering it", async () => {
+    const endless = new Response(
+      new ReadableStream<Uint8Array>({
+        pull: (controller) => {
+          controller.enqueue(new Uint8Array(1024));
+        },
+      }),
+    );
+    const client = createUnauthenticatedClient({ fetch: recording(() => endless).fetch, maxResponseBytes: 10_000 });
+
+    expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "transport" });
+  });
+
   it("fails signing, not freshness, when the clock returns an Invalid Date", async () => {
     const { fetch, calls } = recording();
     const client = authenticated({ fetch, clock: () => new Date(Number.NaN) });
@@ -351,11 +364,12 @@ describe("response schemas follow the OpenAPI documents", () => {
     expect(payment.receivedAmount.value).toBe(UINT64_MAX.toString());
   });
 
-  it("reports an amount the invariants cannot read as validation, with the response schema check off", async () => {
+  it.each([
+    ["an amount past uint64", { ...incomingBody, receivedAmount: usd((UINT64_MAX + 1n).toString()) }],
+    ["no receivedAmount at all", { incomingAmount: usd("1") }],
+  ])("reports %s as validation with the response schema check off, not a crash", async (_name, body) => {
     const client = authenticated({
-      ...recording(() =>
-        Response.json({ ...incomingBody, receivedAmount: usd((UINT64_MAX + 1n).toString()) }, { status: 201 }),
-      ),
+      ...recording(() => Response.json(body, { status: 201 })),
       validateResponses: false,
     });
 

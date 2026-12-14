@@ -21,15 +21,17 @@ const display = {
 };
 
 describe("client.display", () => {
-  it("is accepted on a wallet address client", async () => {
+  it("is accepted on a wallet address client, then dropped: the stored grant names the wallet address only", async () => {
     const h = await createServerHarness();
 
     const pending = await startGrant(
       h,
       grantBody([outgoing], { client: { walletAddress: WALLET, display }, interact }),
     );
+    const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
 
-    expect(pending.interactUrl).toContain("/interact/");
+    expect(stored?.client).toBe(WALLET);
+    expect(JSON.stringify(stored)).not.toContain(display.name);
   });
 
   it.each([

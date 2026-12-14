@@ -39,7 +39,9 @@ const expected = {
   "./ildcp": { names: ["serveIldcp"] },
   "./stream": { names: ["buildStreamPrepare", "createStreamReply"] },
   "./http-signatures": { names: ["signRequest", "verifyRequest", "generateEd25519KeyPair"] },
-  "./open-payments": { names: ["addAmounts", "createUnauthenticatedClient"] },
+  "./open-payments": {
+    names: ["addAmounts", "createUnauthenticatedClient", "startPayment", "finishPayment", "payWithGrant"],
+  },
   "./gnap": { names: ["computeInteractionHash", "verifyInteractionHash"] },
   "./gnap/server": { names: ["createGnapServer", "memoryGnapStore"] },
   "./gnap/server/testing": { names: ["storeContract"] },
@@ -51,7 +53,14 @@ const expected = {
   "./plain/ildcp": { names: ["fetchIldcp", "serveIldcp"] },
   "./plain/http-signatures": { names: ["signRequest", "verifyRequest", "importPrivateKey"] },
   "./plain/open-payments": {
-    names: ["createAuthenticatedClient", "createUnauthenticatedClient", "addAmounts"],
+    names: [
+      "createAuthenticatedClient",
+      "createUnauthenticatedClient",
+      "addAmounts",
+      "startPayment",
+      "finishPayment",
+      "payWithGrant",
+    ],
   },
   "./plain/stream": {
     names: ["buildStreamPrepare", "createStreamReply", "generateStreamCredentials"],

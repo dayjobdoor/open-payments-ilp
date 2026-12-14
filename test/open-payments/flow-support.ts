@@ -154,13 +154,16 @@ export const createPaymentNetwork = async (
       : resourceServer(request);
   };
 
-  const client = createAuthenticatedClient({
-    walletAddressUrl: WALLET,
-    keyId: harness.clientKey.signingKey.keyId,
-    privateKey: harness.clientKey.signingKey.privateKey,
-    fetch,
-    clock: clock.now,
-  });
+  const clientWith = (handle: (request: Request) => Promise<Response>) =>
+    createAuthenticatedClient({
+      walletAddressUrl: WALLET,
+      keyId: harness.clientKey.signingKey.keyId,
+      privateKey: harness.clientKey.signingKey.privateKey,
+      fetch: (input, init) => handle(new Request(input, init)),
+      clock: clock.now,
+    });
+
+  const client = clientWith(fetch);
 
   /** The user consents (or refuses) at the authorisation server; returns the finish redirect's parameters. */
   const consent = async (redirect: string, choice: "accept" | "reject" = "accept") => {
@@ -178,5 +181,16 @@ export const createPaymentNetwork = async (
     return id;
   };
 
-  return { client, clock, fetch, requests, consent, seedIncomingPayment, clientKey: harness.clientKey };
+  return {
+    client,
+    /** A client on the same network whose requests go through `handle` (pass on with `fetch`). */
+    clientWith,
+    clock,
+    fetch,
+    requests,
+    incoming,
+    consent,
+    seedIncomingPayment,
+    clientKey: harness.clientKey,
+  };
 };
