@@ -3,6 +3,7 @@
 ## Scope
 
 - The package ships wire contracts and protocol logic: ILP/STREAM codecs, HTTP message signatures, GNAP server and client, the Open Payments client, webhooks, a Better Auth plugin and a Hono client middleware. Application behaviour (tenants, accounting, admin) belongs to the consumer.
+- Observability is Effect spans at the HTTP boundaries (Open Payments client calls, `/gnap/server` routes, `postPrepare`), carrying no credential or body; exporting them (OpenTelemetry) is the consumer's tracer, not a dependency of the package.
 - Direction: Rafiki / Open Payments wire compatibility first (short term), RFC 9635 / 9767 conformance as the medium-term goal. Default to the Rafiki wire wherever clients would notice; a stricter RFC behaviour ships behind an option, or only where no Open Payments client can observe it. Every deliberate deviation (stricter or additive, on or off by default) is a row below, with the opt-out where one exists (for example `encryptCookies: false`).
 
 ## Compatibility

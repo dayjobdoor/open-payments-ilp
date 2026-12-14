@@ -605,8 +605,15 @@ const pause = ({ sleep }: RetryOptions, ms: number): Effect.Effect<void> =>
         return slept instanceof Promise ? Effect.promise(() => slept) : slept;
       });
 
+/** One span per call, retries included; Open Payments URLs name resources, never credentials. */
+const execute = (transport: Transport, call: Call): Effect.Effect<Response, OpenPaymentsError> =>
+  Effect.withSpan(retried(transport, call), `open-payments ${call.method}`, {
+    kind: "client",
+    attributes: { "http.request.method": call.method, "url.full": call.url },
+  });
+
 /** Runs `attempt` under the retry policy of the client, if it has one. */
-const execute = (transport: Transport, call: Call): Effect.Effect<Response, OpenPaymentsError> => {
+const retried = (transport: Transport, call: Call): Effect.Effect<Response, OpenPaymentsError> => {
   const retry = transport.options.retry;
 
   if (retry === undefined) return Effect.mapError(attempt(transport, call), ({ error }) => error);

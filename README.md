@@ -55,6 +55,12 @@ are untested. `engines` is not set because the requirement is a runtime feature,
   `created` of their signatures), `finishPayment` (a quote's `expiresAt`), `createGnapServer`, the `/better-auth` plugin and `/hono`. Pure codecs and helpers take
   the value itself: `expiresAt`, `serveIldcp({ now })`, `currentAccessIntervalStart(anchor, interval, now)` and
   `SignOptions.created` (the last two default to the current time).
+- **Tracing.** Each HTTP exchange is an Effect span: a call of the Open Payments clients (`open-payments GET`, one span
+  however many attempts), a request to the `/gnap/server` routes (`gnap POST /continue/:id`, named by the route template;
+  an unmatched request is `gnap request`) and `postPrepare` (`ilp-over-http POST`, the connector's host only). Attributes
+  are the method, the URL or route and the response status, never a token or a body. Provide a tracer, such as the
+  OpenTelemetry layer of `@effect/opentelemetry`, to export them; without one they cost a small object per exchange.
+  The `/plain/*` entry points run their own Effects and do not carry spans.
 - **Tree-shakeable.** `sideEffects: false`; each subpath is its own entry point.
 
 ## Plain Promises and exceptions: `open-payments-ilp/plain/*`

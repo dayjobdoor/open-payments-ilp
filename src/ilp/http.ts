@@ -174,5 +174,14 @@ export function postPrepare(
             message: cause instanceof Error ? cause.message : String(cause),
             cause,
           }),
-  });
+  }).pipe(
+    // The host only: a connector URL may carry an account secret in its path.
+    Effect.withSpan("ilp-over-http POST", {
+      kind: "client",
+      attributes: {
+        "http.request.method": "POST",
+        ...(URL.canParse(url) && { "server.address": new URL(url).host }),
+      },
+    }),
+  );
 }

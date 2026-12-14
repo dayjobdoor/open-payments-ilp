@@ -5,6 +5,10 @@ releases may contain breaking changes.
 
 ## Unreleased
 
+- Tracing: Open Payments client calls (`open-payments <METHOD>`, one span across retries), `/gnap/server` routes
+  (`gnap <METHOD> <route template>`, `gnap request` when nothing matches, with `http.response.status_code`) and
+  `postPrepare` (`ilp-over-http POST`, host only) open Effect spans; export them with a tracer such as
+  `@effect/opentelemetry`. No token or body is recorded.
 - `/hono`: an authorisation server answer whose `access_token.expires_in`, `continue.wait` or `interact.expires_in`
   is not a non-negative integer is `502` (a fraction was floored, `1e400` broke the cookies). A session too large for
   its cookie (`500`) now first revokes the token and the grant just issued (best effort), which nobody would hold.

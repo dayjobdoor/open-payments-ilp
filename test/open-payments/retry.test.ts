@@ -9,6 +9,7 @@ import {
   type RetryOptions,
 } from "../../src/open-payments/index";
 import { createFakeServer, type FakeServer } from "./fake-server";
+import { traced } from "../support/tracing";
 
 const ORIGIN = "https://op.test";
 
@@ -72,6 +73,26 @@ const instant = (extra: Partial<RetryOptions> = {}) => {
 const quoteArgs = { walletAddress: WALLET, receiver: `${ORIGIN}/rs/incoming-payments/1`, method: "ilp" } as const;
 
 const getWallet = (client: ReturnType<typeof createUnauthenticatedClient>) => client.walletAddress.get({ url: WALLET });
+
+describe("tracing", () => {
+  it("opens one client span for a call, whatever the number of attempts", async () => {
+    const { fetch, seen } = scripted([status(503)]);
+
+    const { spans } = await traced(getWallet(createUnauthenticatedClient({ fetch, retry: instant().retry })));
+
+    expect(seen).toHaveLength(2);
+    expect(spans).toEqual([
+      {
+        name: "open-payments GET",
+        kind: "client",
+        attributes: new Map([
+          ["http.request.method", "GET"],
+          ["url.full", WALLET],
+        ]),
+      },
+    ]);
+  });
+});
 
 describe("retry is opt-in", () => {
   it("makes one attempt without the option and reports no attempt count", async () => {

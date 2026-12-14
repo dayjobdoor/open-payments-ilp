@@ -192,6 +192,25 @@ export function createGnapServer(config: GnapServerConfig): GnapServer {
     }
   };
 
+  /**
+   * A server span named by the route template, never the path (it holds ids) nor an unmatched method (anyone can
+   * send any, and each would be a span name of its own).
+   */
+  const traced = (handled: Effect.Effect<Response>, matched?: Route): Effect.Effect<Response> =>
+    handled.pipe(
+      Effect.tap((response) => Effect.annotateCurrentSpan("http.response.status_code", response.status)),
+      Effect.withSpan(
+        matched === undefined ? "gnap request" : `gnap ${matched.method} ${core.basePath}/${matched.path}`,
+        {
+          kind: "server",
+          attributes:
+            matched === undefined
+              ? {}
+              : { "http.request.method": matched.method, "http.route": `${core.basePath}/${matched.path}` },
+        },
+      ),
+    );
+
   const route: RequestHandler = (request) => {
     const rest = relativePath(core, request);
     const segments = rest === null ? null : segmentsOf(rest);
@@ -200,11 +219,11 @@ export function createGnapServer(config: GnapServerConfig): GnapServer {
       for (const candidate of routes) {
         const params = candidate.method === request.method ? match(candidate.path, segments) : null;
 
-        if (params !== null) return candidate.handle(request, params);
+        if (params !== null) return traced(candidate.handle(request, params), candidate);
       }
     }
 
-    return respond(core, fail(404, "invalid_request", "not found"));
+    return traced(respond(core, fail(404, "invalid_request", "not found")));
   };
 
   return {

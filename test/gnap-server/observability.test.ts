@@ -6,6 +6,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { HttpSignatureError, signRequest } from "../../src/http-signatures/index";
 import { fetchClientKeys, memoryGnapStore, type GnapServerConfig } from "../../src/gnap/server/index";
 import { readCapped } from "../../src/internal/http";
+import { traced } from "../support/tracing";
 import {
   BASE_URL,
   WALLET,
@@ -275,5 +276,32 @@ describe("readCapped with a signal", () => {
 
     await expect(readCapped(body, 1024, AbortSignal.abort(new Error("early")))).rejects.toThrow("early");
     expect(state.cancelled).toBe(true);
+  });
+});
+
+describe("tracing", () => {
+  it("opens one server span per request, named by the route template and never by the path or an unknown method", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+    const basePath = new URL(h.baseUrl).pathname.replace(/\/+$/, "");
+
+    const matched = await traced(
+      h.server.route(new Request(`${h.baseUrl}/continue/some-grant-id`, { method: "DELETE" })),
+    );
+    const unmatched = await traced(h.server.route(new Request(`${h.baseUrl}/continue/x`, { method: "BREW" })));
+
+    expect(matched.spans).toEqual([
+      {
+        name: `gnap DELETE ${basePath}/continue/:id`,
+        kind: "server",
+        attributes: new Map<string, unknown>([
+          ["http.request.method", "DELETE"],
+          ["http.route", `${basePath}/continue/:id`],
+          ["http.response.status_code", 401],
+        ]),
+      },
+    ]);
+    expect(unmatched.spans).toEqual([
+      { name: "gnap request", kind: "server", attributes: new Map([["http.response.status_code", 404]]) },
+    ]);
   });
 });

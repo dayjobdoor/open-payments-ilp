@@ -5,6 +5,7 @@ import * as Fiber from "effect/Fiber";
 
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { IlpHttpError, postPrepare } from "../../src/ilp";
+import { traced } from "../support/tracing";
 
 const prepare = new Uint8Array([1, 2, 3]);
 
@@ -25,6 +26,25 @@ const failure = async (
 
   return error;
 };
+
+describe("postPrepare tracing", () => {
+  it("names only the connector's host: its path may hold an account secret", async () => {
+    const fetch: typeof globalThis.fetch = async () => new Response(new Uint8Array([9]));
+
+    const { spans } = await traced(postPrepare(prepare, { url: "https://peer.example/accounts/s3cret/ilp", fetch }));
+
+    expect(spans).toEqual([
+      {
+        name: "ilp-over-http POST",
+        kind: "client",
+        attributes: new Map([
+          ["http.request.method", "POST"],
+          ["server.address", "peer.example"],
+        ]),
+      },
+    ]);
+  });
+});
 
 describe("postPrepare (ILP over HTTP, RFC 35)", () => {
   it("POSTs the Prepare as octet-stream with the bearer token and resolves with the reply bytes", async () => {
