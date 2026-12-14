@@ -8,8 +8,8 @@ updates:
   - package-ecosystem: bun
     directory: /
     schedule: { interval: weekly }
-    # `vite` is pinned twice (devDependencies and `overrides`) and moves together with `vite-plus`; Dependabot would bump
-    # only one of them. Bump by hand.
+    # `vite` is an alias of `@voidzero-dev/vite-plus-core`; the three move together with `vite-plus`, and Dependabot
+    # would bump only one of them. Bump by hand.
     ignore:
       - dependency-name: vite
       - dependency-name: vite-plus

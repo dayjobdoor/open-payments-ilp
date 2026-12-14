@@ -18,7 +18,6 @@ releases may contain breaking changes.
 - `/better-auth`: `gnap()` refuses invalid options (a `NaN` `waitSeconds`...) with a `RangeError` when it is called,
   like `createGnapServer`, instead of on the first request. `auth.api.gnapIntrospect` is typed with the `tenantId`
   and `grantAccess` it already returned.
-
 - `/gnap/server`: the interaction endpoints (`/interact/*`, the `/grant/*` routes of the identity provider and
   `getInteraction`) read the interaction columns of a stored grant together. A row that has some of them but not all
   (a finish URI without the client's nonce, no `interact_ref`, no expiry), which only a faulty custom `GnapStore` can

@@ -6,7 +6,7 @@ How changes get into `main` and onto npm. History is managed with [jj](https://j
 
 - The working copy `@` is always one commit; edits update it, no `git add`. `◆` is immutable (pushed), `○` is mutable. Bookmarks (git branches) do not move on their own.
 - git hooks do not run for jj commits: checks live in CI (`.github/workflows/ci.yml` runs on every push to `main` and every pull request, and on demand with `gh workflow run ci.yml`), and locally you run `mise run check` yourself before pushing.
-- Commit messages: `feat:` `fix:` `test:` `docs:` `chore:`. A commit without a description cannot be pushed.
+- Commit messages: `feat:` `fix:` `refactor:` `test:` `docs:` `chore:` `ci:` `release:`. A commit without a description cannot be pushed.
 
 ```sh
 jj st                              # changes in @
@@ -40,11 +40,11 @@ The repository belongs to one GitHub account; the machine may hold several. Keep
 
 Releases are keyless: `.github/workflows/publish.yml` runs on every push to `main`, publishes only when npm does not yet have the `package.json` version, and authenticates with npm trusted publishing (OIDC, no token).
 
-1. Bump `version` in `package.json` and rename `## Unreleased` in `CHANGELOG.md` to `## <version> (date)`: the `plan` job fails unless a line starts with `## <version> ` (a space after the version). The dist-tag follows the version: a prerelease whose first identifier is lowercase letters becomes that tag (`x.y.z-alpha.N` → `alpha`, `-beta.N` → `beta`, `-rc.N` → `rc`), any other prerelease (`-0`, `-RC.1`, `-alpha1`) → `next`, and a plain version → `latest`.
+1. Bump `version` in `package.json`, the supported version in `SECURITY.md` (and the `latest`/`beta` line of `README.md` when `latest` moves), the version placeholder of `.github/ISSUE_TEMPLATE/bug.yml`, and rename `## Unreleased` in `CHANGELOG.md` to `## <version> (date)`: the `plan` job fails unless a line starts with `## <version> ` (a space after the version). The dist-tag follows the version: a prerelease whose first identifier is lowercase letters becomes that tag (`x.y.z-alpha.N` → `alpha`, `-beta.N` → `beta`, `-rc.N` → `rc`), any other prerelease (`-0`, `-RC.1`, `-alpha1`) → `next`, and a plain version → `latest`.
 2. `mise run check` (`mise run dryrun` also runs it, through `prepublishOnly`, and lists what the tarball would hold), commit, push to `main`.
 3. The `plan` and `verify` jobs run; the `publish` job waits for the maintainer's approval in the `npm-publish` GitHub environment (required reviewers). After approval it publishes with provenance, pushes the tag `v<version>` and creates a GitHub Release from that version's CHANGELOG section (a prerelease for any non-`latest` dist-tag).
 4. Check: `npm view open-payments-ilp dist-tags versions --json`; `npm view open-payments-ilp@<version> dist.attestations`.
 
-The first publish of a name, `npm trust`, `npm deprecate`, `npm owner`, `npm access` and token management need the maintainer's interactive 2FA login; they are never run from CI or by an agent. Trust configuration expires if no publish succeeds within two days. `latest` cannot be removed from a package; it moves when the first stable version ships.
+The first publish of a name, `npm trust`, `npm deprecate`, `npm owner`, `npm access` and token management need the maintainer's interactive 2FA login; they are never run from CI or by an agent. Trust configuration expires if no publish succeeds within two days. `latest` cannot be removed from a package. `publish.yml` never moves it for a prerelease; after a beta the maintainer moves it by hand (`npm dist-tag add open-payments-ilp@<version> latest`, which needs 2FA; agents never run it). It and `beta` both point at `0.1.0-beta.1`.
 
 Branch rules: a ruleset on `main` blocks force-push and deletion and requires the `check` CI job (the repository admin bypasses it, so direct pushes keep working); `v*` tags cannot be moved or deleted. CI runs on every push to `main`, on every pull request and on demand, so a pull request gets its `check` result on its own. Dependabot (`.github/dependabot.yml`) opens weekly PRs for Actions and bun dependencies; merge them after `check` passes.

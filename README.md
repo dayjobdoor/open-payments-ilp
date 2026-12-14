@@ -14,10 +14,12 @@ npm i better-auth
 npm i hono
 ```
 
-Releases are prereleases on the `beta` dist-tag (`alpha` holds the earlier `0.1.0-alpha.*` and `latest` still points
-at `0.1.0-alpha.0`), so install `open-payments-ilp@beta`.
+Releases are prereleases on the `beta` dist-tag (`alpha` holds the earlier `0.1.0-alpha.*`). `latest` and `beta` both
+point at `0.1.0-beta.1`; `latest` is moved by hand after a beta, so install `open-payments-ilp@beta` for the newest.
 
-`effect` (`^4.0.0`) is a peer dependency. `better-auth` (`^1.6.19`) is an optional peer dependency used by
+`effect` (`^4.0.0`) is a required peer dependency, also of the `/plain/*` entry points, which run the Effect code
+internally. npm 7+, pnpm and Bun install required peers on their own, so `npm i open-payments-ilp@beta` is enough there;
+install `effect` yourself on tooling that does not (npm 6, `legacy-peer-deps`). `better-auth` (`^1.6.19`) is an optional peer dependency used by
 `open-payments-ilp/better-auth`, `/better-auth/client` and `/plain/better-auth` only, `hono` (`^4.7.11 || ^5.0.0`) by `open-payments-ilp/hono` only. The package is ESM only and ships TypeScript declarations.
 
 ## Runtime support
@@ -57,9 +59,8 @@ are untested. `engines` is not set because the requirement is a runtime feature,
 
 ## Plain Promises and exceptions: `open-payments-ilp/plain/*`
 
-**`effect` is still a required peer dependency**: these entry points run the Effect code internally, so only your own
-code is free of Effect. npm 7+, pnpm and Bun install required peers on their own, so `npm i open-payments-ilp@beta` is enough
-there; install `effect` yourself on tooling that does not (npm 6, `legacy-peer-deps`).
+These entry points run the Effect code internally (see Install for the `effect` peer): only your own code is free of
+Effect.
 
 Every subpath that returns `Effect` or `Result` has a plain counterpart (except the OER primitives `OerReader`,
 `OerWriter`, `readOer` and `writeOer` of `/ilp`, which stay `Result`-based) with the same behaviour and no Effect types in
@@ -122,8 +123,7 @@ const incomingPayment = await client.incomingPayment.create(
 );
 ```
 
-The plain entry points are a layer over the Effect implementation, so `effect` is still a required peer dependency and
-the thrown errors are the same tagged `Error` classes. A Promise `GnapStore` method that rejects is a defect, as an
+The plain entry points are a layer over the Effect implementation: the thrown errors are the same tagged `Error` classes. A Promise `GnapStore` method that rejects is a defect, as an
 Effect store that dies: the request is answered `500` and `onError` receives the original error.
 
 ## Subpaths
@@ -329,13 +329,17 @@ the receiver's incoming payment (`receiver: { walletAddress }` creates one under
 set to a `receiveAmount`; `receiver: { incomingPayment }` uses an existing one), quotes `amount` (`{ debitAmount }` or
 `{ receiveAmount }`) under a non-interactive quote grant, and requests the interactive grant: outgoing-payment `create`/`read` with
 `limits` (default: the quote's `debitAmount`; pass `debitAmount` or `receiveAmount` and an `interval` for a mandate that pays
-several times) plus quote `create`/`read`. It returns `{ redirect, pending }`: send the user to `redirect` and store `pending`
+several times) plus quote `create`/`read`. A server that grants the outgoing payment without interaction gets that grant
+cancelled (best effort) and `startPayment` fails with `grant-not-approved`, as it does when a non-interactive grant comes
+back without an access token. It returns `{ redirect, pending }`: send the user to `redirect` and store `pending`
 (`PendingPayment`, plain JSON with a format version `v: 1`) until the finish request. **`pending` carries the grant's continue
 token**, a credential: keep it server-side or in a sealed cookie. `finishPayment(client, { pending, interactRef, hash, clock })`
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
 malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
 (`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock`
-(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`.
+(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. A re-quote or
+payment that fails after the grant was continued cancels the grant (best effort) before the error is returned: the
+`interactRef` is spent, so the user starts over.
 `payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
 pays again under that grant (incoming payment, quote, outgoing payment); the resource server refuses a payment beyond the grant's
 limits (`http`). A finish redirect with `result=grant_rejected` (the user declined) has nothing to finish.
@@ -650,6 +654,9 @@ earlier alpha needs the migration for the new `interactBinding` column before th
 grants they approved and their tokens (`gnapGrant.userId` cascades; a database created by an earlier alpha keeps its old `SET NULL` constraint until you alter that foreign key); a `databaseHooks.user.delete.before` hook of the
 plugin also revokes them on adapters that do not cascade (`revokeUserGrants` is exported). `gnapNonce` gets a row for each signed request that carries a
 `nonce` (the `/hono` middleware always sends one, the Open Payments client only with its `retry` option); `betterAuthGnapStore` deletes the rows whose `expiresAt` has passed itself, at most once a minute per database. It needs `deleteMany` on the adapter for that (every Better Auth adapter has it; a `GnapDb` without it just skips the cleanup).
+The store never deletes tokens or grants: their retention is yours. A token may be deleted once it is revoked (rotation
+revokes the old one; an expired token that was not revoked can still be rotated, so deleting it forces a new grant), a
+grant once it has no live token and its client no longer continues it.
 Endpoints live under the Better Auth base path (`/api/auth` by default) and delegate to
 [`open-payments-ilp/gnap/server`](#open-payments-ilpgnapserver) with a Better Auth `GnapStore`:
 
