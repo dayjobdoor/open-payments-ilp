@@ -3,7 +3,7 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## Unreleased
+## 0.1.0-beta.2 (2026-12-14)
 
 - Tracing: Open Payments client calls (`open-payments <METHOD>`, one span across retries), `/gnap/server` routes
   (`gnap <METHOD> <route template>`, `gnap request` when nothing matches, with `http.response.status_code`) and
