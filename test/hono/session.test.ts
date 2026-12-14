@@ -1205,7 +1205,6 @@ describe("the lifetime of a pending login (interact.expires_in)", () => {
   it.each([
     ["absent", undefined, 600],
     ["shorter than ten minutes", 30, 30],
-    ["fractional", 30.7, 30],
     ["exactly ten minutes", 600, 600],
     ["longer than ten minutes", 86_400, 600],
   ] as const)("when it is %s, the login lives %d seconds", async (_name, expiresIn, lifetime) => {

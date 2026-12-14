@@ -787,6 +787,30 @@ describe("when the authorisation server cannot be used to start a login", () => 
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
+  it.each([
+    ["interact.expires_in 1.5", '"expires_in":1.5'],
+    ["continue.wait -1", '"wait":-1'],
+    // `JSON.parse` reads `1e400` as Infinity, which a session cookie would store as null.
+    ["continue.wait 1e400", '"wait":1e400'],
+  ])("answers 502 for a grant response with %s: seconds are non-negative integers", async (_name, member) => {
+    const base = await createApp({ wait: 5, interactExpiresIn: 600 });
+
+    const altered: typeof globalThis.fetch = async (input) => {
+      const text = await (await base.as.fetch(input)).text();
+      const [name] = member.split(":");
+
+      return new Response(text.replace(new RegExp(`${name}:\\d+`), member), {
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const h = await createApp({}, { fetch: altered });
+    const response = await h.visit(`${APP}/`);
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   it("refuses an answer that is too large to be a GNAP response", async () => {
     const base = await createApp();
 
@@ -855,6 +879,11 @@ describe("when the authorisation server cannot be used to start a login", () => 
     expect(response.status).toBe(500);
     expect(response.headers.getSetCookie().some((line) => line.startsWith("gnap-auth="))).toBe(false);
     expect(h.browser.cookies.has("gnap-auth")).toBe(false);
+    // The token and grant nobody holds are revoked before the 500.
+    expect(trace(h.as.calls.filter(({ method }) => method === "DELETE"))).toEqual([
+      "DELETE /token/m1 GNAP mt1",
+      "DELETE /continue/2 GNAP c2",
+    ]);
   });
 });
 

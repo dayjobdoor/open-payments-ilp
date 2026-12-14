@@ -272,6 +272,33 @@ describe("grant and token routes", () => {
     expect(server.requests.at(-1)?.method).toBe("DELETE");
   });
 
+  it.each([
+    ["access_token.expires_in", { expires_in: 1.5 }, undefined],
+    ["access_token.expires_in", { expires_in: -1 }, undefined],
+    ["continue.wait", {}, -1],
+  ])("fails validation for a grant whose %s is not a non-negative integer", async (_name, token, wait) => {
+    // SAFETY: the OpenAPI example of a continuation response has an `access_token` and a `continue`.
+    const example = server.example("POST /as/continue/{id}") as {
+      access_token: object;
+      continue: object;
+    };
+
+    server.respondOnce(
+      "POST /as/continue/{id}",
+      Response.json({
+        ...example,
+        access_token: { ...example.access_token, ...token },
+        continue: { ...example.continue, ...(wait !== undefined && { wait }) },
+      }),
+    );
+
+    expect(
+      await fail(
+        client.grant.continue({ url: `${ORIGIN}/as/continue/1`, accessToken: TOKEN }, { interact_ref: "ref" }),
+      ),
+    ).toMatchObject({ reason: "validation" });
+  });
+
   it("refuses a grant request without access_token and subject before any I/O", async () => {
     const before = server.requests.length;
 

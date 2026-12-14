@@ -245,9 +245,9 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
   }
 
   // The state does not outlive the interaction: the server's `expires_in`, when it gave one, cuts the default short.
-  // Whole seconds (a cookie's Max-Age is an integer); none left means the interaction cannot be used at all.
+  // `expires_in` is decoded as whole seconds; none left means the interaction cannot be used at all.
   const now = nowSeconds(config);
-  const lifetime = Math.min(STATE_SECONDS, Math.floor(interact?.expires_in ?? STATE_SECONDS));
+  const lifetime = Math.min(STATE_SECONDS, interact?.expires_in ?? STATE_SECONDS);
 
   if (lifetime <= 0) throw httpError(502, "Authorisation server sent an interaction that has already expired");
 

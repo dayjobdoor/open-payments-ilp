@@ -41,6 +41,9 @@ const amountValue = Schema.String.check(
 /** `minimum: 0`, `maximum: 255` in the OpenAPI documents. */
 const assetScale = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 }));
 
+/** `expires_in` and `wait`: `type: integer` seconds in the OpenAPI documents. */
+const seconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
 export const amount: Schema.Codec<Amount> = Schema.Struct({
   value: amountValue,
   assetCode: Schema.String,
@@ -229,14 +232,14 @@ export const accessItem: Schema.Codec<AccessItem> = Schema.Union([
 export const accessToken: Schema.Codec<AccessToken["access_token"]> = Schema.Struct({
   value: Schema.String,
   manage: Schema.String,
-  expires_in: Schema.optionalKey(Schema.Number),
+  expires_in: Schema.optionalKey(seconds),
   access: mutableArray(accessItem),
 });
 
 const continuation = Schema.Struct({
   access_token: Schema.Struct({ value: Schema.String }),
   uri: Schema.String,
-  wait: Schema.optionalKey(Schema.Number),
+  wait: Schema.optionalKey(seconds),
 });
 
 export const accessTokenResponse: Schema.Codec<AccessToken> = Schema.Struct({ access_token: accessToken });

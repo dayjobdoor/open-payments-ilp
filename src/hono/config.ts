@@ -69,9 +69,12 @@ export interface GnapAuthConfig {
   readonly cookiePath?: string;
   /** Sent as the `Domain` of the cookies; not allowed with a `__Host-` name. */
   readonly cookieDomain?: string;
-  /** Seconds between access token rotations. Default 900. Rotation also happens when the token expires sooner. */
+  /**
+   * Seconds between access token rotations: from 0 to 34560000 (400 days). Default 900. Rotation also happens when the
+   * token expires sooner.
+   */
   readonly refreshInterval?: number;
-  /** Seconds a session lasts. Default 86400; at most 34560000 (400 days, the longest a cookie may live). */
+  /** Seconds a session lasts: above 0, at most 34560000 (400 days, the longest a cookie may live). Default 86400. */
   readonly expires?: number;
   /** Public base URL of the app behind a reverse proxy, with any path prefix. */
   readonly externalUrl?: string;

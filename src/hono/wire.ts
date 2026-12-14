@@ -82,11 +82,14 @@ export interface Wire {
 
 const tokenCredential = Schema.Struct({ value: Schema.String });
 
+/** Seconds in an answer (`integer` in the OpenAPI): `1e400` parses to `Infinity`, which a cookie cannot hold. */
+const seconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
 const grantResponse = Schema.Struct({
   access_token: Schema.optionalKey(
     Schema.Struct({
       value: Schema.String,
-      expires_in: Schema.optionalKey(Schema.Number),
+      expires_in: Schema.optionalKey(seconds),
       // RFC 9635 §3.2.1 `manage` is an object; Rafiki's is a URL string.
       manage: Schema.optionalKey(
         Schema.Union([Schema.String, Schema.Struct({ uri: Schema.String, access_token: tokenCredential })]),
@@ -97,13 +100,13 @@ const grantResponse = Schema.Struct({
     }),
   ),
   continue: Schema.optionalKey(
-    Schema.Struct({ uri: Schema.String, access_token: tokenCredential, wait: Schema.optionalKey(Schema.Number) }),
+    Schema.Struct({ uri: Schema.String, access_token: tokenCredential, wait: Schema.optionalKey(seconds) }),
   ),
   interact: Schema.optionalKey(
     Schema.Struct({
       redirect: Schema.optionalKey(Schema.String),
       finish: Schema.optionalKey(Schema.String),
-      expires_in: Schema.optionalKey(Schema.Number),
+      expires_in: Schema.optionalKey(seconds),
     }),
   ),
 });

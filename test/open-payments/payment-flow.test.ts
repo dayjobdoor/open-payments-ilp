@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  createAuthenticatedClient,
   finishPayment,
   OpenPaymentsError,
   payWithGrant,
@@ -114,6 +115,34 @@ describe("payment flow", () => {
 
     expect(error.reason).toBe("grant-not-approved");
     expect(network.requests.filter((entry) => entry.startsWith(`DELETE ${BASE_URL}`))).toHaveLength(1);
+  });
+
+  it("still fails with grant-not-approved when revoking the grant issued without interaction fails", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB], { requiresInteraction: () => false });
+    const client = createAuthenticatedClient({
+      walletAddressUrl: WALLET,
+      keyId: network.clientKey.signingKey.keyId,
+      privateKey: network.clientKey.signingKey.privateKey,
+      clock: network.clock.now,
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+
+        return request.method === "DELETE"
+          ? Response.json({ error: "invalid_request" }, { status: 400 })
+          : network.fetch(request);
+      },
+    });
+
+    const error = await fail(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+
+    expect(error.reason).toBe("grant-not-approved");
   });
 
   it("revokes the granted token when the payment fails after the grant was continued", async () => {

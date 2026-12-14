@@ -154,7 +154,8 @@ const withoutQuery = (url: string): string => {
 
 /**
  * Stores a session: seals it into the cookie, and remembers the value to re-set it after the handler ran. `previous`
- * is the session a rotated `token` replaces; `continue` the grant's credential, when the response carried one.
+ * is the session a rotated `token` replaces; `continue` the grant's credential, when the response carried one. A
+ * session too large for a cookie is `500`, after the `token`'s `manage` and the `continue` credential are revoked.
  */
 export const saveSession = async (
   c: Context,
@@ -196,6 +197,15 @@ export const saveSession = async (
   const cookie = await sealCookie(config, "session", session);
 
   if (!fitsInCookie(config.cookieName, cookie)) {
+    // Nobody would hold the credentials just issued: end them now (best effort) rather than leave them live until expiry.
+    const wire = await resolveWire(config);
+
+    await Promise.allSettled(
+      [token.manage, continueCredential].flatMap((credential) =>
+        credential === undefined ? [] : [revokeCredential(wire, credential)],
+      ),
+    );
+
     throw httpError(500, `The GNAP session does not fit in a cookie of ${MAX_COOKIE_BYTES} bytes`);
   }
 

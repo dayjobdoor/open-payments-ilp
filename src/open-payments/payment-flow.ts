@@ -252,8 +252,11 @@ export function startPayment(
     );
 
     if (!isPendingGrant(grant)) {
-      // Granted outright: a live outgoing-payment token this flow will not hand out, so it is revoked before failing.
-      yield* client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value });
+      // Granted outright: a live outgoing-payment token this flow will not hand out, so it is revoked (best effort, as
+      // in `finishPayment`) before failing with the reason the caller acts on.
+      yield* Effect.ignore(
+        client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value }),
+      );
 
       return yield* Effect.fail(notApproved(`${sender.authServer} did not ask for interaction`));
     }

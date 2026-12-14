@@ -5,6 +5,11 @@ releases may contain breaking changes.
 
 ## Unreleased
 
+- `/hono`: an authorisation server answer whose `access_token.expires_in`, `continue.wait` or `interact.expires_in`
+  is not a non-negative integer is `502` (a fraction was floored, `1e400` broke the cookies). A session too large for
+  its cookie (`500`) now first revokes the token and the grant just issued (best effort), which nobody would hold.
+- `/open-payments`: the client's response validation requires `expires_in` and `wait` to be non-negative integers.
+  `startPayment` fails with `grant-not-approved` for a grant issued without interaction even when revoking it fails.
 - `/gnap/server`: `waitSeconds`, `accessTokenExpiresInSeconds` and `interaction.expiresInSeconds` must be integers
   (from 0, 1 and 1) of at most 34560000 seconds (400 days); a fraction or a larger value is a `RangeError`. A fraction
   was answered as a non-integer `wait`/`expires_in` and an unusable cookie `Max-Age`, a huge value as an Invalid Date.
