@@ -3,7 +3,7 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## Unreleased
+## 0.1.0-beta.4 (2026-12-23)
 
 - `/hono`: a `grantEndpoint` with credentials (`https://user:pass@...`), fixed or per request, is refused (`500`), as
   the README already said. A `clock` that returns an Invalid Date is a `500`; expired sessions passed for live ones.
