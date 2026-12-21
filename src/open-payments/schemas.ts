@@ -41,8 +41,11 @@ const amountValue = Schema.String.check(
 /** `minimum: 0`, `maximum: 255` in the OpenAPI documents. */
 const assetScale = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 }));
 
-/** `expires_in` and `wait`: `type: integer` seconds in the OpenAPI documents. */
-const seconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+/**
+ * `expires_in` and `wait`: `type: integer` seconds in the OpenAPI documents. `1e400` parses to `Infinity`, which a
+ * cookie cannot hold.
+ */
+export const seconds: Schema.Codec<number> = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const amount: Schema.Codec<Amount> = Schema.Struct({
   value: amountValue,
@@ -96,7 +99,7 @@ const incomingPaymentFields = {
 export const incomingPayment: Schema.Codec<IncomingPayment> = Schema.Struct(incomingPaymentFields);
 
 /** `ilp-payment-method` in the OpenAPI document: a `maxLength` of 1023 and an ILP address pattern, a base64url secret. */
-export const ilpPaymentMethod: Schema.Codec<IlpPaymentMethod> = Schema.Struct({
+const ilpPaymentMethod: Schema.Codec<IlpPaymentMethod> = Schema.Struct({
   type: Schema.Literal("ilp"),
   ilpAddress: Schema.String.check(
     Schema.isMaxLength(1023),

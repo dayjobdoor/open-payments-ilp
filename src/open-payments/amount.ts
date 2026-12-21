@@ -1,9 +1,9 @@
 import * as Result from "effect/Result";
+import { UINT64_MAX } from "../internal/limits";
 import { OpenPaymentsError } from "./errors";
 import type { Amount } from "./types";
 
-/** Largest Open Payments amount value (`format: uint64`). */
-export const UINT64_MAX: bigint = (1n << 64n) - 1n;
+export { UINT64_MAX } from "../internal/limits";
 
 /** Largest accounting amount (TigerBeetle-style UINT128). */
 export const UINT128_MAX: bigint = (1n << 128n) - 1n;

@@ -9,14 +9,15 @@
  */
 import { owned } from "../internal/web-bytes";
 
-const KEY_CAPACITY = 256;
+/** Distinct secrets each key cache remembers. */
+export const KEY_CAPACITY = 256;
 
 const hmacKeys = new Map<string, Promise<CryptoKey>>();
 
 const aesKeys = new Map<string, Promise<CryptoKey>>();
 
 /** A `CryptoKey` for `HMAC-SHA256` signing with the raw key `raw` (non-empty). */
-export function hmacKey(raw: Uint8Array): Promise<CryptoKey> {
+function hmacKey(raw: Uint8Array): Promise<CryptoKey> {
   return cached(hmacKeys, raw, () =>
     crypto.subtle.importKey("raw", owned(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
   );

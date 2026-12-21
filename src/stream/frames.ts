@@ -140,7 +140,7 @@ export interface StreamDataBlockedFrame {
   readonly maxOffset: bigint;
 }
 
-/** A STREAM receipt (RFC 39) for a stream: 58 bytes, a length only `verifyStreamReceipt` checks. */
+/** A STREAM receipt (RFC 39) for a stream: 58 bytes, which the frame codec does not check. */
 export interface StreamReceiptFrame {
   readonly type: "StreamReceipt";
   readonly streamId: bigint;

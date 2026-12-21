@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import { sha256, utf8Encode } from "../internal/bytes";
 import { owned } from "../internal/web-bytes";
 import { StreamError } from "./errors";
-import { aesKey, hmac, latin1, memo } from "./key-cache";
+import { aesKey, hmac, KEY_CAPACITY, latin1, memo } from "./key-cache";
 
 const IV_LENGTH = 12;
 
@@ -40,8 +40,7 @@ export function deriveStreamKeys(sharedSecret: Uint8Array): Effect.Effect<Stream
   return Effect.promise(() => deriveKeys(sharedSecret));
 }
 
-/** @internal {@link deriveStreamKeys} without the Effect wrapper, for callers already inside an async function. */
-export async function deriveKeys(sharedSecret: Uint8Array): Promise<StreamKeys> {
+async function deriveKeys(sharedSecret: Uint8Array): Promise<StreamKeys> {
   const [encryptionKey, fulfillmentKey] = await Promise.all([
     hmac(sharedSecret, ENCRYPTION_KEY_LABEL),
     hmac(sharedSecret, FULFILLMENT_KEY_LABEL),
@@ -54,7 +53,7 @@ const keyCache = new Map<string, Promise<StreamKeys>>();
 
 /** @internal {@link deriveKeys} memoized per shared secret; the returned keys must not be mutated or handed out. */
 export function keysForSecret(sharedSecret: Uint8Array): Promise<StreamKeys> {
-  return memo(keyCache, latin1(sharedSecret), () => deriveKeys(sharedSecret), 256);
+  return memo(keyCache, latin1(sharedSecret), () => deriveKeys(sharedSecret), KEY_CAPACITY);
 }
 
 /**

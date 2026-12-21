@@ -165,7 +165,7 @@ const DEFAULT_REQUEST_TTL_MS = 30_000;
  * request stays valid, in milliseconds (default 30000).
  *
  * Fails with `IlpCodecError` when the reply cannot be decoded or is not an IL-DCP response. A connector Reject
- * (reason `invalid-type`) names the Reject's `code` and `message`, e.g. `F00: ...`.
+ * (reason `invalid-type`) names the Reject's `code` and `message`: `IL-DCP request rejected: F00 ...`.
  */
 export function fetchIldcp<E = never>(
   sendData: (prepare: Uint8Array<ArrayBuffer>) => Effect.Effect<Uint8Array, E>,

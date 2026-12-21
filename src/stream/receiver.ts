@@ -3,7 +3,7 @@ import * as Result from "effect/Result";
 import { IlpErrorCode, IlpPacketType } from "../ilp/codes";
 import { MAX_ILP_DATA_LENGTH, type IlpFulfill, type IlpPrepare, type IlpReject, type IlpReply } from "../ilp/packets";
 import { constantTimeEqual, sha256, toHex, utf8Encode } from "../internal/bytes";
-import { UINT64_MAX } from "../open-payments/amount";
+import { UINT64_MAX } from "../internal/limits";
 import { checkServerConfig, openConnection, secretKeys, type SecretKeys, type StreamServerConfig } from "./credentials";
 import { decrypt, encrypt, STREAM_ENCRYPTION_OVERHEAD } from "./crypto";
 import { StreamError } from "./errors";

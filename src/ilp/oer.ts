@@ -1,7 +1,6 @@
 import * as Result from "effect/Result";
 import { utf8Decode } from "../internal/bytes";
-import { daysInMonth } from "../internal/limits";
-import { UINT64_MAX } from "../open-payments/amount";
+import { daysInMonth, UINT64_MAX } from "../internal/limits";
 import { codecFail, IlpCodecError } from "./errors";
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
@@ -15,7 +14,7 @@ const TIMESTAMP_LENGTH = 17;
 /** Length prefixes above 4 bytes would address more than 4 GiB; no ILP packet gets near that. */
 const MAX_LENGTH_PREFIX_BYTES = 4;
 
-const MAX_LENGTH = 0xffff_ffff;
+const MAX_UINT32 = 0xffff_ffff;
 
 /** Decodes ASCII bytes; any byte >= 0x80 is a codec failure. */
 export function asciiString(bytes: Uint8Array, what: string): string {
@@ -257,7 +256,7 @@ export class OerWriter {
 
   /** Writes a fixed big-endian `UInt32`. */
   writeUInt32(value: number): void {
-    if (!Number.isInteger(value) || value < 0 || value > MAX_LENGTH) {
+    if (!Number.isInteger(value) || value < 0 || value > MAX_UINT32) {
       codecFail("out-of-range", `${value} is not a uint32`);
     }
 
@@ -273,7 +272,7 @@ export class OerWriter {
 
   /** Writes an OER length determinant in its canonical (shortest) form. */
   writeLengthPrefix(length: number): void {
-    if (!Number.isInteger(length) || length < 0 || length > MAX_LENGTH) {
+    if (!Number.isInteger(length) || length < 0 || length > MAX_UINT32) {
       codecFail("out-of-range", `length ${length} is not encodable`);
     }
 
@@ -304,7 +303,7 @@ export class OerWriter {
       return;
     }
 
-    if (size > MAX_LENGTH) codecFail("out-of-range", `length ${size} is not encodable`);
+    if (size > MAX_UINT32) codecFail("out-of-range", `length ${size} is not encodable`);
     const extra = lengthWidth(size) - 1;
     this.#reserve(extra);
     this.#buffer.copyWithin(lengthAt + 1 + extra, lengthAt + 1, lengthAt + 1 + size);

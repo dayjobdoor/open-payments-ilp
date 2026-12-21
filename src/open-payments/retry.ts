@@ -11,7 +11,7 @@ import type { OpenPaymentsError } from "./errors";
  * | `transport`: `fetch` rejected or timed out, or the body could not be read | retried                     | only with `retryNonIdempotent`                  |
  * | `http` `408` `429` `502` `503` `504`                                      | retried                     | only with `retryNonIdempotent`                  |
  * | any other `http` status, `validation`, `signing`, `invalid-*`             | never                       | never                                           |
- * | `transport`: bad URL, refused redirect, response longer than `maxResponseBytes` | never                 | never                                           |
+ * | `transport`: bad URL, refused redirect, `2xx` longer than `maxResponseBytes` | never                 | never                                           |
  *
  * `retryOn` replaces the whole decision, the "never" rows included (it sees every error, a refused redirect or an
  * oversized body too); the method rule and `maxAttempts` still apply. A `POST` is not safe to repeat by default
@@ -55,9 +55,9 @@ export interface RetryOptions {
   readonly random?: () => number;
 }
 
-export const DEFAULT_BASE_DELAY_MS = 200;
+const DEFAULT_BASE_DELAY_MS = 200;
 
-export const DEFAULT_MAX_DELAY_MS = 5000;
+const DEFAULT_MAX_DELAY_MS = 5000;
 
 const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([408, 429, 502, 503, 504]);
 

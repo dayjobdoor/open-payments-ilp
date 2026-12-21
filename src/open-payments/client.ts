@@ -675,8 +675,7 @@ const requestJson = <T>(transport: Transport, call: Call, decode: Decoder<T>): R
     return json as T;
   });
 
-/** Runs a call whose success response has no body (`204`). */
-/** `execute` has already read the body into memory: nothing is left to cancel. */
+/** Runs a call whose success response has no body (`204`); `execute` has read whatever came: nothing is left to cancel. */
 const requestVoid = (transport: Transport, call: Call): Result_<void> => Effect.asVoid(execute(transport, call));
 
 /**

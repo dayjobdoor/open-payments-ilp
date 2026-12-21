@@ -50,8 +50,8 @@ export interface StreamCredentials {
   readonly sharedSecret: Uint8Array;
 }
 
-/** @internal What a connection token carries, after decryption. */
-export interface StreamConnectionDetails {
+/** What a connection token carries, after decryption. */
+interface StreamConnectionDetails {
   readonly paymentTag?: string;
   readonly receipt?: { readonly nonce: Uint8Array; readonly secret: Uint8Array };
   readonly asset?: { readonly code: string; readonly scale: number };
@@ -107,8 +107,8 @@ export function secretKeys(serverSecret: Uint8Array): Promise<SecretKeys> {
   );
 }
 
-/** @internal The shared secret of a connection: `HMAC-SHA256(sharedSecretKeyGen, token)`. */
-export function sharedSecretFromToken(keys: SecretKeys, token: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+/** The shared secret of a connection: `HMAC-SHA256(sharedSecretKeyGen, token)`. */
+function sharedSecretFromToken(keys: SecretKeys, token: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
   return hmac(keys.sharedSecretKeyGen, token);
 }
 

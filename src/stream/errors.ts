@@ -5,11 +5,14 @@ import * as Data from "effect/Data";
 export type StreamErrorReason =
   /** AES-256-GCM authentication failed, or the ciphertext is shorter than IV + tag. */
   | "decryption-failed"
-  /** A shared secret, key or server secret has the wrong length. */
+  /** A shared secret, key or server secret has the wrong length or is empty, or a receipt's secret could not be looked up. */
   | "invalid-key"
-  /** The server's base ILP address is invalid or the generated destination address is not a valid ILP address. */
+  /** The server's base ILP address is invalid, or the credentials do not fit in one address with it. */
   | "invalid-address"
-  /** A credential option (payment tag, receipt nonce/secret, asset scale) or a receipt total is out of range. */
+  /**
+   * A credential option (payment tag, receipt nonce/secret, asset scale), a receipt total or the amount of a Prepare to
+   * answer is out of range, or the application data of a decline does not fit in the Reject.
+   */
   | "invalid-option"
   /** A receipt is not 58 bytes or has an unsupported version. */
   | "invalid-receipt"

@@ -16,6 +16,9 @@ export const MAX_TIMER_MS: number = 2 ** 31 - 1;
  */
 export const MAX_SECONDS = 34_560_000;
 
+/** Largest uint64: an ILP amount, an OER `UInt64`, an Open Payments amount value. */
+export const UINT64_MAX: bigint = (1n << 64n) - 1n;
+
 /** Length in bytes of an ILP fulfillment (and of its SHA-256 condition). */
 export const FULFILLMENT_LENGTH = 32;
 

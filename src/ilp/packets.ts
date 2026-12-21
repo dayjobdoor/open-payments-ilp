@@ -4,6 +4,7 @@ import { IlpPacketType } from "./codes";
 import { codecFail, type IlpCodecError } from "./errors";
 import { asciiBytes, asciiString, type OerReader, readOer, writeOer } from "./oer";
 import { utf8DecodeLossy, utf8Encode } from "../internal/bytes";
+import { FULFILLMENT_LENGTH } from "../internal/limits";
 
 /** Maximum `data` length of any ILP packet (RFC 27). */
 export const MAX_ILP_DATA_LENGTH = 32767;
@@ -52,8 +53,6 @@ export type IlpPacket =
   | { readonly type: typeof IlpPacketType.Fulfill; readonly data: IlpFulfill }
   | { readonly type: typeof IlpPacketType.Reject; readonly data: IlpReject };
 
-const CONDITION_LENGTH = 32;
-
 /** Type guard: `reply` is a Fulfill. */
 export function isFulfill(reply: IlpReply): reply is IlpFulfill {
   return "fulfillment" in reply;
@@ -71,7 +70,7 @@ export function isReject(reply: IlpReply): reply is IlpReject {
  */
 export function serializePrepare(prepare: IlpPrepare): Result.Result<Uint8Array<ArrayBuffer>, IlpCodecError> {
   return writeOer((out) => {
-    if (prepare.executionCondition.length !== CONDITION_LENGTH) {
+    if (prepare.executionCondition.length !== FULFILLMENT_LENGTH) {
       codecFail("invalid-field", "executionCondition must be 32 bytes");
     }
 
@@ -100,7 +99,7 @@ export function deserializePrepare(bytes: Uint8Array): Result.Result<IlpPrepare,
 /** Serializes a Fulfill. Fails with `IlpCodecError` unless the fulfillment is 32 bytes and `data` ≤ 32767 bytes. */
 export function serializeFulfill(fulfill: IlpFulfill): Result.Result<Uint8Array<ArrayBuffer>, IlpCodecError> {
   return writeOer((out) => {
-    if (fulfill.fulfillment.length !== CONDITION_LENGTH) codecFail("invalid-field", "fulfillment must be 32 bytes");
+    if (fulfill.fulfillment.length !== FULFILLMENT_LENGTH) codecFail("invalid-field", "fulfillment must be 32 bytes");
     checkData(fulfill.data);
     out.writeUInt8(IlpPacketType.Fulfill);
     out.writeNested((body) => {
@@ -226,7 +225,7 @@ function readPrepare(reader: OerReader): IlpPrepare {
   const body = readEnvelope(reader, IlpPacketType.Prepare);
   const amount = body.readUInt64();
   const expiresAt = body.readTimestamp();
-  const executionCondition = body.readOctets(CONDITION_LENGTH);
+  const executionCondition = body.readOctets(FULFILLMENT_LENGTH);
   const destination = asciiString(body.readVarOctetString(), "destination");
 
   if (!isValidIlpAddress(destination)) codecFail("invalid-address", "destination is not a valid ILP address");
@@ -236,7 +235,7 @@ function readPrepare(reader: OerReader): IlpPrepare {
 
 function readFulfill(reader: OerReader): IlpFulfill {
   const body = readEnvelope(reader, IlpPacketType.Fulfill);
-  const fulfillment = body.readOctets(CONDITION_LENGTH);
+  const fulfillment = body.readOctets(FULFILLMENT_LENGTH);
 
   return { fulfillment, data: readData(body) };
 }

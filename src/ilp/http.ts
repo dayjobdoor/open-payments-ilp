@@ -10,6 +10,7 @@ import type { YieldableError } from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { announcesMoreThan, readCapped } from "../internal/http";
+import { MAX_TIMER_MS } from "../internal/limits";
 
 /** Why a Prepare could not be exchanged with the peer. */
 export type IlpHttpErrorReason =
@@ -47,9 +48,6 @@ export const DEFAULT_ILP_HTTP_TIMEOUT_MS: number = 30_000;
 
 /** Reply cap when `maxReplyBytes` is not given; an ILP packet is at most 32 KiB of data plus its envelope. */
 export const DEFAULT_ILP_HTTP_MAX_REPLY_BYTES: number = 64 * 1024;
-
-/** Longest delay a timer can hold; `setTimeout` fires after about 1 ms above it. */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Options of {@link postPrepare}. */
 export interface PostPrepareOptions {
@@ -100,8 +98,8 @@ export function postPrepare(
     maxReplyBytes = DEFAULT_ILP_HTTP_MAX_REPLY_BYTES,
   } = options;
 
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMEOUT_MS) {
-    return invalidOption(`timeoutMs must be between 0 and ${MAX_TIMEOUT_MS}, got ${timeoutMs}`);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMER_MS) {
+    return invalidOption(`timeoutMs must be between 0 and ${MAX_TIMER_MS}, got ${timeoutMs}`);
   }
 
   if (token !== undefined && !isHeaderValue(token)) {
