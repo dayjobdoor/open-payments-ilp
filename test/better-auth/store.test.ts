@@ -54,6 +54,21 @@ storeContract({ describe, it }, "betterAuthGnapStore on SQLite (migrated from gn
   return betterAuthGnapStore(adapter);
 });
 
+describe("the ids of the host's database", () => {
+  it("refuses serial ids, which would lose the plugin's UUIDs, and accepts the other strategies", async () => {
+    const start = (generateId: "serial" | "uuid" | false) =>
+      betterAuth({
+        ...options,
+        database: new DatabaseSync(":memory:"),
+        advanced: { database: { generateId } },
+      }).$context;
+
+    await expect(start("serial")).rejects.toThrow(/generateId must not be "serial"/);
+    await expect(start("uuid")).resolves.toBeDefined();
+    await expect(start(false)).resolves.toBeDefined();
+  });
+});
+
 describe("claimNonce when the database fails", () => {
   it("does not report a replay: the failure is raised", async () => {
     const auth = betterAuth({

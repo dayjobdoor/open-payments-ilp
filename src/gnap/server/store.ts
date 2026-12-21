@@ -9,7 +9,8 @@ import type { JWK } from "../../open-payments/types";
  * browser has not reached `/finish` yet · `APPROVED` `/finish` was reached for an accepted interaction, the client
  * may collect the access token (grants that need no consent are created `APPROVED`, and like in Rafiki a poll of
  * one issues another token) · `REJECTED` `/finish` was reached for a denied one · `FINALIZED` the access token was
- * issued through a continuation · `REVOKED` cancelled by the client; every token of it is revoked.
+ * issued through a continuation · `REVOKED` cancelled by the client, or by the host (the Better Auth
+ * plugin when the user is deleted); every token of it is revoked.
  */
 export type GrantState = "PENDING" | "ACCEPTED" | "DENIED" | "APPROVED" | "REJECTED" | "FINALIZED" | "REVOKED";
 
@@ -218,8 +219,9 @@ export interface GnapStore {
    */
   readonly claimNonce: (key: string, expiresAt: number, now: number) => Effect.Effect<boolean>;
   /**
-   * Set to `true` by a store that persists and returns every optional field of {@link GrantRecord} and
-   * {@link TokenRecord} (see "Optional capabilities" above). `storeContract` then checks that round trip.
+   * Set to `true` by a store that persists and returns the optional fields of {@link GrantRecord} and
+   * {@link TokenRecord}, except `interactBinding`, which {@link GnapStore.interactionBinding} covers (see "Optional
+   * capabilities" above). `storeContract` then checks that round trip.
    */
   readonly extendedRecords?: true;
   /**

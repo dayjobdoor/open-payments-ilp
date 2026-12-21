@@ -9,12 +9,12 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { HTTPException } from "hono/http-exception";
 import { formatGnapAuthorization, type AccessItem, type GrantRequestAccessItem } from "../gnap/index";
-import { accessItem } from "../open-payments/schemas";
+import { accessItem, seconds } from "../open-payments/schemas";
 import type { JWK } from "../open-payments/types";
 import { signRequest, type SigningKey } from "../http-signatures/index";
 import { encodeBase64Url } from "../internal/bytes";
 import { bufferResponse } from "../internal/http";
-import { isSecureUri } from "./config";
+import { isSignedRequestUri } from "./config";
 
 /** An authorisation server's answers are small JSON documents; anything longer is not one. */
 const MAX_RESPONSE_BYTES = 64 * 1024;
@@ -81,9 +81,6 @@ export interface Wire {
 }
 
 const tokenCredential = Schema.Struct({ value: Schema.String });
-
-/** Seconds in an answer (`integer` in the OpenAPI): `1e400` parses to `Infinity`, which a cookie cannot hold. */
-const seconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 const grantResponse = Schema.Struct({
   access_token: Schema.optionalKey(
@@ -217,18 +214,16 @@ const send = async (
 };
 
 /**
- * An HTTPS URL (http only for localhost) with no userinfo: the signed request that follows carries the credential in
- * `Authorization`, which must not travel in the clear. Cross-origin is the authorisation server's to name (RFC 9635).
+ * A URL the server named for a signed request, see {@link isSignedRequestUri}. Cross-origin is the authorisation
+ * server's to name (RFC 9635).
  */
 const credentialUrl = (uri: string, label: string): string => {
   if (!URL.canParse(uri)) throw new GnapAuthError(502, `${label} is not a URL`);
-  const url = new URL(uri);
-
-  if (!isSecureUri(uri) || url.username !== "" || url.password !== "") {
+  if (!isSignedRequestUri(uri)) {
     throw new GnapAuthError(502, `${label} must be an HTTPS URL (http only for localhost) without credentials`);
   }
 
-  return url.toString();
+  return new URL(uri).toString();
 };
 
 const parseGrant = async (response: Response, wire: Wire): Promise<GrantResponse> => {

@@ -87,9 +87,9 @@ export interface GnapServer {
   /**
    * Records the decision (`choice` is `accept` or `reject`) of the resource owner, for a consent page that
    * authenticates them itself. With their `userId` `interaction.authorize` must allow it (no hook: `403`); without a
-   * `userId` the caller vouches for the decision. With a `userId`, and a store with `interactionBinding`, the decision
-   * must also carry `binding`, the value of the `gnap-binding-{interactId}` cookie of the user's request (`403`
-   * otherwise): the browser that decides is the one that opened the interaction. Returns the URL of
+   * `userId` the caller vouches for the decision. With a `userId`, once a browser is bound to the
+   * interaction (a store with `interactionBinding`, `interact.redirect` opened), the decision must also carry
+   * `binding`, the value of the `gnap-binding-{interactId}` cookie of the user's request (`403` otherwise). Returns the URL of
    * `/interact/:id/:nonce/finish`, where the owner's browser goes next (it carries the session cookie of the start step).
    */
   readonly decideInteraction: (args: {

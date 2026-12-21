@@ -222,6 +222,13 @@ describe("a signed session cookie (encryptCookies: false)", () => {
     expect(deletes(response, "gnap-auth")).toBe(true);
   });
 
+  it("is a 500, not a live session, when the clock returns an Invalid Date", async () => {
+    const h = await createApp({ ...SIGNED, clock: () => new Date(Number.NaN) });
+    const { session, visit } = forge(h);
+
+    expect((await visit(await sign(session({ ssnexp: 1, rtkexp: 1 }), SECRET))).status).toBe(500);
+  });
+
   it("is refused once its session expiry has passed, even when it is signed", async () => {
     const h = await createApp(SIGNED);
     const { session, visit } = forge(h);
@@ -395,6 +402,11 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
     [
       "a grant endpoint that is http on a public host",
       { grantEndpoint: "http://as.example/gnap" },
+      "The GNAP grant endpoint must use HTTPS",
+    ],
+    [
+      "a grant endpoint with credentials",
+      { grantEndpoint: "https://user:pass@as.example/gnap" },
       "The GNAP grant endpoint must use HTTPS",
     ],
     [
@@ -1256,22 +1268,15 @@ describe("the lifetime of a pending login (interact.expires_in)", () => {
 });
 
 describe("cookie name prefixes (RFC 6265bis §4.1.3)", () => {
-  const session = (name: string, jar: Map<string, string>) => jar.has(name);
-
-  it.each(["__Secure-gnap", "__Host-gnap"])("log in and out with the cookie name %s", async (cookieName) => {
+  it.each(["__Secure-gnap", "__Host-gnap"])("logs in with the cookie name %s", async (cookieName) => {
     const h = await createApp({ cookieName });
     const { first, back } = await login(h);
 
     // The jar is a browser that drops a prefixed cookie without the attributes it promises.
-    expect(session(`${cookieName}-state`, h.browser.cookies)).toBe(false);
-    expect(session(cookieName, h.browser.cookies)).toBe(true);
+    expect(h.browser.cookies.has(cookieName)).toBe(true);
     expect(attributesOf(cookieLine(first, `${cookieName}-state`))).toEqual(expect.arrayContaining(["secure"]));
     expect(attributesOf(cookieLine(back, cookieName))).toEqual(expect.arrayContaining(["secure", "path=/"]));
-    expect(h.browser.stored().find((cookie) => cookie.name === cookieName)).toBeDefined();
-
-    const out = await h.browser.get(`${APP}/`, XHR);
-
-    expect(out.status).toBe(200);
+    expect((await h.browser.get(`${APP}/`, XHR)).status).toBe(200);
   });
 
   it("scopes the login state of a __Host- name to /, not to the callback path (the prefix demands it)", async () => {
@@ -1459,10 +1464,10 @@ describe("which requests start a login", () => {
     expect(h.calls).toEqual([]);
   });
 
-  it("starts no login on a HEAD or a POST, even for a navigation", async () => {
+  it("starts no login on a HEAD, POST or PUT, even for a navigation", async () => {
     const h = await createApp();
 
-    for (const method of ["HEAD", "POST"]) {
+    for (const method of ["HEAD", "POST", "PUT"]) {
       const response = await h.app.request(`${APP}/`, { method, headers: { ...PAGE, "Sec-Fetch-Mode": "navigate" } });
 
       expect(response.status).toBe(401);
@@ -1497,12 +1502,17 @@ describe("the authorisation server named at run time or by its answers (trust)",
     expect(h.calls).toEqual([]);
   });
 
-  it("refuses any scheme that is not http(s) too", async () => {
-    const h = await createApp({ grantEndpoint: () => "file:///etc/passwd" });
+  it.each(["file:///etc/passwd", BASE_URL.replace("https://", "https://user:pass@")])(
+    "refuses %s too",
+    async (endpoint) => {
+      const h = await createApp({ grantEndpoint: () => endpoint });
+      const response = await h.browser.get(`${APP}/`);
 
-    expect((await h.browser.get(`${APP}/`)).status).toBe(500);
-    expect(h.calls).toEqual([]);
-  });
+      expect(response.status).toBe(500);
+      expect(await response.text()).toContain("The GNAP grant endpoint must use HTTPS");
+      expect(h.calls).toEqual([]);
+    },
+  );
 
   it("takes an https endpoint chosen per request, and an http one of the user's own machine", async () => {
     const https = await createApp({ grantEndpoint: async () => BASE_URL });

@@ -16,6 +16,11 @@ import { Reference, referencePacket } from "../support/stream-oracle";
 const bytes = byteSource(0x5e4d);
 
 describe("planStreamChunks", () => {
+  it("rounds a fractional maxChunks down, so the cap is never exceeded", () => {
+    expect(planStreamChunks(10n, 1n, 1.5)).toHaveLength(1);
+    expect(planStreamChunks(10n, 1n, 0.5)).toEqual([]);
+  });
+
   it("splits 250 with a 100 cap into 100, 100, 50 and tracks what remains", () => {
     expect(planStreamChunks(250n, 100n, 100)).toEqual([
       { chunkAmount: 100n, remainingAfter: 150n },

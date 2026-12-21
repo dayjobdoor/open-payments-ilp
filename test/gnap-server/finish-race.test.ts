@@ -10,6 +10,8 @@ import {
   errorOf,
   idp,
   jsonBody,
+  SEED,
+  seedGrant,
   startGrant,
   type Pending,
   type ServerHarness,
@@ -31,7 +33,33 @@ const racingStore = (inner: GnapStore, state: string, beforeFirstWrite: () => Pr
   };
 };
 
-describe("two visits to /finish race", () => {
+describe("a visit to /finish races with another request", () => {
+  it.each(["accept", "reject"])("leaves a grant revoked meanwhile alone (%s)", async (choice) => {
+    const store = memoryGnapStore();
+
+    const revoke = async () => {
+      const grant = await Effect.runPromise(store.findGrant("interactId", SEED.interactId));
+
+      await Effect.runPromise(store.updateGrant(SEED.id, grant?.version ?? -1, { state: "REVOKED" }));
+    };
+
+    const harness = await createServerHarness({
+      unvalidated: true,
+      store: racingStore(store, choice === "accept" ? "APPROVED" : "REJECTED", revoke),
+    });
+
+    const { pending } = await seedGrant(harness);
+    const { cookie } = await browserStart(harness, pending);
+
+    await idp(harness, pending, choice);
+
+    const back = new URL((await browserFinish(harness, pending, cookie)).headers.get("location") ?? "");
+
+    expect(back.searchParams.get("result")).toBe("unknown_interaction");
+    expect(back.searchParams.get("interact_ref")).toBeNull();
+    // Created, bound, decided, revoked: the finish wrote nothing.
+    expect(await Effect.runPromise(store.findGrant("id", SEED.id))).toMatchObject({ state: "REVOKED", version: 3 });
+  });
   it("the loser does not move a grant the client has collected back to APPROVED, so its interact_ref stays single-use", async () => {
     let harness: ServerHarness | undefined;
     let pending: Pending | undefined;

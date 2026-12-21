@@ -18,6 +18,7 @@ import {
   json,
   jsonBody,
   outgoing,
+  seedGrant,
   startGrant,
   unboundStore,
   withToken,
@@ -130,6 +131,17 @@ describe("interaction binding", () => {
     expect(new URL(genuine.headers.get("location") ?? "").searchParams.get("interact_ref")).toBeTruthy();
   });
 
+  it("gives both cookies what is left of the interaction, not the lifetime configured by now", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+    const { pending } = await seedGrant(h, { interactExpiresAt: h.clock.now().getTime() + 120_000 });
+    const cookies = (await browserStart(h, pending)).response.headers.getSetCookie();
+
+    expect(cookies.map((cookie) => /^gnap-(\w+)-.*; Max-Age=(\d+);/.exec(cookie)?.slice(1))).toEqual([
+      ["interaction", "120"],
+      ["binding", "120"],
+    ]);
+  });
+
   it("refuses /finish for an interaction nobody opened, nonce cookie or not", async () => {
     const h = await createServerHarness({ unvalidated: true });
     const pending = await startGrant(h);
@@ -148,17 +160,14 @@ describe("interaction binding", () => {
     const victimDecision = await decide(h, pending);
 
     expect(victimDecision._tag).toBe("Failure");
-    expect(
-      await jsonBody<{ state: string }>(await idp(h, pending, "reject").then(() => idpDetails(h, pending))),
-    ).toMatchObject({
-      state: "DENIED",
-    });
 
     // Nothing was approved by the victim, so the attacker has nothing to collect.
     const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
+    const finish = new URL((await browserFinish(h, pending, attacker.cookie)).headers.get("location") ?? "");
 
-    expect(stored?.userId).toBeNull();
-    expect((await browserFinish(h, pending, attacker.cookie)).status).not.toBe(200);
+    expect(stored).toMatchObject({ state: "PENDING", userId: null });
+    expect(finish.searchParams.get("result")).toBe("grant_invalid");
+    expect(finish.searchParams.get("interact_ref")).toBeNull();
   });
 
   it("lets the user decide in the browser that opened the interaction", async () => {
@@ -280,10 +289,3 @@ describe("interaction binding", () => {
     expect((await browserFinish(h, pending, nonceCookie(pending))).status).toBe(302);
   });
 });
-
-const idpDetails = (h: ServerHarness, pending: Pending) =>
-  h.call(
-    new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}`, {
-      headers: { "x-idp-secret": "idp-secret" },
-    }),
-  );

@@ -3,7 +3,7 @@ import * as Equal from "effect/Equal";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { AccessMatchItem } from "../access";
+import { coversActions, type AccessMatchItem } from "../access";
 import { toTokenInfoClient } from "../client-field";
 import { extractGnapToken, hashToken } from "../token";
 import type { AccessItem, AccessToken, TokenIntrospectionResponse } from "../index";
@@ -86,12 +86,6 @@ const revokeToken = (core: Core, request: Request, managementId: string) =>
     return noContent();
   });
 
-/** Body of the introspection request. */
-interface IntrospectionInput {
-  readonly access_token: string;
-  readonly access?: ReadonlyArray<AccessItem>;
-}
-
 const introspectionBody = Schema.Struct({
   access_token: Schema.String,
   access: Schema.optionalKey(Schema.Array(schemas.accessItem)),
@@ -110,21 +104,11 @@ const decodeIntrospection = Schema.decodeUnknownResult(Schema.fromJsonString(int
  * identifier does not cover a request that names a wallet address); the introspection answer must not be, or a token
  * for "create incoming payments" would not cover the wallet address the resource server asks about.
  */
-const covers = (granted: AccessMatchItem, requested: AccessMatchItem): boolean => {
-  const grantedActions = granted.actions ?? [];
-
-  return (
-    requested.type === granted.type &&
-    (requested.actions ?? []).every(
-      (action) =>
-        grantedActions.includes(action) ||
-        (action === "read" && grantedActions.includes("read-all")) ||
-        (action === "list" && grantedActions.includes("list-all")),
-    ) &&
-    (!requested.limits || Equal.equals(requested.limits, granted.limits)) &&
-    !(requested.identifier && granted.identifier && requested.identifier !== granted.identifier)
-  );
-};
+const covers = (granted: AccessMatchItem, requested: AccessMatchItem): boolean =>
+  requested.type === granted.type &&
+  coversActions(requested, granted) &&
+  (!requested.limits || Equal.equals(requested.limits, granted.limits)) &&
+  !(requested.identifier && granted.identifier && requested.identifier !== granted.identifier);
 
 /**
  * The in-process introspection answer: the wire answer ({@link TokenIntrospectionResponse}) and, for an active token,
@@ -146,7 +130,7 @@ export type TokenIntrospection =
 export const introspect = (
   core: Core,
   accessToken: string,
-  access: IntrospectionInput["access"],
+  access: ReadonlyArray<AccessItem> | undefined,
   tenantId?: string,
 ): Effect.Effect<TokenIntrospection> =>
   Effect.gen(function* () {

@@ -313,7 +313,7 @@ function withinCap(cap: Amount | undefined, amount: Amount): boolean {
  * treated as met.
  */
 export function validateOutgoingPaymentAmounts(
-  matchedAccess: AccessMatchItem[],
+  matchedAccess: ReadonlyArray<AccessMatchItem>,
   debit: Amount,
   receive: Amount | undefined,
 ): boolean {
@@ -329,22 +329,23 @@ export function validateOutgoingPaymentAmounts(
   );
 }
 
+/** @internal Whether `granted` holds every action `requested` names; `read-all` / `list-all` cover `read` / `list`. */
+export function coversActions(requested: AccessMatchItem, granted: AccessMatchItem): boolean {
+  const grantedActions = granted.actions ?? [];
+
+  return (requested.actions ?? []).every(
+    (action) =>
+      grantedActions.includes(action) ||
+      ((action === "read" || action === "list") && grantedActions.includes(`${action}-all`)),
+  );
+}
+
 function matches(requestItem: AccessMatchItem, grantItem: AccessMatchItem): boolean {
-  if (requestItem.type !== grantItem.type) return false;
-
-  if (requestItem.actions) {
-    const grantActions = new Set(grantItem.actions ?? []);
-
-    // `read-all` / `list-all` also satisfy a `read` / `list` requirement.
-    const allRequested = requestItem.actions.every(
-      (action) =>
-        grantActions.has(action) || ((action === "read" || action === "list") && grantActions.has(`${action}-all`)),
-    );
-
-    if (!allRequested) return false;
-  }
-
-  return (requestItem.identifier ?? null) === (grantItem.identifier ?? null);
+  return (
+    requestItem.type === grantItem.type &&
+    coversActions(requestItem, grantItem) &&
+    (requestItem.identifier ?? null) === (grantItem.identifier ?? null)
+  );
 }
 
 function canonicalUrl(value: string): string | null {
@@ -365,7 +366,10 @@ const ENCODED_PATH_CHARACTER = /%(?:2e|2f|5c)/i;
  * another resource while passing a string comparison; such receivers are rejected. An item without a receiver limit
  * allows any receiver; one whose limit is not a usable URL (an empty string included) allows none.
  */
-export function validateOutgoingPaymentReceiver(matchedAccess: AccessMatchItem[], receiverUrl: string): boolean {
+export function validateOutgoingPaymentReceiver(
+  matchedAccess: ReadonlyArray<AccessMatchItem>,
+  receiverUrl: string,
+): boolean {
   if (matchedAccess.length === 0) return false;
   const receiver = canonicalUrl(receiverUrl);
 
@@ -399,10 +403,10 @@ export function validateOutgoingPaymentReceiver(matchedAccess: AccessMatchItem[]
  * @see https://www.rfc-editor.org/rfc/rfc9767
  */
 export function compareRequestAndGrantAccessItems(
-  requestAccess: AccessMatchItem[] | undefined,
-  grantAccesses: AccessMatchItem[],
+  requestAccess: ReadonlyArray<AccessMatchItem> | undefined,
+  grantAccesses: ReadonlyArray<AccessMatchItem>,
 ): AccessMatchItem[] {
-  if (!requestAccess || requestAccess.length === 0) return grantAccesses;
+  if (!requestAccess || requestAccess.length === 0) return [...grantAccesses];
   const result: AccessMatchItem[] = [];
 
   for (const request of requestAccess) {

@@ -3,6 +3,20 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
+## Unreleased
+
+- `/hono`: a `grantEndpoint` with credentials (`https://user:pass@...`), fixed or per request, is refused (`500`), as
+  the README already said. A `clock` that returns an Invalid Date is a `500`; expired sessions passed for live ones.
+- `/better-auth`: `advanced.database.generateId: "serial"` is refused with a `RangeError` when Better Auth starts. The
+  plugin's ids are UUID strings: grants were stored under an integer id and never found again.
+- `/gnap/server`: a `/finish` visit that loses a race against the revocation of the grant redirects with
+  `unknown_interaction`, not with an `interact_ref` the client cannot use, and no longer writes to the grant. The
+  interaction cookies expire with the interaction they belong to, also after `interaction.expiresInSeconds` changed.
+- `/gnap`: `compareRequestAndGrantAccessItems`, `validateOutgoingPaymentAmounts` and `validateOutgoingPaymentReceiver`
+  accept read-only arrays, such as the `grantAccess` of an introspection result. For an empty request the first returns
+  a copy of the grant's items.
+- `/stream`: `planStreamChunks` rounds a fractional `maxChunks` down; it returned one chunk too many.
+
 ## 0.1.0-beta.3 (2026-12-21)
 
 - `/gnap/server`: an active `POST /introspect` answer carries the grant's tenant as `tenant_id`, as Rafiki does since

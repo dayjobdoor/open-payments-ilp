@@ -30,6 +30,7 @@ import {
   isCallbackUri,
   isSecureUri,
   nowSeconds,
+  requireGrantEndpoint,
   resolveWire,
   setConfig,
   validateConfig,
@@ -185,10 +186,7 @@ const startGrant = async (c: Context, config: Resolved): Promise<Response | unde
   const wire = await resolveWire(config);
   const endpoint = grantEndpoint instanceof Function ? await grantEndpoint(c) : grantEndpoint;
 
-  // Signed requests go there, so a per-request endpoint (from a wallet address, say) is held to the rule of a fixed one.
-  if (!isSecureUri(endpoint)) {
-    throw httpError(500, "The GNAP grant endpoint must use HTTPS (http is only allowed for localhost)");
-  }
+  requireGrantEndpoint(endpoint);
 
   const client =
     config.client ?? (wire.jwk === undefined ? undefined : { key: { proof: "httpsig" as const, jwk: wire.jwk } });

@@ -59,7 +59,8 @@ export interface GnapAuthConfig {
   /** Where the authorisation server sends the user back; a path or a URL. Default `/callback`. */
   readonly redirectUri?: string;
   /**
-   * Default `gnap-auth`. The login-state and pending-grant cookies add `-state` and `-pending`. A `__Secure-` or
+   * Default `gnap-auth`. The login-state and pending-grant cookies add `-state` and `-pending`; a page load redirected
+   * after a lost rotation race gets a 30-second `-retry` marker. A `__Secure-` or
    * `__Host-` prefix works (every cookie is `Secure`, and is deleted with the attributes it was set with); `__Host-`
    * needs `cookiePath` `/` and no `cookieDomain`, and then the login-state cookie is scoped to `/` too, not only to the
    * callback path.
@@ -82,7 +83,7 @@ export interface GnapAuthConfig {
   readonly fetch?: typeof globalThis.fetch;
   /** Milliseconds after which a request to the authorisation server (answer body included) is aborted. Default 10000. */
   readonly requestTimeoutMs?: number;
-  /** Default: `new Date()`. */
+  /** Default: `new Date()`. An Invalid Date is a `500`. */
   readonly clock?: () => Date;
 }
 
@@ -140,8 +141,29 @@ export const isSecureUri = (uri: string): boolean => {
   return protocol === "https:" || (protocol === "http:" && isLoopbackHost(hostname));
 };
 
+/**
+ * Whether signed requests may go to `uri`: a secure URI without userinfo, because the request carries its credential in
+ * `Authorization`, which must not travel in the clear.
+ */
+export const isSignedRequestUri = (uri: string): boolean => {
+  if (!isSecureUri(uri)) return false;
+  const { username, password } = new URL(uri);
+
+  return username === "" && password === "";
+};
+
 /** Whether `uri` may be the callback of a grant: RFC 9635 §2.5.2 (absolute, no fragment) and §2.5.2.1 (HTTPS or local). */
 export const isCallbackUri = (uri: string): boolean => isSecureUri(uri) && !uri.includes("#");
+
+/** Holds a fixed and a per-request grant endpoint (from a wallet address, say) to the same rule. */
+export const requireGrantEndpoint = (uri: string): void => {
+  if (!isSignedRequestUri(uri)) {
+    throw httpError(
+      500,
+      "The GNAP grant endpoint must use HTTPS (http is only allowed for localhost) and have no credentials",
+    );
+  }
+};
 
 const isHttpUrl = (value: string): boolean => URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
 
@@ -230,10 +252,7 @@ export const validateConfig = (config: Checked): void => {
   if (grantEndpoint !== undefined && !(grantEndpoint instanceof Function)) {
     if (!isHttpUrl(grantEndpoint)) throw httpError(500, "The GNAP grant endpoint must be an http(s) URL");
 
-    // Signed requests go there: never in the clear, unless the server is on the user's own machine.
-    if (!isSecureUri(grantEndpoint)) {
-      throw httpError(500, "The GNAP grant endpoint must use HTTPS (http is only allowed for localhost)");
-    }
+    requireGrantEndpoint(grantEndpoint);
   }
 
   // RFC 6265bis §4.1.3: a `__Host-` cookie is `Secure`, has `Path=/` and no `Domain`; the browser drops it otherwise.
@@ -369,8 +388,14 @@ export type Resolved = GnapAuthConfig & {
 
 export const getConfig = (c: Context): Resolved => configs.get(c) ?? setConfig(c, {}, defaultKeyImporter);
 
-export const nowSeconds = (config: GnapAuthConfig): number =>
-  Math.floor((config.clock?.() ?? new Date()).getTime() / 1000);
+export const nowSeconds = (config: GnapAuthConfig): number => {
+  const seconds = Math.floor((config.clock?.() ?? new Date()).getTime() / 1000);
+
+  // Every comparison with NaN is false: an expired session would pass for a live one.
+  if (Number.isNaN(seconds)) throw httpError(500, "The GNAP clock returned an Invalid Date");
+
+  return seconds;
+};
 
 export const resolveWire = async (config: Resolved): Promise<Wire & { readonly jwk?: JWK }> => {
   const { privateKey, privateJwk, keyId } = config;

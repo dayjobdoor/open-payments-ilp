@@ -73,7 +73,7 @@ export interface GnapRateLimitRule {
 export interface GnapRateLimit {
   /** The grant request. Default: 20 a minute. */
   readonly grantRequest?: GnapRateLimitRule;
-  /** Continuing, rotating... a grant: `/gnap/continue/*`. Default: 30 a minute. */
+  /** Continuing or cancelling a grant: `/gnap/continue/*`. Default: 30 a minute. */
   readonly continue?: GnapRateLimitRule;
 }
 
@@ -235,19 +235,26 @@ export function gnap(options: GnapOptions = {}): GnapPlugin {
     id: "gnap",
     schema: gnapSchema,
     // Deleting a user ends what the user authorised, whether or not the database cascades the foreign key.
-    init: (context) => ({
-      options: {
-        databaseHooks: {
-          user: {
-            delete: {
-              before: async (user) => {
-                await revokeUserGrants(context.adapter, user.id, (options.clock?.() ?? new Date()).getTime());
+    init: (context) => {
+      // The core creates UUID ids; an integer id column loses them, and the grant could never be found again.
+      if (context.options.advanced?.database?.generateId === "serial") {
+        throw new RangeError('The gnap plugin needs string ids: advanced.database.generateId must not be "serial"');
+      }
+
+      return {
+        options: {
+          databaseHooks: {
+            user: {
+              delete: {
+                before: async (user) => {
+                  await revokeUserGrants(context.adapter, user.id, (options.clock?.() ?? new Date()).getTime());
+                },
               },
             },
           },
         },
-      },
-    }),
+      };
+    },
     endpoints: {
       gnapGrantRequest: route(options.tenants === undefined ? "/gnap" : "/gnap/:tenantId", "POST"),
       gnapContinueGrant: route("/gnap/continue/:id", "POST"),

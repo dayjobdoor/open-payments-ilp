@@ -4,6 +4,7 @@ import { IlpPacketType } from "../ilp/codes";
 import type { IlpCodecError } from "../ilp/errors";
 import type { IlpPrepare } from "../ilp/packets";
 import { sha256 } from "../internal/bytes";
+import { FULFILLMENT_LENGTH } from "../internal/limits";
 import { encrypt, keysForSecret } from "./crypto";
 import { StreamError } from "./errors";
 import { hmac } from "./key-cache";
@@ -54,7 +55,7 @@ export interface BuildStreamPrepareOptions {
 
 /**
  * Splits `remaining` into packets of at most `maxPacketAmount`, stopping after `maxChunks` (the rest is left for the
- * next run). A `maxPacketAmount` ≤ 0 means "no limit": one packet with everything. Returns `[]` when there is
+ * next run; a fraction is rounded down). A `maxPacketAmount` ≤ 0 means "no limit": one packet with everything. Returns `[]` when there is
  * nothing to send.
  */
 export function planStreamChunks(
@@ -62,13 +63,15 @@ export function planStreamChunks(
   maxPacketAmount: bigint,
   maxChunks: number,
 ): ReadonlyArray<StreamChunk> {
-  if (remaining <= 0n || maxChunks <= 0) return [];
+  const limit = Math.floor(maxChunks);
+
+  if (remaining <= 0n || limit <= 0) return [];
 
   if (maxPacketAmount <= 0n) return [{ chunkAmount: remaining, remainingAfter: 0n }];
   const chunks: StreamChunk[] = [];
   let left = remaining;
 
-  while (left > 0n && chunks.length < maxChunks) {
+  while (left > 0n && chunks.length < limit) {
     const chunkAmount = left > maxPacketAmount ? maxPacketAmount : left;
     left -= chunkAmount;
     chunks.push({ chunkAmount, remainingAfter: left });
@@ -125,7 +128,7 @@ export function buildStreamPrepare(
       amount: options.amount,
       expiresAt: options.expiresAt,
       executionCondition: options.unfulfillable
-        ? crypto.getRandomValues(new Uint8Array(32))
+        ? crypto.getRandomValues(new Uint8Array(FULFILLMENT_LENGTH))
         : await sha256(await hmac(fulfillmentKey, data)),
       destination: options.destination,
       data,

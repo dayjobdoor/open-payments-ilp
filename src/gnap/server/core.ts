@@ -7,7 +7,7 @@ import { HttpSignatureError } from "../../http-signatures/errors";
 import { parseDictionary } from "../../http-signatures/structured-fields";
 import { verifyRequest } from "../../http-signatures/verify";
 import { encodeBase64Url } from "../../internal/bytes";
-import { MAX_SECONDS } from "../../internal/limits";
+import { isOptionalNonNegative, MAX_SECONDS } from "../../internal/limits";
 import type { JWK } from "../../open-payments/types";
 import type { GnapServerConfig, TenantConfig } from "./config";
 import { fetchClientKeys, selectKey } from "./client-keys";
@@ -32,10 +32,6 @@ export interface Core {
 
 /** 256 random bits as base64url. */
 const randomToken = (): string => encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-
-/** Absent (the default applies), or a finite number that `accepts`: NaN compares false with everything and Infinity never ends, so either switches a check off. */
-const isFiniteOption = (value: number | undefined, accepts: (value: number) => boolean): boolean =>
-  value === undefined || (Number.isFinite(value) && accepts(value));
 
 /** A lifetime in seconds: unset, or a whole number from `min` to {@link MAX_SECONDS} (it becomes a cookie `Max-Age`). */
 const isSecondsOption = (value: number | undefined, min: number): boolean =>
@@ -64,7 +60,7 @@ export const validateConfig = (
     throw invalid("baseUrl", "an absolute http(s) URL without credentials, query or fragment");
   }
 
-  if (!isFiniteOption(config.maxBodyBytes, (value) => value >= 0)) {
+  if (!isOptionalNonNegative(config.maxBodyBytes)) {
     throw invalid("maxBodyBytes", "a finite number of at least 0");
   }
 

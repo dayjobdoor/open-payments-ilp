@@ -26,8 +26,8 @@ install `effect` yourself on tooling that does not (npm 6, `legacy-peer-deps`). 
 
 Only Web Standards are used: `fetch`, `Request`/`Response`/`Headers`, `URL`, `TextEncoder`, and WebCrypto
 (`crypto.subtle`, `crypto.getRandomValues`). There are no Node-specific APIs, so the code runs on Cloudflare Workers,
-Deno, Bun, browsers, and Node. CI runs the packed build on workerd without `nodejs_compat` (a `/hono` login against
-`/gnap/server`, `/plain/ilp`, `/better-auth`). React Native works only with a WebCrypto that has Ed25519 (untested).
+Deno, Bun, browsers, and Node. CI runs the packed build on workerd without `nodejs_compat` (it loads every subpath and
+runs a `/hono` login against `/gnap/server` and a `/plain/ilp` round trip). React Native works only with a WebCrypto that has Ed25519 (untested).
 
 HTTP signatures need **Ed25519 in WebCrypto**. In Node it is stable since 20.19.3, 22.13.0 and 23.5.0 (experimental
 before that); Workers, Deno, Bun and current browsers support it. CI runs the test suite on Node 24; older Node versions
@@ -56,7 +56,7 @@ are untested. `engines` is not set because the requirement is a runtime feature,
   the value itself: `expiresAt`, `serveIldcp({ now })`, `currentAccessIntervalStart(anchor, interval, now)` and
   `SignOptions.created` (the last two default to the current time).
 - **Tracing.** Each HTTP exchange is an Effect span: a call of the Open Payments clients (`open-payments GET`, one span
-  however many attempts), a request to the `/gnap/server` routes (`gnap POST /continue/:id`, named by the route template;
+  however many attempts), a request to the `/gnap/server` routes (`gnap POST /gnap/continue/:id`, the base path and the route template;
   an unmatched request is `gnap request`) and `postPrepare` (`ilp-over-http POST`, the connector's host only). Attributes
   are the method, the URL or route and the response status, never a token or a body. Provide a tracer, such as the
   OpenTelemetry layer of `@effect/opentelemetry`, to export them; without one they cost a small object per exchange.
@@ -293,7 +293,7 @@ values `AccessType` and `AccessAction`, and `createAuthenticatedClient` / `creat
 `transport`; `invalid-request`; `signing`), the amount helpers with `invalid-amount`. Pass your own `fetch` to test or to run behind a proxy. Options: `validateResponses`
 (default `true`; bodies are validated and returned unchanged), `requestTimeoutMs` (default 5000), `clock` (the time of the
 signatures' `created`, default `new Date()`) and `maxResponseBytes`
-(default 1 MiB; a longer response, announced or streamed, is a `transport` error). Every request URL must be `https:` (`useHttp: true`,
+(default 1 MiB; a longer response, announced or streamed, is a `transport` error, or for a `4xx` or `5xx` the `http` error of its status). Every request URL must be `https:` (`useHttp: true`,
 for tests and local servers, sends them over `http:`), without credentials or fragment; a URL that parses but breaks these rules, or that
 `urlPolicy: (url) => boolean` refuses, fails with `invalid-request` before anything is sent, and one that does not parse is a `transport` error. A redirect is never followed
 (`transport`). Retries are opt-in: `retry: { maxAttempts,
@@ -654,6 +654,9 @@ const auth = betterAuth({
 });
 ```
 
+The plugin stores its own UUID strings as ids, so `advanced.database.generateId: "serial"` is refused with a `RangeError`
+when Better Auth starts.
+
 Run the Better Auth CLI migration to create the three tables (`gnapGrant` with a nullable `tenantId` and a nullable
 `interactBinding`, `gnapAccessToken` and `gnapNonce`; unique indexes on the lookup columns). A database created by an
 earlier alpha needs the migration for the new `interactBinding` column before the plugin runs. Deleting a user deletes the
@@ -845,12 +848,13 @@ except that the private key is resolved as a unit (passing `privateKey` or `priv
 and `GNAP_PRIVATE_JWK`, and `privateJwk` wins over `privateKey`): `GNAP_AUTH_SECRET` (`secret`; random, at least 32 characters: never this README's placeholders),
 `GNAP_GRANT_ENDPOINT` (`grantEndpoint`), `GNAP_KEY_ID` (`keyId`), `GNAP_PRIVATE_KEY` (`privateKey`, PEM), `GNAP_PRIVATE_JWK` (`privateJwk`, JWK as JSON),
 `GNAP_CLIENT` (`client`), `GNAP_REDIRECT_URI` (`redirectUri`, default `/callback`), `GNAP_COOKIE_NAME` (`cookieName`, `gnap-auth`; the login-state and
-pending-login cookies add `-state` and `-pending`), `GNAP_COOKIE_PATH` (`cookiePath`, `/`),
+pending-login cookies add `-state` and `-pending`, and a page load redirected after a lost rotation race gets a 30-second `-retry` marker), `GNAP_COOKIE_PATH` (`cookiePath`, `/`),
 `GNAP_COOKIE_DOMAIN` (`cookieDomain`), `GNAP_AUTH_REFRESH_INTERVAL` (`refreshInterval`, seconds, 900), `GNAP_AUTH_EXPIRES` (`expires`, seconds, 86400, at most
 34 560 000) and `GNAP_AUTH_EXTERNAL_URL` (`externalUrl`, public origin of this app, may carry a path prefix; required on any host that is not
 loopback, also with an absolute `redirectUri`, because the post-login URL is built from it). An empty or blank
 `GNAP_AUTH_REFRESH_INTERVAL` or `GNAP_AUTH_EXPIRES` counts as unset. `access` and `grantEndpoint` may be
-functions of the request context. `fetch`, `clock` and `requestTimeoutMs` (default 10 000 ms: it aborts every call to
+functions of the request context (`500` when the endpoint breaks the rules of a fixed one). A `clock` that returns an
+Invalid Date is a `500`. `fetch`, `clock` and `requestTimeoutMs` (default 10 000 ms: it aborts every call to
 the authorisation server and the read of its answer, which is capped at 64 KiB) are set in the config (tests, Workers).
 `getGnapAuth(c)` resolves to the session, a `GnapAuth` (`accessToken`, `expiresAt?`, `access`, `manage?`, `continue?`, `rtkexp`, `ssnexp`), or `null`.
 
@@ -858,7 +862,7 @@ What you pass to `initGnapAuthMiddleware` is checked when it is called, not on t
 fewer than 32 characters, a `refreshInterval` that is negative, not a finite number or exceeds 34 560 000, an `expires` that is not positive or exceeds 34 560 000, a
 `requestTimeoutMs` that is not a positive integer of at most 2 147 483 647, an `externalUrl` that is no URL, a `redirectUri` that is neither
 path nor URL (or that is known to be neither HTTPS/`localhost` nor free of a fragment), a `grantEndpoint` or `client`
-that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`), a `__Host-` `cookieName` with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
+that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`, and none may carry credentials), a `__Host-` `cookieName` with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
 (`kty` `OKP`, `crv` `Ed25519`, `x` and `d`) throw an `HTTPException` (`500`) at once (the message names the option, never the key); a key of the right shape that does not import fails with a `500` when the first grant is signed. Values that come from the environment
 are checked by the same code on the first request they are seen in (`500`, same messages), as is a relative callback on a public request host without `externalUrl`. The private key is imported once and reused for every grant, rotation and revocation (an
 environment key again only when its text changes).

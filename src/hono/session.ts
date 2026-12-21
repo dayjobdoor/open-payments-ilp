@@ -224,7 +224,7 @@ export const saveSession = async (
  * The `Path` of the login-state cookie. It is sent to the callback only; a `__Host-` name must have `Path=/`
  * (RFC 6265bis §4.1.3), so then it goes to every path.
  */
-export const stateCookiePath = (config: Resolved, callbackPath: string): string =>
+const stateCookiePath = (config: Resolved, callbackPath: string): string =>
   config.cookieName.startsWith("__Host-") ? "/" : callbackPath;
 
 /**

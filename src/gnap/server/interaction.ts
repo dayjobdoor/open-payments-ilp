@@ -190,12 +190,16 @@ const bindingCookieName = (interactId: string): string => `gnap-binding-${intera
 export const bindingFromRequest = (request: Request, interactId: string): string | undefined =>
   cookieValue(request, bindingCookieName(interactId));
 
+/** `Max-Age` of an interaction's cookies: what is left of it, whatever lifetime is configured by now. */
+const cookieMaxAge = (core: Core, interaction: Interaction): number =>
+  Math.max(1, Math.ceil((interaction.expiresAt - core.now()) / 1000));
+
 /** The `Set-Cookie` value of the binding secret. Scoped to the whole server, so the consent endpoints see it too. */
-const bindingCookie = (core: Core, interactId: string, secret: string): string =>
+const bindingCookie = (core: Core, interaction: Interaction, secret: string): string =>
   [
-    `${bindingCookieName(interactId)}=${secret}`,
+    `${bindingCookieName(interaction.id)}=${secret}`,
     `Path=${core.basePath === "" ? "/" : core.basePath}`,
-    `Max-Age=${core.interactionExpiresInSeconds}`,
+    `Max-Age=${cookieMaxAge(core, interaction)}`,
     "HttpOnly",
     "SameSite=Lax",
     ...(core.baseUrl.startsWith("https:") ? ["Secure"] : []),
@@ -216,12 +220,11 @@ const matchesBinding = (grant: GrantRecord, presented: string | undefined) =>
  */
 const bindBrowser = (core: Core, request: Request, { grant, interaction }: Found) =>
   Effect.gen(function* () {
-    const interactId = interaction.id;
-    const presented = cookieValue(request, bindingCookieName(interactId));
+    const presented = cookieValue(request, bindingCookieName(interaction.id));
 
     if (grant.interactBinding !== undefined && grant.interactBinding !== null) {
       return (yield* matchesBinding(grant, presented)) && presented !== undefined
-        ? bindingCookie(core, interactId, presented)
+        ? bindingCookie(core, interaction, presented)
         : null;
     }
 
@@ -238,7 +241,7 @@ const bindBrowser = (core: Core, request: Request, { grant, interaction }: Found
       Effect.catch(() => Effect.succeed(false)),
     );
 
-    return bound ? bindingCookie(core, interactId, secret) : null;
+    return bound ? bindingCookie(core, interaction, secret) : null;
   });
 
 /** `GET /interact/:id/:nonce`: where `interact.redirect` points; binds the browser and forwards to the consent page. */
@@ -286,7 +289,7 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
     const cookie = [
       `${sessionCookieName(id)}=${nonce}`,
       `Path=${core.basePath}/interact/${id}`,
-      `Max-Age=${core.interactionExpiresInSeconds}`,
+      `Max-Age=${cookieMaxAge(core, interaction)}`,
       "HttpOnly",
       "SameSite=Lax",
       ...(core.baseUrl.startsWith("https:") ? ["Secure"] : []),
@@ -302,21 +305,25 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
 
 /**
  * Moves a decided grant on when the owner's browser reaches `/finish` (`ACCEPTED` to `APPROVED`, `DENIED` to
- * `REJECTED`); a grant that is past that point is left alone. Says whether this call made the move.
+ * `REJECTED`); a grant that is past that point, or that another request moved meanwhile, is left alone. Returns the
+ * state the grant is in now, and whether this call made the move.
  */
-const settle = (core: Core, grant: GrantRecord, from: "ACCEPTED" | "DENIED", to: "APPROVED" | "REJECTED") =>
+const settle = (core: Core, grant: GrantRecord) =>
   Effect.gen(function* () {
-    const outcome = { moved: false };
+    if (grant.state !== "ACCEPTED" && grant.state !== "DENIED") return { state: grant.state, moved: false };
+    const settled: GrantState = grant.state === "ACCEPTED" ? "APPROVED" : "REJECTED";
+    let found: GrantState = grant.state;
 
-    if (grant.state !== from) return false;
+    const moved = yield* updateGrant(core, grant, (current) => {
+      found = current.state;
 
-    yield* updateGrant(core, grant, (current) => {
-      outcome.moved = current.state === from;
+      return found === grant.state ? Effect.succeed({ state: settled }) : Effect.fail("moved" as const);
+    }).pipe(
+      Effect.as(true),
+      Effect.catch((error) => (error === "moved" ? Effect.succeed(false) : Effect.fail(error))),
+    );
 
-      return Effect.succeed(outcome.moved ? { state: to } : {});
-    });
-
-    return outcome.moved;
+    return { state: moved ? settled : found, moved };
   });
 
 /**
@@ -347,17 +354,16 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
       return yield* fail(401, "invalid_request", "invalid session");
     }
 
-    if (grant.state === "REVOKED") {
+    const { state, moved } = yield* settle(core, grant);
+
+    if (state === "REVOKED") {
       if (redirectTo === null) return yield* fail(404, "unknown_interaction", "unknown interaction");
 
       return redirect(finishWith(redirectTo.uri, "unknown_interaction", "unknown interaction"));
     }
 
-    const decision = decisionOf(grant.state);
-    let approvedNow = false;
-
-    if (decision === "APPROVED") approvedNow = yield* settle(core, grant, "ACCEPTED", "APPROVED");
-    else if (decision === "DENIED") yield* settle(core, grant, "DENIED", "REJECTED");
+    const decision = decisionOf(state);
+    const approvedNow = moved && state === "APPROVED";
 
     if (redirectTo !== null) {
       if (decision === "APPROVED") return redirect(yield* approvedRedirect(core, found, redirectTo));

@@ -83,7 +83,7 @@ export interface TenantConfig {
 export interface GnapServerConfig {
   /**
    * Public URL of the authorisation server: the `authServer` of the clients' wallet addresses, where grant requests
-   * are POSTed. An absolute `http(s)` URL without credentials, query or fragment, and no trailing slash. Its path is the base path {@link GnapServer.route} serves under, and the string
+   * are POSTed. An absolute `http(s)` URL without credentials, query or fragment; a trailing slash is dropped. Its path is the base path {@link GnapServer.route} serves under, and the string
    * every URL in the responses and every signature base is built from, whatever proxy sits in front.
    */
   readonly baseUrl: string;
