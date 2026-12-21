@@ -3,6 +3,12 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
+## 0.1.0-beta.3 (2026-12-21)
+
+- `/gnap/server`: an active `POST /introspect` answer carries the grant's tenant as `tenant_id`, as Rafiki does since
+  8b8a0ac7, so a Rafiki resource server (which now refuses a token whose `tenant_id` is not its tenant) accepts it.
+  The single-tenant server has no tenant and omits it.
+
 ## 0.1.0-beta.2 (2026-12-14)
 
 - Tracing: Open Payments client calls (`open-payments <METHOD>`, one span across retries), `/gnap/server` routes
