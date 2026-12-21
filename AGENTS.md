@@ -21,12 +21,12 @@ Intent lives in `docs/`, runtime in code. When they conflict, code wins; fix the
 ## Update rules
 
 - Each ` ```ts ` block of `README.md` is mirrored by `test/readme-examples.test.ts`; change both together.
-- A feature change updates `CHANGELOG.md` and `docs/requirements.md` in the same change. A release needs a `package.json` version, a `## <version> (<date>)` CHANGELOG heading and the version in `SECURITY.md` and `.github/ISSUE_TEMPLATE/bug.yml`.
+- A feature change updates `CHANGELOG.md` and `docs/requirements.md` in the same change. The places a release changes are listed in step 1 of [docs/maintenance.md](docs/maintenance.md#releasing).
 
 ## Verify
 
 `mise run check` (`vp fmt --check`, `vp lint --deny-warnings`, `scripts/check-casts.mjs`, tsc for `src` and `test`, tests, `vp pack` with attw and publint, `scripts/smoke-dist.mjs`, `scripts/smoke-workerd.mjs` (the packed build in workerd through Miniflare, without `nodejs_compat`)). Set `GNAP_TEST_POSTGRES_URL` (a server the tests may create schemas in) to include the PostgreSQL store test; CI does. Individually: `npx vp fmt` to format, `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.test.json`, `npx vp test run`. `mise run generated` (not part of `check`; needs network) fails when `src/open-payments/generated/` is stale relative to `openapi/`.
 
-Test entry points: the GNAP server harness is `test/gnap-server/support.ts` (`createServerHarness`, `startGrant`, `browserStart`, `idp`, `seedGrant`, `unboundStore`, and `createRafikiHarness`, a Rafiki-like server and client for `/hono` and `/open-payments` tests); shared helpers (cookies, seeded randomness, the STREAM oracle, `Result` assertions in `result.ts`) are in `test/support/`.
+Test entry points: the GNAP server harness is `test/gnap-server/support.ts` (`createServerHarness`, `startGrant`, `browserStart`, `idp`, `seedGrant`, `unboundStore`, and `createRafikiHarness`, a Rafiki-like server and client for `/hono` and `/open-payments` tests); shared helpers (cookies, seeded randomness, the STREAM oracle, span recording in `tracing.ts`, `Result` assertions in `result.ts`) are in `test/support/`.
 
 Subagents own disjoint files. Give each a time budget, and have it write its final report to `/tmp/<name>.md` and return the path: long tool output is truncated.
