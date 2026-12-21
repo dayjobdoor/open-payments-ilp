@@ -132,7 +132,10 @@ describe("multi-tenant grant requests", () => {
     };
 
     it("reports a token of the caller's tenant", async () => {
-      expect(await introspectTokenOf(await scoped("alpha"), "alpha")).toMatchObject({ active: true });
+      expect(await introspectTokenOf(await scoped("alpha"), "alpha")).toMatchObject({
+        active: true,
+        tenant_id: "alpha",
+      });
     });
 
     it("answers { active: false } for a token of another tenant, as for an unknown one", async () => {

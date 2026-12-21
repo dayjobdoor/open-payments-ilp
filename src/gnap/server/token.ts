@@ -212,9 +212,16 @@ const introspectRequest = (core: Core, request: Request) =>
       caller === true ? undefined : caller.tenantId,
     );
 
-    // The wire answer is the RFC 9767 one; `tenantId` and `grantAccess` stay in process.
+    if (!result.active) return Response.json(result);
+
+    // Rafiki (8b8a0ac7) names the grant's tenant as `tenant_id` so its RS can refuse another tenant's token; the
+    // single-tenant server has none. `grantAccess` stays in process.
+    const { grant, access, client, tenantId } = result;
+
     return Response.json(
-      result.active ? { active: true, grant: result.grant, access: result.access, client: result.client } : result,
+      tenantId === null
+        ? { active: true, grant, access, client }
+        : { active: true, grant, tenant_id: tenantId, access, client },
     );
   });
 

@@ -15,7 +15,7 @@ npm i hono
 ```
 
 Releases are prereleases on the `beta` dist-tag (`alpha` holds the earlier `0.1.0-alpha.*`). `beta` points at
-`0.1.0-beta.2`; `latest` is moved by hand after a beta and may lag behind it, so install `open-payments-ilp@beta` for the newest.
+`0.1.0-beta.3`; `latest` is moved by hand after a beta and may lag behind it, so install `open-payments-ilp@beta` for the newest.
 
 `effect` (`^4.0.0`) is a required peer dependency, also of the `/plain/*` entry points, which run the Effect code
 internally. npm 7+, pnpm and Bun install required peers on their own, so `npm i open-payments-ilp@beta` is enough there;
@@ -456,7 +456,7 @@ and `POST /grant/:id/:nonce/accept|reject` (`x-idp-secret`, only with `idpSecret
 consent page shows (the interaction `details`) and `decideInteraction({ interactId, nonce, choice, userId?, binding? })` records the
 owner's decision, both for a consent page that authenticates the owner itself; `decideInteraction` returns `{ redirect }`, the `/finish`
 URL to send the browser to. `introspectToken(accessToken, access?)` is the in-process introspection (not tenant-scoped; an active answer also
-carries the grant's `tenantId` and `grantAccess`). The wire
+carries the grant's `tenantId` and `grantAccess`; on the wire an active answer has `tenant_id` unless the server is single-tenant). The wire
 behaviour is Rafiki's: subjects, `outgoing-payment` and `list-all` access need interaction (`policy.requiresInteraction`
 replaces that; the default is exported as `defaultRequiresInteraction`), the finish `hash` is padded base64 (`finishHashEncoding: "base64url"` for RFC 9635), accepting or
 rejecting only records the decision and the grant is approved (or rejected) when the browser reaches `/finish`, the
