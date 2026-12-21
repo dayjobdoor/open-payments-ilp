@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { generateEd25519KeyPair } from "../../src/http-signatures/index";
 import {
   createAuthenticatedClient,
@@ -147,6 +147,16 @@ describe("what is retried", () => {
 
   it("retries a timed-out attempt, each with its own timeout", async () => {
     const signals: AbortSignal[] = [];
+    const deadlines: AbortController[] = [];
+
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const deadline = new AbortController();
+      deadlines.push(deadline);
+
+      return deadline.signal;
+    });
+
+    onTestFinished(() => timeout.mockRestore());
 
     const fetch: typeof globalThis.fetch = (_input, init) => {
       const signal = init?.signal;
@@ -158,15 +168,15 @@ describe("what is retried", () => {
 
       return new Promise((_resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason));
+        deadlines[0]?.abort(new DOMException("The operation timed out.", "TimeoutError"));
       });
     };
 
-    // Generous: the deadline also covers the second attempt's body read, which a loaded machine can stall for a few
-    // milliseconds. A third attempt would not hide that, so it must not be allowed to happen.
     const client = createUnauthenticatedClient({ fetch, requestTimeoutMs: 200, retry: instant().retry });
 
     expect((await Effect.runPromise(getWallet(client))).assetCode).toBe("USD");
     expect(signals).toHaveLength(2);
+    expect(timeout.mock.calls).toEqual([[200], [200]]);
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]).not.toBe(signals[0]);
   });

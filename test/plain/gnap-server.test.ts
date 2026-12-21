@@ -150,7 +150,10 @@ describe("plain gnap server", () => {
         userId: "u1",
       }),
     ).toHaveProperty("redirect");
-    await expect(server.getInteraction({ interactId: "nope", nonce: "nope" })).rejects.toBeInstanceOf(GnapRouteError);
+    const unknown = await server.getInteraction({ interactId: "nope", nonce: "nope" }).catch((error) => error);
+
+    expect(unknown).toBeInstanceOf(GnapRouteError);
+    expect(unknown).toMatchObject({ status: 404, code: "unknown_interaction" });
   });
 
   it("lets a signed-in user decide only in the browser that opened the interaction: the facade keeps the binding", async () => {
@@ -173,9 +176,10 @@ describe("plain gnap server", () => {
     const decision = { interactId, nonce, choice: "accept", userId: "u1" };
 
     await expect(server.decideInteraction(decision)).rejects.toMatchObject({ status: 403, code: "request_denied" });
-    await expect(server.decideInteraction({ ...decision, binding: "not-the-secret" })).rejects.toBeInstanceOf(
-      GnapRouteError,
-    );
+    await expect(server.decideInteraction({ ...decision, binding: "not-the-secret" })).rejects.toMatchObject({
+      status: 403,
+      code: "request_denied",
+    });
     await expect(server.decideInteraction({ ...decision, binding })).resolves.toHaveProperty("redirect");
 
     const finish = await server.route(
@@ -236,7 +240,10 @@ describe("plain gnap server", () => {
     const keys = fetchClientKeys(async () => Response.json({ keys: [publicJwk] }));
 
     expect(await keys("https://wallet.example/alice")).toHaveLength(1);
-    await expect(keys("http://127.0.0.1/alice")).rejects.toBeInstanceOf(HttpSignatureError);
+    const error = await keys("http://127.0.0.1/alice").catch((cause) => cause);
+
+    expect(error).toBeInstanceOf(HttpSignatureError);
+    expect(error).toMatchObject({ reason: "unknown-key" });
   });
 });
 

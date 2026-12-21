@@ -26,9 +26,23 @@ describe("OpenAPI response check (the harness is not vacuous)", () => {
     ).rejects.toThrow(/violates/);
   });
 
-  it("rejects an undocumented status", async () => {
-    await expect(expectConformsToSpec(request, "/continue/x", new Response(null, { status: 418 }))).rejects.toThrow(
-      /418 violates .*unknown status code/,
-    );
+  // One per document and mount: a pattern that stops matching would skip the check of every response of its route.
+  it.each([
+    ["POST", "/"],
+    ["POST", "/continue/x"],
+    ["DELETE", "/token/x"],
+    ["GET", "/interact/x/y"],
+    ["GET", "/interact/x/y/finish"],
+    ["GET", "/grant/x/y"],
+    ["POST", "/grant/x/y/accept"],
+    ["POST", "/introspect"],
+  ])("rejects an undocumented status of %s %s", async (method, path) => {
+    await expect(
+      expectConformsToSpec(
+        new Request(`https://as.test/gnap${path}`, { method }),
+        path,
+        new Response(null, { status: 418 }),
+      ),
+    ).rejects.toThrow(/418 violates .*unknown status code/);
   });
 });

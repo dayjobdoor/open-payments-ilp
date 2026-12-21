@@ -228,7 +228,7 @@ describe("multi-tenant interaction", () => {
     expect(back.searchParams.get("hash")).not.toBe(await expected(h.baseUrl));
   });
 
-  it("continues, rotates and revokes without a tenant segment", async () => {
+  it("continues without a tenant segment", async () => {
     const h = await harness();
     const pending = await pendingOf(h, "alpha");
     const { cookie } = await browserStart(h, pending);

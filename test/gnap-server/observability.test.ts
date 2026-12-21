@@ -5,7 +5,6 @@ import * as Fiber from "effect/Fiber";
 import { describe, expect, it } from "vite-plus/test";
 import { HttpSignatureError, signRequest } from "../../src/http-signatures/index";
 import { fetchClientKeys, memoryGnapStore, type GnapServerConfig } from "../../src/gnap/server/index";
-import { readCapped } from "../../src/internal/http";
 import { traced } from "../support/tracing";
 import {
   BASE_URL,
@@ -243,39 +242,6 @@ describe("interrupting a request", () => {
     await Effect.runPromise(Fiber.interrupt(fiber));
 
     expect(cancelled).toBe(true);
-  });
-});
-
-describe("readCapped with a signal", () => {
-  const stalled = () => {
-    const state = { cancelled: false };
-
-    const body = new ReadableStream<Uint8Array>({
-      pull: () => new Promise<void>(() => undefined),
-      cancel: () => {
-        state.cancelled = true;
-      },
-    });
-
-    return { body, state };
-  };
-
-  it("rejects with the signal's reason and cancels the stream when aborted mid-read", async () => {
-    const { body, state } = stalled();
-    const controller = new AbortController();
-    const reading = readCapped(body, 1024, controller.signal);
-
-    controller.abort(new Error("gone"));
-
-    await expect(reading).rejects.toThrow("gone");
-    expect(state.cancelled).toBe(true);
-  });
-
-  it("rejects without reading when the signal is already aborted", async () => {
-    const { body, state } = stalled();
-
-    await expect(readCapped(body, 1024, AbortSignal.abort(new Error("early")))).rejects.toThrow("early");
-    expect(state.cancelled).toBe(true);
   });
 });
 

@@ -353,6 +353,8 @@ describe("payment flow", () => {
     expect(forged).toMatchObject({ reason: "interaction-hash-mismatch" });
     expect(stale).toMatchObject({ reason: "invalid-pending" });
     expect(payment.debitAmount).toEqual(usd("500"));
-    await expect(plain.startPayment({ ...client }, input)).rejects.toThrow(TypeError);
+    await expect(plain.startPayment({ ...client }, input)).rejects.toThrow(
+      new TypeError("Pass a client made by createAuthenticatedClient of this entry"),
+    );
   });
 });

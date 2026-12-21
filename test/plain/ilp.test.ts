@@ -12,7 +12,6 @@ import {
   isFulfill,
   isReject,
   postPrepare,
-  IlpHttpError,
   serializeIlpFulfill,
   serializeIlpPrepare,
   serializeIlpReject,
@@ -84,7 +83,10 @@ describe("plain ilp async helpers", () => {
   });
 
   it("rejects with IlpCodecError for a fulfillment of the wrong length", async () => {
-    await expect(conditionFromFulfillment(new Uint8Array(5))).rejects.toBeInstanceOf(IlpCodecError);
+    await expect(conditionFromFulfillment(new Uint8Array(5))).rejects.toMatchObject({
+      _tag: "IlpCodecError",
+      reason: "invalid-field",
+    });
   });
 
   it("posts a Prepare and resolves with the reply bytes; failures reject with IlpHttpError", async () => {
@@ -107,7 +109,7 @@ describe("plain ilp async helpers", () => {
         url: "https://peer.test/ilp",
         fetch: async () => new Response("nope", { status: 500 }),
       }),
-    ).rejects.toBeInstanceOf(IlpHttpError);
+    ).rejects.toMatchObject({ _tag: "IlpHttpError", reason: "status", status: 500 });
   });
 });
 

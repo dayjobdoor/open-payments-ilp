@@ -14,6 +14,7 @@ import {
   serveIldcp,
   type IldcpResponse,
 } from "../../src/ildcp";
+import { reasonOf } from "../support/result";
 
 const FAR_FUTURE = new Date(Date.UTC(2099, 0, 1));
 
@@ -67,7 +68,6 @@ describe("IL-DCP request codec matches ilp-protocol-ildcp", () => {
       amount: "0",
       expiresAt: FAR_FUTURE,
       data: Buffer.alloc(0),
-      executionCondition: Buffer.from(Reference.serializeIldcpRequest({ expiresAt: FAR_FUTURE }).subarray(0, 0)),
     };
 
     const elsewhere = IlpPacket.serializeIlpPrepare({
@@ -83,8 +83,8 @@ describe("IL-DCP request codec matches ilp-protocol-ildcp", () => {
       executionCondition: Buffer.alloc(32),
     });
 
-    expect(Result.isFailure(deserializeIldcpRequest(elsewhere))).toBe(true);
-    expect(Result.isFailure(deserializeIldcpRequest(wrongCondition))).toBe(true);
+    expect(reasonOf(deserializeIldcpRequest(elsewhere))).toBe("invalid-field");
+    expect(reasonOf(deserializeIldcpRequest(wrongCondition))).toBe("invalid-field");
   });
 });
 
@@ -102,10 +102,11 @@ describe("IL-DCP response codec matches ilp-protocol-ildcp", () => {
   );
 
   it("refuses an invalid address or an out-of-range scale", () => {
-    expect(Result.isFailure(serializeIldcpResponse({ ...responses[0]!, clientAddress: "nope" }))).toBe(true);
-    expect(Result.isFailure(serializeIldcpResponse({ ...responses[0]!, assetScale: 256 }))).toBe(true);
-    expect(Result.isFailure(serializeIldcpResponse({ ...responses[0]!, assetScale: -1 }))).toBe(true);
-    expect(Result.isFailure(serializeIldcpResponse({ ...responses[0]!, assetScale: 1.5 }))).toBe(true);
+    expect(reasonOf(serializeIldcpResponse({ ...responses[0]!, clientAddress: "nope" }))).toBe("invalid-address");
+
+    for (const assetScale of [256, -1, 1.5]) {
+      expect(reasonOf(serializeIldcpResponse({ ...responses[0]!, assetScale }))).toBe("out-of-range");
+    }
   });
 
   it("rejects a Fulfill whose fulfillment is not all zero, and truncated data", () => {
@@ -116,8 +117,8 @@ describe("IL-DCP response codec matches ilp-protocol-ildcp", () => {
 
     const truncated = serializeFulfill({ fulfillment: new Uint8Array(32), data: Uint8Array.of(2, 0x67) });
 
-    expect(Result.isFailure(deserializeIldcpResponse(Result.getOrThrow(wrongFulfillment)))).toBe(true);
-    expect(Result.isFailure(deserializeIldcpResponse(Result.getOrThrow(truncated)))).toBe(true);
+    expect(reasonOf(deserializeIldcpResponse(Result.getOrThrow(wrongFulfillment)))).toBe("invalid-field");
+    expect(reasonOf(deserializeIldcpResponse(Result.getOrThrow(truncated)))).toBe("truncated");
   });
 });
 
@@ -241,7 +242,7 @@ describe("fetchIldcp", () => {
     expect(Result.getOrThrow(deserializeIldcpRequest(sent!)).expiresAt).toEqual(new Date(NOW.getTime() + 30_000));
   });
 
-  it("honours ttlMs and reads the clock once per call", async () => {
+  it("honours ttlMs", async () => {
     let sent: Uint8Array | undefined;
 
     await run(
@@ -305,11 +306,11 @@ describe("fetchIldcp", () => {
     expect(result).toEqual(Result.fail("link down"));
   });
 
-  it("fails with IlpCodecError when ttlMs makes the expiry unrepresentable", async () => {
+  it("sends nothing and fails with invalid-timestamp when ttlMs makes the expiry unrepresentable", async () => {
     const result = await run(
-      fetchIldcp(() => Effect.succeed(Uint8Array.of()), { clock, ttlMs: Number.POSITIVE_INFINITY }),
+      fetchIldcp(() => Effect.fail("sent" as const), { clock, ttlMs: Number.POSITIVE_INFINITY }),
     );
 
-    expect(result).toMatchObject({ failure: { _tag: "IlpCodecError" } });
+    expect(result).toMatchObject({ failure: { _tag: "IlpCodecError", reason: "invalid-timestamp" } });
   });
 });

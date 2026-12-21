@@ -438,7 +438,7 @@ describe("ILP timestamp calendar rules", () => {
   it.each([
     ["a leap day in a year divisible by 4", "20240229235959999"],
     ["a leap day in a year divisible by 400", "20000229000000000"],
-    ["the last day of every 31-day month", "20260131000000000"],
+    ["the last day of January", "20260131000000000"],
     ["a leap day in year 0000, which is divisible by 400", "00000229000000000"],
     ["the largest year", "99991231235959999"],
   ])("accepts %s", (_name, text) => {

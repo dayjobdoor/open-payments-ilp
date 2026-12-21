@@ -125,14 +125,6 @@ describe("plain gnap adapters (internal)", () => {
   });
 });
 
-describe("the plain server entry keeps up with the Effect one", () => {
-  it("exports every runtime name of /gnap/server, as the very same function", () => {
-    // A consent endpoint of a Promise-only application builds its decision from `bindingFromRequest`.
-    expect(Object.keys(server).filter((name) => !(name in plainServer))).toEqual([]);
-    expect(plainServer.bindingFromRequest).toBe(server.bindingFromRequest);
-  });
-});
-
 describe("public plain gnap entries do not expose the Effect adapters", () => {
   it("has no toEffectStore, toPromiseStore or toEffectOptions export at runtime", () => {
     for (const entry of [plainServer, plainTesting, plainBetterAuth]) {

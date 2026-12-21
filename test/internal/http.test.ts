@@ -77,10 +77,12 @@ describe("readCapped", () => {
     expect(cancelledWith).toBe(reason);
   });
 
-  it("rejects at once when the signal is already aborted", async () => {
+  it("rejects at once and cancels the stream when the signal is already aborted", async () => {
     const reason = new Error("already");
+    const { body, cancelled } = streamOf(Uint8Array.of(1));
 
-    await expect(readCapped(streamOf(Uint8Array.of(1)).body, 10, AbortSignal.abort(reason))).rejects.toBe(reason);
+    await expect(readCapped(body, 10, AbortSignal.abort(reason))).rejects.toBe(reason);
+    expect(cancelled()).toBe(true);
   });
 });
 
@@ -93,16 +95,17 @@ describe("bufferResponse", () => {
     return buffered;
   };
 
-  it("returns a plain Response with the same status, text and headers whose body can be read again", async () => {
+  it("returns a plain Response with the same status, text and headers (but those of the encoding) whose body can be read again", async () => {
     const original = new Response('{"a":1}', {
       status: 201,
       statusText: "Created",
-      headers: { "x-id": "7" },
+      headers: { "x-id": "7", "content-encoding": "gzip", "content-length": "3" },
     });
     const buffered = await read(original);
 
     expect(buffered.status).toBe(201);
     expect(buffered.statusText).toBe("Created");
+    expect([...buffered.headers.keys()]).toEqual(["content-type", "x-id"]);
     expect(buffered.headers.get("x-id")).toBe("7");
     expect(await buffered.json()).toEqual({ a: 1 });
   });

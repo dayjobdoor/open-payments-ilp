@@ -336,7 +336,7 @@ describe("oversize data is refused on read as well as on write", () => {
     ["Reject", rejectWith, deserializeReject],
   ];
 
-  it.each(cases)("a %s accepts %i bytes of data and refuses one more as out-of-range", (_name, build, parse) => {
+  it.each(cases)("a %s accepts the most bytes of data and refuses one more as out-of-range", (_name, build, parse) => {
     expect(reasonOf(parse(build(maxData)))).toBe("success");
     expect(reasonOf(parse(build(oversize)))).toBe("out-of-range");
   });

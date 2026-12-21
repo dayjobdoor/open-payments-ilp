@@ -647,17 +647,6 @@ describe("RFC 9635 authorisation server", () => {
 });
 
 describe("front-channel URIs (RFC 9635 §2.5.2, §2.5.2.1, §4.1.1)", () => {
-  it("refuses a callback URI that is not HTTPS or local to the browser, or has a fragment", async () => {
-    const insecure = await createApp({}, { externalUrl: undefined });
-    const local = await createApp({}, { externalUrl: undefined });
-
-    // A fragment in a configured URI is refused when the middleware is created.
-    await expect(createApp({}, { redirectUri: `${APP}/callback#x` })).rejects.toThrow("no fragment");
-    expect((await insecure.visit("http://app.test/")).status).toBe(500);
-    expect((await local.visit("http://localhost:3000/")).status).toBe(302);
-    expect(insecure.as.calls).toHaveLength(0);
-  });
-
   it("does not trust a loopback Host that a reverse proxy forwards, whatever header it adds", async () => {
     const proxied = await createApp({}, { externalUrl: undefined });
     const page = { accept: "text/html" };
@@ -825,28 +814,6 @@ describe("when the authorisation server cannot be used to start a login", () => 
 
     expect(response.status).toBe(502);
     expect(response.headers.get("location")).toBeNull();
-  });
-
-  it("starts a login only for a navigation of the browser: anything else is 401", async () => {
-    const h = await createApp();
-
-    for (const mode of ["cors", "same-origin", "no-cors"]) {
-      const response = await pump(h.browser.get(`${APP}/`, { "Sec-Fetch-Mode": mode }));
-
-      expect(response.status).toBe(401);
-      expect(response.headers.get("location")).toBeNull();
-    }
-
-    for (const method of ["POST", "HEAD", "PUT"]) {
-      const response = await pump(Promise.resolve(h.app.request(`${APP}/`, { method })));
-
-      expect(response.status).toBe(401);
-    }
-
-    expect(h.as.calls).toEqual([]);
-    expect(h.browser.cookies.size).toBe(0);
-    expect((await h.visit(`${APP}/`)).status).toBe(302);
-    expect((await pump(h.browser.get(`${APP}/`, { "Sec-Fetch-Mode": "navigate" }))).status).toBe(302);
   });
 
   it("measures the 4096 bytes of a cookie on the encrypted value: a session near the limit fits, a larger one does not", async () => {

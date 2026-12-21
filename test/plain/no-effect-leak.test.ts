@@ -17,24 +17,7 @@ import * as plainOpenPayments from "../../src/plain/open-payments";
 import * as plainStream from "../../src/plain/stream";
 import * as plainWebhooks from "../../src/plain/webhooks";
 import viteConfig from "../../vite.config";
-
-/**
- * Every `plain/*` entry point, under the name `vite.config.ts` packs it as (and `package.json` exports it as). Adding
- * an entry there without adding it here fails "covers every plain entry" below: the checks of this file run over this
- * object, so an entry that is not in it is not checked at all.
- */
-const plainEntries = {
-  "plain/better-auth": plainBetterAuth,
-  "plain/gnap": plainGnap,
-  "plain/gnap/server": plainGnapServer,
-  "plain/gnap/server/testing": plainGnapServerTesting,
-  "plain/http-signatures": plainHttpSignatures,
-  "plain/ildcp": plainIldcp,
-  "plain/ilp": plainIlp,
-  "plain/open-payments": plainOpenPayments,
-  "plain/stream": plainStream,
-  "plain/webhooks": plainWebhooks,
-} as const;
+import { plainEntries } from "./entries";
 
 type PlainEntries = typeof plainEntries;
 

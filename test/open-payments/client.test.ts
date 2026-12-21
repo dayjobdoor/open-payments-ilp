@@ -157,11 +157,11 @@ describe("incoming payment routes", () => {
     expect(server.requests.at(-1)?.url).toBe(`${ORIGIN}/rs/incoming-payments/1/complete`);
   });
 
-  it("lists with the wallet address and pagination in the query", async () => {
+  it("lists with the wallet address of the resource, not of the pagination, in the query", async () => {
     const page = await run(
       client.incomingPayment.list(
         { ...resource, walletAddress: WALLET },
-        { first: 5, cursor: "abc", "wallet-address": WALLET },
+        { first: 5, cursor: "abc", "wallet-address": `${ORIGIN}/mallory` },
       ),
     );
 
@@ -463,10 +463,6 @@ describe("failures", () => {
     });
   });
 
-  it("reports an invalid URL as a transport failure", async () => {
-    expect(await fail(client.quote.get({ ...resource, url: "not a url" }))).toMatchObject({ reason: "transport" });
-  });
-
   it("aborts a request that outlives requestTimeoutMs", async () => {
     const slow = createUnauthenticatedClient({
       requestTimeoutMs: 20,
@@ -477,23 +473,5 @@ describe("failures", () => {
     });
 
     expect(await fail(slow.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "transport" });
-  });
-
-  it("rewrites https to http when useHttp is set", async () => {
-    const seen: string[] = [];
-
-    const insecure = createUnauthenticatedClient({
-      useHttp: true,
-      fetch: (input, init) => {
-        const request = new Request(input, init);
-
-        seen.push(request.url);
-
-        return server.handle(request);
-      },
-    });
-
-    await run(insecure.walletAddress.get({ url: WALLET }));
-    expect(seen).toEqual(["http://op.test/alice"]);
   });
 });

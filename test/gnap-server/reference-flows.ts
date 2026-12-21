@@ -188,7 +188,7 @@ export function describeReferenceClient(name: string, start: () => Promise<Refer
       expect(isFinalizedGrantWithAccessToken(grant)).toBe(true);
     });
 
-    it("is refused with the GNAP error body when the owner rejects", async () => {
+    it("is sent back with grant_rejected when the owner rejects, and reads the GNAP error of an unknown interact_ref", async () => {
       const pending = await interactive();
 
       if (!isPendingGrant(pending)) throw new Error("expected a pending grant");

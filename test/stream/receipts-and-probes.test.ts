@@ -135,7 +135,10 @@ describe("STREAM receipts (RFC 39) interoperate with ilp-protocol-stream", () =>
       expect(error).toMatchObject({ reason: "invalid-key" });
     });
 
-    it("is not called for a receipt that is malformed or of another version", async () => {
+    it.each([
+      ["malformed", receipt.subarray(0, 57)],
+      ["of another version", Uint8Array.of(2, ...receipt.subarray(1))],
+    ])("is not called for a receipt that is %s", async (_what, refused) => {
       let calls = 0;
 
       const lookup = () => {
@@ -144,7 +147,7 @@ describe("STREAM receipts (RFC 39) interoperate with ilp-protocol-stream", () =>
         return secret;
       };
 
-      await failure(verifyStreamReceipt(receipt.subarray(0, 57), lookup));
+      expect(await failure(verifyStreamReceipt(refused, lookup))).toMatchObject({ reason: "invalid-receipt" });
       expect(calls).toBe(0);
     });
   });

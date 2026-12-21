@@ -19,7 +19,6 @@ import {
   generateStreamCredentials,
   generateStreamFulfillment,
   STREAM_ENCRYPTION_OVERHEAD,
-  StreamError,
   StreamFrameType,
   verifyStreamReceipt,
 } from "../../src/plain/stream";
@@ -83,7 +82,7 @@ describe("plain stream", () => {
 
     await expect(
       createStreamReply({ serverSecret: new Uint8Array(3), serverAddress: "g.x" }, prepare),
-    ).rejects.toBeInstanceOf(StreamError);
+    ).rejects.toMatchObject({ _tag: "StreamError", reason: "invalid-key" });
   });
 
   it("reads the payment tag of a destination", async () => {

@@ -117,7 +117,13 @@ if (url === undefined) {
       // The raw adapter skips the plugin's `user.delete.before` hook: only the foreign key can take the grants along.
       await context.adapter.delete({ model: "user", where: [{ field: "id", value: "owner" }] });
 
-      expect(await Effect.runPromise(store.findTokenWithGrant("valueHash", "v1"))).toBeNull();
+      const token = await context.adapter.findOne({
+        model: "gnapAccessToken",
+        where: [{ field: "valueHash", value: "v1" }],
+      });
+
+      expect(await Effect.runPromise(store.findGrant("id", "g1"))).toBeNull();
+      expect(token).toBeNull();
     });
   });
 }

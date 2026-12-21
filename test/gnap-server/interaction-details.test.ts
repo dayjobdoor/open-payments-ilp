@@ -38,14 +38,18 @@ describe("getInteraction", () => {
     expect(await details(h)).toMatchObject({ _tag: "Failure", failure: { status: 404, code: "unknown_interaction" } });
   });
 
-  it("answers 404 unknown_interaction for another nonce and for a revoked grant", async () => {
+  it.each([
+    ["another nonce", "PENDING", "another-nonce"],
+    ["a revoked grant", "REVOKED", SEED.nonce],
+  ] as const)("answers 404 unknown_interaction for %s", async (_name, state, nonce) => {
     const h = await createServerHarness({ unvalidated: true });
 
-    await seedGrant(h, { state: "REVOKED" });
+    await seedGrant(h, { state });
 
-    for (const attempt of [await details(h, "another-nonce"), await details(h)]) {
-      expect(attempt).toMatchObject({ _tag: "Failure", failure: { status: 404, code: "unknown_interaction" } });
-    }
+    expect(await details(h, nonce)).toMatchObject({
+      _tag: "Failure",
+      failure: { status: 404, code: "unknown_interaction" },
+    });
   });
 });
 

@@ -21,13 +21,14 @@ describe("plain webhooks", () => {
   it("rejects with WebhookError for a wrong secret or a changed body, and reports false from isValid", async () => {
     const header = await signWebhook(body, config);
 
-    await expect(verifyWebhookSignature(body, header, { ...config, secret: "other" })).rejects.toBeInstanceOf(
-      WebhookError,
-    );
-    await expect(verifyWebhookSignature({ ...body, id: "evt-2" }, header, config)).rejects.toBeInstanceOf(WebhookError);
-    await expect(verifyWebhookSignature(body, undefined, config)).rejects.toMatchObject({
+    await expect(verifyWebhookSignature(body, header, { ...config, secret: "other" })).rejects.toMatchObject({
       _tag: "WebhookError",
+      reason: "mismatch",
     });
+    await expect(verifyWebhookSignature({ ...body, id: "evt-2" }, header, config)).rejects.toMatchObject({
+      reason: "mismatch",
+    });
+    await expect(verifyWebhookSignature(body, undefined, config)).rejects.toMatchObject({ reason: "missing" });
     expect(await isValidWebhookSignature(body, header, { ...config, secret: "other" })).toBe(false);
   });
 

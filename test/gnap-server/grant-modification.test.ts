@@ -179,16 +179,16 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     const { pending } = await grantedIncoming(h);
 
     const refusals = [
-      { client: WALLET, access_token: { access: [quote] } },
-      { interact_ref: "x" },
-      { access_token: { access: [{ type: "quote", actions: ["nonsense"] }] } },
-      { access_token: { access: [quote], flags: ["bearer"] } },
-      { access_token: { access: [] } },
-      {},
-    ];
+      [{ client: WALLET, access_token: { access: [quote] } }, "client cannot be modified"],
+      [{ interact_ref: "x" }, "interact_ref cannot be part of a modification"],
+      [{ access_token: { access: [{ type: "quote", actions: ["nonsense"] }] } }, "invalid access item"],
+      [{ access_token: { access: [quote], flags: ["bearer"] } }, "invalid access token flags"],
+      [{ access_token: { access: [] } }, "subject or access_token required"],
+      [{}, "nothing to modify"],
+    ] as const;
 
-    for (const body of refusals) {
-      expect((await patch(h, pending, body)).status).toBe(400);
+    for (const [body, description] of refusals) {
+      expect(await errorOf(await patch(h, pending, body))).toMatchObject({ status: 400, description });
     }
   });
 

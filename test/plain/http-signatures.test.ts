@@ -99,9 +99,10 @@ describe("plain http-signatures", () => {
     const signed = await signRequest(request(), { keyId: "k1", privateKey });
     const tampered = new Request(signed, { method: "POST", body: JSON.stringify({ a: 2 }) });
 
-    await expect(verifyRequest(tampered, { ...verifyOptions, resolveKey: () => publicJwk })).rejects.toBeInstanceOf(
-      HttpSignatureError,
-    );
+    await expect(verifyRequest(tampered, { ...verifyOptions, resolveKey: () => publicJwk })).rejects.toMatchObject({
+      _tag: "HttpSignatureError",
+      reason: "digest-mismatch",
+    });
   });
 
   it("checks content digests", async () => {
@@ -109,9 +110,10 @@ describe("plain http-signatures", () => {
     const header = await createContentDigest(body);
 
     await expect(verifyContentDigest(header, body)).resolves.toBeUndefined();
-    await expect(verifyContentDigest(header, new TextEncoder().encode("world"))).rejects.toBeInstanceOf(
-      HttpSignatureError,
-    );
+    await expect(verifyContentDigest(header, new TextEncoder().encode("world"))).rejects.toMatchObject({
+      _tag: "HttpSignatureError",
+      reason: "digest-mismatch",
+    });
   });
 
   it("imports a private key given as CryptoKey, JWK or PEM", async () => {

@@ -601,7 +601,27 @@ describe("multi-tenant mode", () => {
 
     for (let index = 0; index < 22; index += 1) statuses.push((await request()).status);
 
+    expect(statuses.slice(0, 20)).not.toContain(429);
     expect(statuses.slice(20)).toEqual([429, 429]);
+  });
+
+  it("does not count introspection, which shares the path shape of a tenant, as grant requests", async () => {
+    const h = await createHarness({
+      tenants,
+      introspection: { authorize: () => Effect.succeed(true) },
+      auth: { rateLimit: { enabled: true, storage: "memory" } },
+    });
+
+    for (let index = 0; index < 22; index += 1) {
+      const response = await h.auth.handler(
+        new Request(`${h.grantUrl}/introspect`, {
+          ...json("POST", { access_token: "unknown" }),
+          headers: { "x-forwarded-for": "203.0.113.24", "content-type": "application/json" },
+        }),
+      );
+
+      expect(response.status).toBe(200);
+    }
   });
 
   it("serves the identity provider routes with `tenants` and no top-level secret, each tenant with its own", async () => {

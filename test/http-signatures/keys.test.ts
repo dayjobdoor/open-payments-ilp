@@ -44,7 +44,8 @@ describe("importEd25519PrivateKeyPem", () => {
         .privateKey.export({ format: "pem", type: "pkcs8" })
         .toString(),
     ],
-    ["a corrupted body", pem.replace(/[A-Z]/, "!")],
+    ["a body that is not base64", pem.replace(/\n[A-Za-z0-9]/, "\n!")],
+    ["a body cut short", pem.replace(/\n[A-Za-z0-9]{8}/, "\n")],
   ])("rejects %s as malformed", async (_name, text) => {
     expect((await run(Effect.flip(importEd25519PrivateKeyPem(text)))).reason).toBe("malformed");
   });

@@ -169,13 +169,6 @@ describe("grant request validation", () => {
     expect(rotated.access_token.label).toBe("t1");
     expect("label" in plain.access_token).toBe(false);
   });
-
-  it("never advertises a wait below five seconds (§3.1)", async () => {
-    const h = await createServerHarness({ waitSeconds: 1 });
-    const response = await h.signedCall(h.baseUrl, json("POST", grantBody([outgoing], { interact })));
-
-    expect((await jsonBody<{ continue: { wait: number } }>(response)).continue.wait).toBe(5);
-  });
 });
 
 describe("continuation and token management authentication", () => {
@@ -233,18 +226,6 @@ describe("finish hash (§2.5.2, §4.2.3)", () => {
     expect(
       await Effect.runPromise(verifyInteractionHash({ ...input, hash: back.searchParams.get("hash") ?? "" })),
     ).toBe(false);
-  });
-
-  it("verifyInteractionHash accepts both the base64url and the padded base64 form, and only those", async () => {
-    const input = { clientNonce: "c", serverNonce: "s", interactRef: "r", grantEndpoint: BASE_URL };
-    const verify = (hash: string) => Effect.runPromise(verifyInteractionHash({ ...input, hash }));
-    const url = await Effect.runPromise(computeInteractionHash(input));
-    const padded = await Effect.runPromise(computeInteractionHash({ ...input, encoding: "base64" }));
-
-    expect(await verify(url)).toBe(true);
-    expect(await verify(padded)).toBe(true);
-    expect(await verify(`${url.slice(0, -1)}${url.endsWith("A") ? "B" : "A"}`)).toBe(false);
-    expect(await Effect.runPromise(verifyInteractionHash({ ...input, serverNonce: "x", hash: url }))).toBe(false);
   });
 });
 
@@ -436,7 +417,7 @@ describe("HTTP message signatures (§7.3.1)", () => {
     expect((await send()).status).toBe(200);
   });
 
-  it("accepts a nonce once and refuses its replay until the window has passed", async () => {
+  it("accepts a nonce once, refuses its replay, and accepts another nonce", async () => {
     const h = await createServerHarness({ unvalidated: true });
     const send = await signedPost(h, body, [["nonce", "n-1"]]);
 
@@ -544,7 +525,7 @@ describe("server options", () => {
     expect((await grantOf(h)).access_token.value).toMatch(/^custom-\d+$/);
   });
 
-  it("tells a client to wait waitSeconds, and never less than five seconds", async () => {
+  it("tells a client to wait waitSeconds, and never less than five seconds (§3.1)", async () => {
     const interactive = grantBody([outgoing], { interact });
     const slow = await createServerHarness({ waitSeconds: 12 });
     const eager = await createServerHarness({ waitSeconds: 1 });

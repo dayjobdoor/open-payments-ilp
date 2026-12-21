@@ -13,6 +13,7 @@ import {
   json,
   jsonBody,
   outgoing,
+  WALLET,
   withToken,
 } from "./support";
 
@@ -107,6 +108,18 @@ describe("a policy.requiresInteraction that does not answer with a boolean", () 
     const asked = await h.signedCall(h.baseUrl, json("POST", grantBody([incoming], { interact })));
 
     expect(await jsonBody(asked)).toHaveProperty("interact.redirect");
+  });
+
+  it("does not let a policy that answers false release a subject without the owner's consent", async () => {
+    const { h } = await policyHarness();
+    const subject = { sub_ids: [{ format: "uri", id: "https://wallet.test/alice" }] };
+    const response = await h.signedCall(h.baseUrl, json("POST", { client: WALLET, subject, interact }));
+
+    expect(await errorOf(response)).toEqual({
+      status: 400,
+      code: "invalid_request",
+      description: "subject requires interaction",
+    });
   });
 
   it("lets a policy that answers false grant at once", async () => {

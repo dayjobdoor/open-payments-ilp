@@ -263,7 +263,7 @@ describe("validateOutgoingPaymentReceiver", () => {
     expect(validateOutgoingPaymentReceiver(access, "https://allowed.example/incoming")).toBe(true);
   });
 
-  it("returns true when receiver is prefix of limit (with trailing slash)", () => {
+  it("returns true when the limit is a prefix of the receiver (with trailing slash)", () => {
     const access = [
       {
         type: "outgoing-payment",
@@ -275,7 +275,7 @@ describe("validateOutgoingPaymentReceiver", () => {
     expect(validateOutgoingPaymentReceiver(access, "https://allowed.example/incoming-payments/abc")).toBe(true);
   });
 
-  it("returns true when receiver is prefix of limit (no trailing slash)", () => {
+  it("returns true when the limit is a prefix of the receiver (no trailing slash)", () => {
     const access = [
       {
         type: "outgoing-payment",

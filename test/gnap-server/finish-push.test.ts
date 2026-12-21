@@ -153,7 +153,11 @@ describe("interact.finish.method push (RFC 9635 §4.2.2)", () => {
     up = true;
     await browserFinish(h, pending, cookie);
 
+    const first = client.pushes[0]?.init?.body;
+
     expect(answers).toEqual([503, 204]);
+    expect(first).toContain("interact_ref");
+    expect(client.pushes[1]?.init?.body).toEqual(first);
   });
 
   it("does not push again for a browser that is not the bound one", async () => {
@@ -327,8 +331,10 @@ describe("interact.finish.method push (RFC 9635 §4.2.2)", () => {
     ).toEqual({ status: 501, code: "invalid_request", description: "finish method push not supported" });
 
     const pending = await startGrant(h);
+    const { cookie } = await browserStart(h, pending);
 
     expect((await idp(h, pending, "accept")).status).toBe(202);
+    expect((await browserFinish(h, pending, cookie)).headers.get("location")).toContain("interact_ref=");
   });
 
   it("cannot be polled: a push client waits for the push, as a redirect client waits for the redirect", async () => {

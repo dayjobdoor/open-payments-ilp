@@ -133,8 +133,11 @@ describe("interactive flow with the identity provider back channel", () => {
 
     expect(finish.headers.get("location")).toBe(`${FINISH_URI}?result=grant_rejected`);
 
+    // The redirect does not reveal the `interact_ref`; the grant is refused even to a client that has it.
+    const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
+
     h.clock.advance(6);
-    expect(await errorOf(await continueWith(h, pending, { interact_ref: "x" }))).toMatchObject({
+    expect(await errorOf(await continueWith(h, pending, { interact_ref: stored?.interactRef }))).toMatchObject({
       status: 404,
       code: "invalid_continuation",
     });

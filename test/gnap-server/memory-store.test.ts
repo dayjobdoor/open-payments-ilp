@@ -24,7 +24,9 @@ describe("memoryGnapStore", () => {
     // This claim sweeps, with the first 600 expired.
     expect(await claim("fresh", now + 1000, now + 20)).toBe(true);
 
-    expect(await claim("n700", now + 2000, now + 20)).toBe(false);
+    for (let index = 600; index < 1500; index += 1) {
+      expect(await claim(`n${index}`, now + 2000, now + 20)).toBe(false);
+    }
     expect(await claim("fresh", now + 2000, now + 20)).toBe(false);
     expect(await claim("n1", now + 2000, now + 20)).toBe(true);
   });

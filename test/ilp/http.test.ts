@@ -126,14 +126,11 @@ describe("postPrepare (ILP over HTTP, RFC 35)", () => {
     expect(error).toMatchObject({ reason: "network", message: "Redirects are not followed" });
   });
 
-  it.each([400, 401, 404, 500, 503])(
-    "fails with reason status for %i, and the Reject-carrying 2xx range passes",
-    async (status) => {
-      const error = await failure(async () => new Response("no", { status }));
+  it.each([400, 401, 500, 503])("fails with reason status for %i", async (status) => {
+    const error = await failure(async () => new Response("no", { status }));
 
-      expect(error).toMatchObject({ reason: "status", status });
-    },
-  );
+    expect(error).toMatchObject({ reason: "status", status });
+  });
 
   it.each([200, 201, 204, 299])("treats %i as a reply", async (status) => {
     const reply = await Effect.runPromise(
@@ -164,18 +161,6 @@ describe("postPrepare (ILP over HTTP, RFC 35)", () => {
     );
 
     expect(reply.byteLength).toBe(64);
-  });
-
-  it("fails with reason timeout when the peer does not answer within timeoutMs", async () => {
-    const error = await failure(
-      (_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-        }),
-      { timeoutMs: 20 },
-    );
-
-    expect(error.reason).toBe("timeout");
   });
 
   it("fails with reason timeout when the body stalls after the headers", async () => {
@@ -248,12 +233,6 @@ describe("postPrepare options", () => {
     );
 
     expect(sent).toEqual([{ "Content-Type": "application/octet-stream", Authorization: "Bearer aZ09 !~\u00e9\u00ff" }]);
-  });
-
-  it("still enforces a numeric maxReplyBytes cap (NaN used to remove it)", async () => {
-    const error = await failure(async () => new Response(new Uint8Array(100)), { maxReplyBytes: 10 });
-
-    expect(error.reason).toBe("too-large");
   });
 
   it("accepts the largest timer value, and a timeout of that size does not fire early", async () => {

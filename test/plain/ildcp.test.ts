@@ -71,7 +71,10 @@ describe("plain ildcp", () => {
   });
 
   it("throws IlpCodecError when the connector answers with garbage", async () => {
-    await expect(fetchIldcp(async () => new Uint8Array([9, 9]))).rejects.toBeInstanceOf(IlpCodecError);
+    await expect(fetchIldcp(async () => new Uint8Array([9, 9]))).rejects.toMatchObject({
+      _tag: "IlpCodecError",
+      reason: "invalid-type",
+    });
     await expect(
       fetchIldcp(async () =>
         Result.getOrThrow(serializeFulfill({ fulfillment: new Uint8Array(32).fill(1), data: new Uint8Array(0) })),
