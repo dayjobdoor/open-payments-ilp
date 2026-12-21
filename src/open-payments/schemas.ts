@@ -229,6 +229,8 @@ export const accessItem: Schema.Codec<AccessItem> = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("quote"),
     actions: mutableArray(Schema.Literals(["create", "read", "read-all"])),
+    // Not in `access-quote`, but Rafiki's `QuoteRequest` takes it and returns it with the token.
+    identifier: Schema.optionalKey(Schema.String),
   }),
 ]);
 

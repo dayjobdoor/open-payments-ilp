@@ -6,7 +6,7 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import type { AccessItem } from "../../src/gnap/index";
-import { WALLET, amount, createServerHarness, seedGrant, seedToken } from "./support";
+import { WALLET, amount, createServerHarness, grantBody, json, jsonBody, seedGrant, seedToken } from "./support";
 
 const identifier = WALLET;
 
@@ -121,6 +121,33 @@ describe("introspection matches requested access as Rafiki does", () => {
     );
 
     expect(answer).toMatchObject({ access: [wide, wide] });
+  });
+
+  // Rafiki's `QuoteRequest` takes an `identifier` (`auth/src/access/types.ts`) and stores it like any other item
+  // (`grant/service.test.ts` creates quote grants with one); the spec's `access-quote` does not list the member.
+  it("keeps the identifier of a quote item: granted, returned with the token, and compared over the wire", async () => {
+    const h = await createServerHarness({ introspection: { authorize: () => Effect.succeed(true) } });
+    const quote = { type: "quote", actions: ["create", "read"], identifier: WALLET };
+    const granted = await h.signedCall(h.baseUrl, json("POST", grantBody([quote])));
+    const body = await jsonBody<{ access_token: { value: string; access: unknown[] } }>(granted);
+
+    expect(granted.status).toBe(200);
+    expect(body.access_token.access).toEqual([quote]);
+
+    const introspect = async (identifier: string) => {
+      const requested = { type: "quote", actions: ["create"], identifier };
+      const response = await h.call(
+        new Request(
+          `${h.baseUrl}/introspect`,
+          json("POST", { access_token: body.access_token.value, access: [requested] }),
+        ),
+      );
+
+      return jsonBody<{ active: boolean; access?: unknown[] }>(response);
+    };
+
+    expect(await introspect(WALLET)).toMatchObject({ active: true, access: [quote] });
+    expect(await introspect(`${WALLET}x`)).toMatchObject({ active: true, access: [] });
   });
 
   it("reports no access for an empty request", async () => {

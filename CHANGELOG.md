@@ -3,6 +3,12 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
+## Unreleased
+
+- `/gnap/server`: a `quote` access item may carry an `identifier`, as in Rafiki: it is stored, returned with the access
+  token and compared by introspection. It was refused (`400 invalid_request`), and a wire introspection request
+  dropped it, so a quote item naming another wallet address matched.
+
 ## 0.1.0-beta.4 (2026-12-23)
 
 - `/hono`: a `grantEndpoint` with credentials (`https://user:pass@...`), fixed or per request, is refused (`500`), as
