@@ -3,7 +3,7 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## Unreleased
+## 0.1.0-beta.5 (2026-12-24)
 
 - `/gnap/server`: a `quote` access item may carry an `identifier`, as in Rafiki: it is stored, returned with the access
   token and compared by introspection. It was refused (`400 invalid_request`), and a wire introspection request
