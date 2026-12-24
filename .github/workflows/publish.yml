@@ -80,7 +80,7 @@ jobs:
           bun-version: 1.4.4
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.22.0
+          node-version: 26.15.1
           package-manager-cache: false
       - run: bun install --frozen-lockfile
       - run: bunx vp fmt --check
@@ -121,10 +121,10 @@ jobs:
           path: pack
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.22.0
+          node-version: 26.15.1
           registry-url: https://registry.npmjs.org
           package-manager-cache: false # never cache in a release build
-      # Trusted publishing needs npm >= 11.5.1 (npm trust / stage publish: >= 11.15); Node 24 may bundle an older one.
+      # Trusted publishing needs npm >= 11.5.1 (npm trust / stage publish: >= 11.15); pinned, not whatever the Node release bundles.
       - run: npm install -g npm@11.21.1
       - name: Publish
         env:
