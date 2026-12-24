@@ -166,10 +166,6 @@ const parseAccessItems = (token: TokenBody) =>
         return yield* fail(400, "invalid_request", "invalid receiver limit");
       }
 
-      if (itemNeedsInteraction(parsed) && (!("identifier" in parsed) || !parsed.identifier)) {
-        return yield* fail(400, "invalid_request", "access identifier required");
-      }
-
       access.push(withoutPinMaterial(parsed));
     }
 
@@ -303,7 +299,22 @@ const requireRules = (core: Core, request: GnapGrantRequest, tenant: TenantConfi
   Effect.gen(function* () {
     // Only an explicit `false` skips the owner: a policy that forgets to return (`undefined`) or answers with a
     // Promise must not decide to grant access without consent.
-    const interactive = (core.config.policy?.requiresInteraction ?? defaultRequiresInteraction)(request) !== false;
+    const requiresInteraction = core.config.policy?.requiresInteraction ?? defaultRequiresInteraction;
+    const interactive = requiresInteraction(request) !== false;
+
+    // Rafiki's `canSkipInteraction`: an item that cannot skip the owner on its own needs an identifier. Asked of the
+    // policy item by item, so the configured rule decides (Rafiki stops at the first such item; every one is checked here).
+    const needsIdentifier = (item: AccessItem): boolean =>
+      (!("identifier" in item) || !item.identifier) &&
+      requiresInteraction({
+        client: request.client,
+        access: [item],
+        ...(request.interact !== undefined && { interact: request.interact }),
+      }) !== false;
+
+    if (interactive && request.access.some(needsIdentifier)) {
+      return yield* fail(400, "invalid_request", "access identifier required");
+    }
 
     if (interactive) {
       if (!canInteract) return yield* fail(400, "invalid_request", "missing required request field 'interact'");

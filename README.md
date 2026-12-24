@@ -458,7 +458,7 @@ owner's decision, both for a consent page that authenticates the owner itself; `
 URL to send the browser to. `introspectToken(accessToken, access?)` is the in-process introspection (not tenant-scoped; an active answer also
 carries the grant's `tenantId` and `grantAccess`; on the wire an active answer has `tenant_id` unless the server is single-tenant). The wire
 behaviour is Rafiki's: subjects, `outgoing-payment` and `list-all` access need interaction (`policy.requiresInteraction`
-replaces that; the default is exported as `defaultRequiresInteraction`), the finish `hash` is padded base64 (`finishHashEncoding: "base64url"` for RFC 9635), accepting or
+replaces that; the default is exported as `defaultRequiresInteraction`; an item without `identifier` that the policy, asked about it alone, does not let skip consent is `400 access identifier required`), the finish `hash` is padded base64 (`finishHashEncoding: "base64url"` for RFC 9635), accepting or
 rejecting only records the decision and the grant is approved (or rejected) when the browser reaches `/finish`, the
 continue token is not rotated, a grant without interaction is `APPROVED` (so polling it issues a token), introspection
 without `access` reports none, and requests over 64 KiB (`maxBodyBytes`) get `413`.

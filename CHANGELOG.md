@@ -8,6 +8,10 @@ releases may contain breaking changes.
 - `/gnap/server`: a `quote` access item may carry an `identifier`, as in Rafiki: it is stored, returned with the access
   token and compared by introspection. It was refused (`400 invalid_request`), and a wire introspection request
   dropped it, so a quote item naming another wallet address matched.
+- `/gnap/server`: whether an access item needs an `identifier` follows `policy.requiresInteraction`, asked about the
+  item alone, as Rafiki's interaction flags decide it: a policy that asks consent for `incoming-payment` or `quote`
+  access now requires their identifier, one that waives it for `list-all` no longer does. The default policy's outcome
+  is unchanged. The check now runs after the signature check.
 - `/gnap/server`: a `subject` whose `sub_ids[0].id` is not a URL is refused at grant creation and modification
   (`400 invalid_request`, `subject id must be a valid https url`, Rafiki's check and wording; any URL passes, as there).
 - `/gnap/server`: a client key set (`{wallet}/jwks.json`) with a member that is not an Ed25519 JWK (another key type,

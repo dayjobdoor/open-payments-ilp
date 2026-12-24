@@ -96,8 +96,9 @@ describe("a policy.requiresInteraction that does not answer with a boolean", () 
   ])("needs the owner's consent when it answers %s", async (_name, answer) => {
     const h = await createServerHarness({ policy: { requiresInteraction: notABoolean(answer) }, unvalidated: true });
 
-    // The request alone would be granted at once (plain incoming-payment access).
-    const bare = await h.signedCall(h.baseUrl, json("POST", grantBody([incoming])));
+    // The request alone would be granted at once (plain incoming-payment access). With consent it needs an identifier.
+    const owned = { ...incoming, identifier: WALLET };
+    const bare = await h.signedCall(h.baseUrl, json("POST", grantBody([owned])));
 
     expect(await errorOf(bare)).toMatchObject({
       status: 400,
@@ -105,9 +106,13 @@ describe("a policy.requiresInteraction that does not answer with a boolean", () 
       description: "missing required request field 'interact'",
     });
 
-    const asked = await h.signedCall(h.baseUrl, json("POST", grantBody([incoming], { interact })));
+    const asked = await h.signedCall(h.baseUrl, json("POST", grantBody([owned], { interact })));
 
     expect(await jsonBody(asked)).toHaveProperty("interact.redirect");
+
+    const anonymous = await h.signedCall(h.baseUrl, json("POST", grantBody([incoming], { interact })));
+
+    expect((await errorOf(anonymous)).description).toBe("access identifier required");
   });
 
   it("does not let a policy that answers false release a subject without the owner's consent", async () => {

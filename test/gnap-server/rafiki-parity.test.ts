@@ -140,7 +140,7 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
         identifier: `${WALLET}/incoming/1`,
       },
     ],
-    quote: () => [{ type: "quote", actions: ["create", "read"] }],
+    quote: () => [{ type: "quote", actions: ["create", "read"], identifier: `${WALLET}/quotes` }],
   };
 
   // Rafiki: `describe.each(accessTypes)` x `describe.each(resourceInteractionFlagsEnabled, listAllInteractionFlagEnabled, listAllGrant)`.
@@ -287,9 +287,29 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
       act: (h) => post(h, grantBody([{ type: "incoming-payment", actions: ["create", "list-all"] }], { interact })),
       expected: error(400, "invalid_request", "access identifier required"),
     },
+    ...(
+      [
+        [{ type: "incoming-payment", actions: ["create"] }, "INCOMING_PAYMENT_INTERACTION"],
+        [{ type: "quote", actions: ["create"] }, "QUOTE_INTERACTION"],
+      ] as const
+    ).map(([item, flag]): Case => ({
+      mirrors: "grant/utils.ts › canSkipInteraction (identifier required for an item that cannot skip)",
+      name: `${item.type} access without identifier under ${flag}=true`,
+      options: { policy: rafikiFlags(true, true) },
+      act: (h) => post(h, grantBody([item], { interact })),
+      expected: error(400, "invalid_request", "access identifier required"),
+    })),
+    {
+      mirrors: "grant/utils.ts › canSkipInteraction (an item that can skip needs no identifier)",
+      name: "list-all access without identifier under LIST_ALL_ACCESS_INTERACTION=false is granted at once",
+      options: { policy: rafikiFlags(false, false) },
+      act: (h) => post(h, grantBody([{ type: "incoming-payment", actions: ["create", "list-all"] }])),
+      expected: async (response) => expect(response.status).toBe(200),
+    },
     {
       // Rafiki fetches the wallet address document (and refuses one without `publicName`) after the middleware;
-      // this server only fetches the keys, and answers the middleware's error when they cannot be had.
+      // this server fetches it only for the consent page and never refuses, and answers the middleware's error when
+      // the keys cannot be had.
       mirrors: "grant/routes.test.ts › /create › Fails to initiate a grant if wallet address has no public name",
       name: "a client whose keys cannot be resolved",
       deviation: "Wallet address document",
