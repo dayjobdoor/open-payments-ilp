@@ -394,6 +394,12 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
       },
     },
     {
+      mirrors: "subject/service.ts › validateSubjectRequest (`new URL(subject.id)`)",
+      name: "a subject id that is not a URL",
+      act: (h) => post(h, { client: WALLET, subject: { sub_ids: [{ id: "alice", format: "uri" }] }, interact }),
+      expected: error(400, "invalid_request", "subject id must be a valid https url"),
+    },
+    {
       mirrors:
         "grant/routes.test.ts › /create › Fails to initiate a grant without providing a tenant id (wire: not a route)",
       name: "multi-tenant: POST without tenant segment",

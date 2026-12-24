@@ -224,11 +224,16 @@ const parseAccessToken = (accessToken: typeof accessTokenBody.Type | undefined) 
     return { access: union, label: undefined, tokens };
   });
 
-/** `400 invalid_request` unless the subject asks for exactly one identifier. */
+/** `400 invalid_request` unless the subject asks for exactly one identifier, a URL (Rafiki's `validateSubjectRequest`). */
 const checkSubject = (subject: typeof schemas.subject.Type | undefined) =>
-  subject !== undefined && subject.sub_ids.length !== 1
-    ? fail(400, "invalid_request", "subject.sub_ids must have exactly one item")
-    : Effect.void;
+  subject === undefined
+    ? Effect.void
+    : subject.sub_ids.length !== 1
+      ? fail(400, "invalid_request", "subject.sub_ids must have exactly one item")
+      : // Rafiki's wording; like Rafiki it accepts any URL `new URL` parses, not only `https`.
+        URL.canParse(subject.sub_ids[0]?.id ?? "")
+        ? Effect.void
+        : fail(400, "invalid_request", "subject id must be a valid https url");
 
 /** The `interact` the server acts on: one without the `redirect` start mode is as good as none. */
 const usableInteract = (interact: typeof interactBody.Type | undefined) =>

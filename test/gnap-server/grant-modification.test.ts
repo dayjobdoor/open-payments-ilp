@@ -184,6 +184,7 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
       [{ access_token: { access: [{ type: "quote", actions: ["nonsense"] }] } }, "invalid access item"],
       [{ access_token: { access: [quote], flags: ["bearer"] } }, "invalid access token flags"],
       [{ access_token: { access: [] } }, "subject or access_token required"],
+      [{ subject: { sub_ids: [{ id: "alice", format: "uri" }] } }, "subject id must be a valid https url"],
       [{}, "nothing to modify"],
     ] as const;
 
