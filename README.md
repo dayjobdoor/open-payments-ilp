@@ -245,7 +245,8 @@ const fulfill = reply.type === "pending" ? await Effect.runPromise(reply.accept(
 ### `open-payments-ilp/http-signatures`
 
 RFC 9421 Ed25519 signatures as profiled by Open Payments and GNAP, RFC 9530 `Content-Digest` (`createContentDigest`,
-`verifyContentDigest`: sha-256 and sha-512), and a strict RFC 8941 structured-field parser (`parseDictionary`, `serializeItem`,
+`verifyContentDigest`: sha-256 and sha-512), and a strict RFC 8941 structured-field parser (RFC 8941 is obsoleted by
+RFC 9651 since September 2024; its Date and Display String types are not parsed) (`parseDictionary`, `serializeItem`,
 `serializeInnerList`; `createSignatureBase` and `serializeSignatureParams` build the RFC 9421 pieces). `signRequest(request, { keyId, privateKey }, options)` covers
 `@method`, `@target-uri`, `authorization` (when present) and, with a body, `content-digest`, `content-length` and `content-type`
 (when present); `options` are `created` (default: now), `tag`, `nonce` and `digest` (`"sha-512"` by default, as the Open Payments
@@ -470,8 +471,8 @@ non-empty `finish.nonce`, `finish.hash_method` (`sha-256|384|512`), `access_toke
 `GNAP` scheme on continuations, `key_rotation_not_supported` for a rotation request that carries a `key`, signatures
 under up to three labels per request, a once-only signature `nonce`, introspection `proof` and `invalid_resource_server`,
 and no decision by a signed-in user unless `interaction.authorize` allows it. An explicit `alg="ed25519"` signature parameter is
-still accepted: RFC 9635 §7.3.1 forbids signers to send it, not verifiers to accept it, and Rafiki and the Open Payments
-documentation's example do; this package's signers never send it.
+still accepted: RFC 9635 §7.3.1 forbids signers to send it, not verifiers to accept it; Rafiki accepts it, and the Open
+Payments Go SDK (v0.5.0) always sends it. This package's signers never send it.
 
 **Consent.** `getInteraction` and `decideInteraction` (and so the Better Auth consent endpoints) serve a consent page that
 authenticates the owner itself, which this package cannot do, and being signed in says nothing about who owns the wallet
