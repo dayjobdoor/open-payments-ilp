@@ -368,10 +368,14 @@ const resolveClientDisplay = (
   display: ClientDisplay | undefined,
 ): Effect.Effect<ClientDisplayRecord> =>
   Effect.map(
-    display?.name === undefined
+    // A blank name names nobody: it falls through like an absent one.
+    (display?.name ?? "").trim() === ""
       ? fetchClientPublicName(core.config.fetch, client, MAX_CLIENT_NAME_LENGTH)
-      : Effect.succeed(display.name),
-    (name) => ({ name: name ?? clientNameOf(client), uri: display?.uri ?? client }),
+      : Effect.succeed(display?.name ?? null),
+    (name) => ({
+      name: name ?? clientNameOf(client),
+      ...(display?.uri !== undefined && { displayUri: display.uri }),
+    }),
   );
 
 /** `interact` and `continue` of a grant waiting for its owner; the grant was just written with its interaction. */
@@ -381,10 +385,10 @@ const pendingResponse = (core: Core, grant: GrantRecord, continueToken: string):
   if (interaction === null) return Effect.die(new Error("an interactive grant was stored without its interaction"));
 
   const redirect = new URL(`${core.baseUrl}/interact/${interaction.id}/${interaction.nonce}`);
-  const { name, uri } = clientDisplayOf(grant, grant.client ?? "");
+  const client = grant.client ?? "";
 
-  redirect.searchParams.set("clientName", name);
-  redirect.searchParams.set("clientUri", uri);
+  redirect.searchParams.set("clientName", clientDisplayOf(grant, client).name);
+  redirect.searchParams.set("clientUri", client);
 
   return Effect.succeed({
     interact: { redirect: redirect.toString(), finish: interaction.nonce },

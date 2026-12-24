@@ -148,7 +148,7 @@ export const fetchClientPublicName = (
     const document = decodeWalletAddress(await response.json());
     const publicName = Result.isSuccess(document) ? document.success.publicName : undefined;
 
-    return publicName === undefined || publicName === "" || publicName.length > maxLength ? null : publicName;
+    return publicName === undefined || publicName.trim() === "" || publicName.length > maxLength ? null : publicName;
   }).pipe(Effect.orElseSucceed(() => null));
 };
 

@@ -63,7 +63,7 @@ const shown = async (h: ServerHarness, pending: Pending) => {
   const consent = new URL(location).searchParams;
   const advertised = new URL(pending.interactUrl).searchParams;
 
-  const idp = await jsonBody<{ clientName?: string; clientUri?: string }>(
+  const idp = await jsonBody<{ clientName?: string; clientUri?: string; clientDisplayUri?: string }>(
     await h.call(
       new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}`, {
         headers: { "x-idp-secret": IDP_SECRET },
@@ -72,16 +72,21 @@ const shown = async (h: ServerHarness, pending: Pending) => {
   );
 
   return {
-    consent: { clientName: consent.get("clientName"), clientUri: consent.get("clientUri") },
+    consent: {
+      clientName: consent.get("clientName"),
+      clientUri: consent.get("clientUri"),
+      clientDisplayUri: consent.get("clientDisplayUri"),
+    },
     advertised: { clientName: advertised.get("clientName"), clientUri: advertised.get("clientUri") },
-    idp: { clientName: idp.clientName, clientUri: idp.clientUri },
+    idp: { clientName: idp.clientName, clientUri: idp.clientUri, clientDisplayUri: idp.clientDisplayUri },
   };
 };
 
-const everywhere = (clientName: string, clientUri: string) => ({
-  consent: { clientName, clientUri },
+/** `clientUri` is always the wallet address; the client's own `display.uri` travels apart, as `clientDisplayUri`. */
+const everywhere = (clientName: string, clientUri: string, clientDisplayUri?: string) => ({
+  consent: { clientName, clientUri, clientDisplayUri: clientDisplayUri ?? null },
   advertised: { clientName, clientUri },
-  idp: { clientName, clientUri },
+  idp: { clientName, clientUri, clientDisplayUri },
 });
 
 describe("what the owner is told about the client", () => {
@@ -92,7 +97,7 @@ describe("what the owner is told about the client", () => {
       grantBody([outgoing], { client: { walletAddress: WALLET, display }, interact }),
     );
 
-    expect(await shown(h, pending)).toEqual(everywhere(display.name, display.uri));
+    expect(await shown(h, pending)).toEqual(everywhere(display.name, WALLET, display.uri));
   });
 
   it("is the publicName of the wallet address document without display (Rafiki's client service)", async () => {
@@ -126,6 +131,19 @@ describe("what the owner is told about the client", () => {
     const pending = await startGrant(h);
 
     expect(await shown(h, pending)).toEqual(everywhere("wallet.test", WALLET));
+  });
+
+  it.each(["", "   "])("falls through an empty display.name (%j) to publicName, then the host", async (name) => {
+    const named = await walletHarness(walletDocument);
+    const body = grantBody([outgoing], { client: { walletAddress: WALLET, display: { name } }, interact });
+
+    expect(await shown(named.h, await startGrant(named.h, body))).toEqual(
+      everywhere(walletDocument.publicName, WALLET),
+    );
+
+    const anonymous = await walletHarness({ ...walletDocument, publicName: " " });
+
+    expect(await shown(anonymous.h, await startGrant(anonymous.h, body))).toEqual(everywhere("wallet.test", WALLET));
   });
 
   it("is today's host name on a store that does not keep the display, whatever the request said", async () => {
@@ -172,7 +190,7 @@ describe("what the owner is told about the client", () => {
     );
     const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
 
-    expect(stored?.clientDisplay).toEqual({ name: display.name, uri: display.uri });
+    expect(stored?.clientDisplay).toEqual({ name: display.name, displayUri: display.uri });
   });
 });
 
@@ -196,6 +214,7 @@ describe("client.display", () => {
     ["a name that is not a string", { name: 1 }],
     ["a non-object", "Web Monetization"],
     ["an http uri", { uri: "http://client.test" }],
+    ["a uri with userinfo", { uri: "https://bank.example@evil.example/" }],
     ["a data: logo_uri that is not an image", { logo_uri: "data:text/html,<script>alert(1)</script>" }],
     ["a javascript: logo_uri", { logo_uri: "javascript:alert(1)" }],
     ["a name over 200 characters", { name: "A".repeat(201) }],

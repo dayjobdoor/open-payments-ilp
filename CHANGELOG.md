@@ -22,13 +22,15 @@ releases may contain breaking changes.
 - `/gnap/server`: a client key set (`{wallet}/jwks.json`) with a member that is not an Ed25519 JWK (another key type,
   curve or `alg`, or malformed) is no longer unreadable as a whole: such members are skipped and the client's key is
   selected by `kid` among the others (spec 1.6). The 64 KiB response cap stays.
-- `/gnap/server`: the consent page is told the client's `client.display.name` / `display.uri` (spec v1.5), else the
+- `/gnap/server`: the consent page is told the client's non-blank `client.display.name` (spec v1.5), else the
   `publicName` of its wallet address document (fetched like the keys; a failure falls back and never refuses the
   grant), instead of always the wallet address host. The values are settled at the grant request and kept in the new
   optional `GrantRecord.clientDisplay`, persisted by stores that set the new `GnapStore.clientDisplay` flag
   (`memoryGnapStore()` does, `betterAuthGnapStore()` does not); other stores keep the host. `getInteraction`'s details
-  and the identity provider's `GET /grant/:id/:nonce` carry `clientName` and `clientUri`. `client.display` now needs a
-  `name` of at most 200 characters and an `https` `uri`; `logo_uri` may be `https` or `data:image/*`.
+  and the identity provider's `GET /grant/:id/:nonce` carry `clientName` and `clientUri`. `clientUri` stays the wallet
+  address; `display.uri` is passed apart as the optional `clientDisplayUri` (consent URL, details, back channel), so a
+  consent page must show `clientUri` next to a name the client may have chosen. `client.display` now needs a `name` of
+  at most 200 characters and an `https` `uri` without userinfo; `logo_uri` may be `https` or `data:image/*`.
 
 ## 0.1.0-beta.4 (2026-12-23)
 

@@ -21,7 +21,12 @@ const MAX_CLIENT_URI_LENGTH = 2048;
 
 const isHttpsUri = (value: string | undefined): boolean =>
   value === undefined ||
-  (value.length <= MAX_CLIENT_URI_LENGTH && URL.canParse(value) && new URL(value).protocol === "https:");
+  (value.length <= MAX_CLIENT_URI_LENGTH &&
+    URL.canParse(value) &&
+    new URL(value).protocol === "https:" &&
+    // `https://bank.example@evil.example` would read as the bank on a consent page.
+    new URL(value).username === "" &&
+    new URL(value).password === "");
 
 /** `logo_uri` is checked, never stored or shown: `https`, or a `data:image/*` URI (spec-valid), bounded only by the body cap. */
 const isLogoUri = (value: string | undefined): boolean =>

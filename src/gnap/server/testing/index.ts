@@ -496,7 +496,7 @@ export function storeContract(
         const store = await makeStore();
 
         if (store.clientDisplay !== true) return;
-        const shown = { name: "Alice's Shop", uri: "https://wallet.example/alice" };
+        const shown = { name: "Alice's Shop", displayUri: "https://shop.example/" };
 
         await run(store.createGrant(grant("g1", { clientDisplay: shown })));
         equal((await run(store.findGrant("id", "g1")))?.clientDisplay, shown);

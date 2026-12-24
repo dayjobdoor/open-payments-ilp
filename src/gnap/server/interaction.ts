@@ -63,7 +63,7 @@ export const clientNameOf = (client: string): string => (URL.canParse(client) ? 
 
 /** What the owner is told about the client of `grant`, whose wallet address is `client`: as stored, else its host. */
 export const clientDisplayOf = (grant: GrantRecord, client: string): ClientDisplayRecord =>
-  grant.clientDisplay ?? { name: clientNameOf(client), uri: client };
+  grant.clientDisplay ?? { name: clientNameOf(client) };
 
 /** An interaction found by `interactId` + `nonce`, with the wallet address of the client the owner is asked about. */
 interface Found {
@@ -118,13 +118,14 @@ const decisionOf = (state: GrantState): InteractionDetails["state"] =>
       : "PENDING";
 
 const detailsOf = ({ grant, interaction, client }: Found): InteractionDetails => {
-  const { name, uri } = clientDisplayOf(grant, client);
+  const { name, displayUri } = clientDisplayOf(grant, client);
 
   return {
     grantId: grant.id,
     client,
     clientName: name,
-    clientUri: uri,
+    clientUri: client,
+    ...(displayUri !== undefined && { clientDisplayUri: displayUri }),
     access: grant.access,
     ...(grant.subject !== null && { subject: grant.subject }),
     state: decisionOf(grant.state),
@@ -294,8 +295,14 @@ const forwardToConsent = (core: Core, request: Request, found: Found) =>
 
     if (consentUrl === undefined) return null;
 
-    const { name, uri } = clientDisplayOf(grant, clientUri);
-    const params: ConsentUrlParams = { interactId: id, nonce, clientName: name, clientUri: uri };
+    const { name, displayUri } = clientDisplayOf(grant, clientUri);
+    const params: ConsentUrlParams = {
+      interactId: id,
+      nonce,
+      clientName: name,
+      clientUri,
+      ...(displayUri !== undefined && { clientDisplayUri: displayUri }),
+    };
 
     const location =
       // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `consentUrl` is a URL or a callback by contract.
@@ -544,9 +551,17 @@ const idpGetGrant = (core: Core, request: Request, { id, nonce }: InteractionPar
 
     if (found.grant.state === "REVOKED") return yield* fail(404, "unknown_interaction", "unknown interaction");
     yield* requireIdpSecret(core, request, found.grant, "invalid_request");
-    const { grantId, access, subject, state, clientName, clientUri } = detailsOf(found);
+    const { grantId, access, subject, state, clientName, clientUri, clientDisplayUri } = detailsOf(found);
 
-    return Response.json({ grantId, access, ...(subject !== undefined && { subject }), state, clientName, clientUri });
+    return Response.json({
+      grantId,
+      access,
+      ...(subject !== undefined && { subject }),
+      state,
+      clientName,
+      clientUri,
+      ...(clientDisplayUri !== undefined && { clientDisplayUri }),
+    });
   });
 
 const idpDecide = (

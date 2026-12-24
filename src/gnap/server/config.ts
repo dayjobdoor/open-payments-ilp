@@ -39,6 +39,8 @@ export interface InteractionDetails {
   readonly clientName: string;
   /** The consent URL's `clientUri` (see {@link ConsentUrlParams.clientUri}). */
   readonly clientUri: string;
+  /** The consent URL's `clientDisplayUri` (see {@link ConsentUrlParams.clientDisplayUri}). */
+  readonly clientDisplayUri?: string;
   readonly access: ReadonlyArray<AccessItem>;
   readonly subject?: Subject;
   /** `PENDING` until the owner decides, then `APPROVED` or `DENIED` (the vocabulary of id-provider.yaml). */
@@ -58,13 +60,19 @@ export interface ConsentUrlParams {
   readonly interactId: string;
   readonly nonce: string;
   /**
-   * The request's `client.display.name` (spec v1.5: what the client says about itself, unverified), else the
-   * `publicName` of the client's wallet address document (Rafiki; a failed fetch does not refuse the grant), else the
-   * host name of the wallet address. With a store that does not set `clientDisplay`, always the host name.
+   * The request's non-blank `client.display.name` (spec v1.5 puts it first; it is the client's own, unverified
+   * claim), else the `publicName` of the client's wallet address document (Rafiki; a failed fetch does not refuse the
+   * grant), else the host name of the wallet address. With a store that does not set `clientDisplay`, always the host
+   * name. A consent page must show {@link ConsentUrlParams.clientUri} next to it.
    */
   readonly clientName: string;
-  /** The request's `client.display.uri`, else the client's wallet address. */
+  /** The client's wallet address, always: the identity the grant's signatures were verified for. */
   readonly clientUri: string;
+  /**
+   * The request's `client.display.uri` (an `https` URL without userinfo), when it carried one: the client's own,
+   * unverified claim, never a substitute for {@link ConsentUrlParams.clientUri}.
+   */
+  readonly clientDisplayUri?: string;
 }
 
 /**

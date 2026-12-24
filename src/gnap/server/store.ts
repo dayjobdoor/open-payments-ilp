@@ -70,8 +70,8 @@ export interface GrantRecord {
   /**
    * Optional, persisted only by stores that set {@link GnapStore.clientDisplay}. What the owner is told about the client
    * of an interactive grant, settled when an interaction is created: `name` is `client.display.name`, else the `publicName`
-   * of the wallet address document, else the wallet address host; `uri` is `client.display.uri`, else the wallet
-   * address. `null` and an absent value mean the host and the wallet address.
+   * of the wallet address document, else the wallet address host; `displayUri` is `client.display.uri`, if any (the
+   * consent page's `clientUri` is always the wallet address). `null` and an absent value mean the host and no display URI.
    */
   readonly clientDisplay?: ClientDisplayRecord | null;
   /** The resource owner that decided, when the consent came with an authenticated principal. */
@@ -84,10 +84,11 @@ export interface GrantRecord {
   readonly updatedAt: number;
 }
 
-/** {@link GrantRecord.clientDisplay}: the consent URL's `clientName` and `clientUri`. */
+/** {@link GrantRecord.clientDisplay}: the consent URL's `clientName`, and `clientDisplayUri` when the client sent one. */
 export interface ClientDisplayRecord {
   readonly name: string;
-  readonly uri: string;
+  /** The request's `client.display.uri`: the client's own, unverified claim. */
+  readonly displayUri?: string;
 }
 
 /** One token of an `access_token` array request: its unique `label` and its own access items. */

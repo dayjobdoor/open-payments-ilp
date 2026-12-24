@@ -574,15 +574,17 @@ then collects. A replaced interaction (`PATCH`) starts unbound. The first visito
 `decideInteraction` without `userId`, where your consent page vouches for the browser; and a store without the flag keeps
 Rafiki's nonce-cookie check.
 
-**Client display.** What the consent page is told about the client (`clientName`, `clientUri` on the consent URL, the
+**Client display.** What the consent page is told about the client (`clientName`, `clientUri` and `clientDisplayUri` on the consent URL, the
 same members in `getInteraction`'s details and in the identity provider's `GET /grant/:id/:nonce`) is settled when an
 interactive grant is requested and stored as `GrantRecord.clientDisplay`, so neither the browser nor an edited
 `/interact` query changes it: `clientName` is the request's `client.display.name` (spec v1.5; the client's own,
 unverified claim), else the `publicName` of the client's wallet address document (as Rafiki), else the wallet address
-host; `clientUri` is `client.display.uri`, else the wallet address. The document is fetched only for an interactive grant
-without `display.name`, with the guards of the key lookup (`https`, a public host name, no redirects, 64 KiB, 10 s, the
+host. A blank `display.name` counts as none. `clientUri` is always the wallet address, and a consent page must show it
+next to `clientName`, which may be the client's own claim (Open Payments 1.5 puts it first); `display.uri` travels apart
+as the optional `clientDisplayUri`, never as `clientUri`. The document is fetched only for an interactive grant
+without a non-blank `display.name`, with the guards of the key lookup (`https`, a public host name, no redirects, 64 KiB, 10 s, the
 server's `fetch`); a failure, a document without `publicName` or one over 200 characters falls back to the host and never
-refuses the grant (Rafiki refuses it). `display.name` is at most 200 characters and `display.uri` an `https` URL of at most 2048, else `400
+refuses the grant (Rafiki refuses it). `display.name` is at most 200 characters and `display.uri` an `https` URL without userinfo of at most 2048, else `400
 invalid_request`; `logo_uri` (an `https` URL or a `data:image/*` URI) is checked but not stored. Only a store that sets
 `clientDisplay: true` (`memoryGnapStore()` does; the contract kit checks it) keeps the field; with any other the server
 never fetches the document and shows the host and the wallet address, as before.
@@ -741,7 +743,7 @@ the schema it registers.
 
 The client plugin for your consent page: `authClient.gnap.getInteraction(interactId, nonce)`,
 `acceptInteraction(interactId, nonce)` and `rejectInteraction(interactId, nonce)` (both values are on the consent URL
-your server sends the owner to). `getInteraction` resolves to `{ data: details }` (`grantId`, `client`, `clientName`, `clientUri`, `access`, `subject?`, `state`, `finish`,
+your server sends the owner to). `getInteraction` resolves to `{ data: details }` (`grantId`, `client`, `clientName`, `clientUri`, `clientDisplayUri?`, `access`, `subject?`, `state`, `finish`,
 `expiresAt`). Accept and reject resolve to `{ data: { redirect } }`: navigate the browser to `redirect`,
 the server's `/finish` step, which approves (or rejects) the grant and sends the browser back to the client. A refused call
 (`403` when `interaction.authorize` does not allow the user) does not throw: it resolves to `{ data: null, error: { status, statusText, code?, message? } }`.
