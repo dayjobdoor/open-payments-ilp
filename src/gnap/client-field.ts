@@ -23,12 +23,16 @@ const isHttpsUri = (value: string | undefined): boolean =>
   value === undefined ||
   (value.length <= MAX_CLIENT_URI_LENGTH && URL.canParse(value) && new URL(value).protocol === "https:");
 
-// The owner sees these: bounded, and links only to `https` (no `javascript:`, no `data:`).
+/** `logo_uri` is checked, never stored or shown: `https`, or a `data:image/*` URI (spec-valid), bounded only by the body cap. */
+const isLogoUri = (value: string | undefined): boolean =>
+  value === undefined || isHttpsUri(value) || /^data:image\/[^,]*,/i.test(value);
+
+// The owner sees `name` and `uri`: bounded, and `uri` links only to `https` (no `javascript:`, no `data:`).
 const display = schemas.clientDisplay.check(
   Schema.makeFilter(
     ({ name, uri, logo_uri }) =>
-      ((name ?? "").length <= MAX_CLIENT_NAME_LENGTH && isHttpsUri(uri) && isHttpsUri(logo_uri)) ||
-      "Expected a bounded name and https URIs",
+      ((name ?? "").length <= MAX_CLIENT_NAME_LENGTH && isHttpsUri(uri) && isLogoUri(logo_uri)) ||
+      "Expected a bounded name, an https uri and an https or data:image logo_uri",
   ),
 );
 
@@ -62,8 +66,8 @@ function rawClientReason<Input>(input: Input): GnapClientFieldErrorReason {
 /**
  * Parses the `client` field of a GNAP grant request: a wallet address string, `{ walletAddress }`, or `{ jwk }`.
  * The two objects are exclusive and take no other member but an optional `display` (spec v1.5, checked against
- * `client-display`, with a `name` of at most 200 characters and `https` `uri` / `logo_uri` of at most 2048, and
- * returned); a JWK keeps its own additional members. Fails with {@link GnapClientFieldError} (`client-missing`,
+ * `client-display`, with a `name` of at most 200 characters, an `https` `uri` of at most 2048 and a `logo_uri` that is
+ * such a URL or a `data:image/*` URI, and returned); a JWK keeps its own additional members. Fails with {@link GnapClientFieldError} (`client-missing`,
  * `client-invalid-type`, `client-invalid-shape`).
  *
  * @see https://openpayments.dev/apis/auth-server/operations/post-request/

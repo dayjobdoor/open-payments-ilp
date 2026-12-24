@@ -28,7 +28,7 @@ releases may contain breaking changes.
   optional `GrantRecord.clientDisplay`, persisted by stores that set the new `GnapStore.clientDisplay` flag
   (`memoryGnapStore()` does, `betterAuthGnapStore()` does not); other stores keep the host. `getInteraction`'s details
   and the identity provider's `GET /grant/:id/:nonce` carry `clientName` and `clientUri`. `client.display` now needs a
-  `name` of at most 200 characters and `https` `uri` / `logo_uri` (a `data:` logo is refused).
+  `name` of at most 200 characters and an `https` `uri`; `logo_uri` may be `https` or `data:image/*`.
 
 ## 0.1.0-beta.4 (2026-12-23)
 

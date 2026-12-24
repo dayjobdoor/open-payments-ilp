@@ -582,8 +582,8 @@ unverified claim), else the `publicName` of the client's wallet address document
 host; `clientUri` is `client.display.uri`, else the wallet address. The document is fetched only for an interactive grant
 without `display.name`, with the guards of the key lookup (`https`, a public host name, no redirects, 64 KiB, 10 s, the
 server's `fetch`); a failure, a document without `publicName` or one over 200 characters falls back to the host and never
-refuses the grant (Rafiki refuses it). `display.name` is at most 200 characters and `display.uri` / `logo_uri` `https`
-URLs of at most 2048, else `400 invalid_request`; `logo_uri` is checked but not stored. Only a store that sets
+refuses the grant (Rafiki refuses it). `display.name` is at most 200 characters and `display.uri` an `https` URL of at most 2048, else `400
+invalid_request`; `logo_uri` (an `https` URL or a `data:image/*` URI) is checked but not stored. Only a store that sets
 `clientDisplay: true` (`memoryGnapStore()` does; the contract kit checks it) keeps the field; with any other the server
 never fetches the document and shows the host and the wallet address, as before.
 
@@ -741,7 +741,7 @@ the schema it registers.
 
 The client plugin for your consent page: `authClient.gnap.getInteraction(interactId, nonce)`,
 `acceptInteraction(interactId, nonce)` and `rejectInteraction(interactId, nonce)` (both values are on the consent URL
-your server sends the owner to). `getInteraction` resolves to `{ data: details }` (`grantId`, `client`, `access`, `subject?`, `state`, `finish`,
+your server sends the owner to). `getInteraction` resolves to `{ data: details }` (`grantId`, `client`, `clientName`, `clientUri`, `access`, `subject?`, `state`, `finish`,
 `expiresAt`). Accept and reject resolve to `{ data: { redirect } }`: navigate the browser to `redirect`,
 the server's `/finish` step, which approves (or rejects) the grant and sends the browser back to the client. A refused call
 (`403` when `interaction.authorize` does not allow the user) does not throw: it resolves to `{ data: null, error: { status, statusText, code?, message? } }`.

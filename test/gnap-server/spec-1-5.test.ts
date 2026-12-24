@@ -178,12 +178,26 @@ describe("what the owner is told about the client", () => {
 
 describe("client.display", () => {
   it.each([
+    ["an https logo_uri", display.logo_uri],
+    ["a data:image logo_uri (spec-valid, only checked)", "data:image/png;base64,iVBORw0KGgo="],
+  ])("accepts %s", async (_name, logo_uri) => {
+    const h = await createServerHarness();
+
+    const pending = await startGrant(
+      h,
+      grantBody([outgoing], { client: { walletAddress: WALLET, display: { ...display, logo_uri } }, interact }),
+    );
+
+    expect(pending.interactId).not.toBe("");
+  });
+  it.each([
     ["an unknown member", { ...display, color: "red" }],
     ["a relative uri", { uri: "/home" }],
     ["a name that is not a string", { name: 1 }],
     ["a non-object", "Web Monetization"],
     ["an http uri", { uri: "http://client.test" }],
-    ["a data: logo_uri", { logo_uri: "data:image/png;base64,iVBORw0KGgo=" }],
+    ["a data: logo_uri that is not an image", { logo_uri: "data:text/html,<script>alert(1)</script>" }],
+    ["a javascript: logo_uri", { logo_uri: "javascript:alert(1)" }],
     ["a name over 200 characters", { name: "A".repeat(201) }],
     ["a uri over 2048 characters", { uri: `https://client.test/${"a".repeat(2048)}` }],
   ])("is refused with %s", async (_name, bad) => {
