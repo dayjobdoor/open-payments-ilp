@@ -127,6 +127,24 @@ describe("a policy.requiresInteraction that does not answer with a boolean", () 
     });
   });
 
+  // Without an identifier the token's outgoing-payment access would match every wallet address at introspection.
+  it("does not let a policy that answers false waive the identifier of an outgoing payment", async () => {
+    const { h } = await policyHarness();
+
+    for (const interactOrNot of [{}, { interact }]) {
+      const response = await h.signedCall(
+        h.baseUrl,
+        json("POST", grantBody([{ ...outgoing, identifier: "" }], interactOrNot)),
+      );
+
+      expect(await errorOf(response)).toEqual({
+        status: 400,
+        code: "invalid_request",
+        description: "access identifier required",
+      });
+    }
+  });
+
   it("lets a policy that answers false grant at once", async () => {
     const { h } = await policyHarness();
 

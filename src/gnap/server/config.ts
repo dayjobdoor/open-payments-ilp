@@ -150,7 +150,8 @@ export interface GnapServerConfig {
      *
      * When a grant needs consent, the policy is also asked about each access item without an `identifier`, as a
      * request of that item alone (same `client` and `interact`, no `subject`): unless it answers `false` the request is
-     * `400 invalid_request` `access identifier required` (Rafiki's `canSkipInteraction`). A policy that mirrors
+     * `400 invalid_request` `access identifier required` (Rafiki's `canSkipInteraction`). An `outgoing-payment` item needs its
+     * identifier whatever the policy answers. A policy that mirrors
      * Rafiki's `INCOMING_PAYMENT_INTERACTION` / `QUOTE_INTERACTION` / `LIST_ALL_ACCESS_INTERACTION` thus requires the
      * identifier where Rafiki does.
      */

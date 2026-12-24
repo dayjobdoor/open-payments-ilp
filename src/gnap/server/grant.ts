@@ -312,7 +312,12 @@ const requireRules = (core: Core, request: GnapGrantRequest, tenant: TenantConfi
         ...(request.interact !== undefined && { interact: request.interact }),
       }) !== false;
 
-    if (interactive && request.access.some(needsIdentifier)) {
+    // An outgoing payment without one would match every wallet address at introspection: no policy waives it.
+    const outgoingWithoutIdentifier = request.access.some(
+      (item) => item.type === "outgoing-payment" && !item.identifier,
+    );
+
+    if (outgoingWithoutIdentifier || (interactive && request.access.some(needsIdentifier))) {
       return yield* fail(400, "invalid_request", "access identifier required");
     }
 
