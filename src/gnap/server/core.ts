@@ -288,6 +288,9 @@ export const hasExtendedRecords = (core: Core): boolean => core.store.extendedRe
 /** Whether the store persists the browser binding of an interaction (see {@link GnapStore.interactionBinding}). */
 export const hasInteractionBinding = (core: Core): boolean => core.store.interactionBinding === true;
 
+/** Whether the store persists what the owner is told about the client (see {@link GnapStore.clientDisplay}). */
+export const hasClientDisplay = (core: Core): boolean => core.store.clientDisplay === true;
+
 /** Issues one token for `grant`: of the grant's access and label unless `spec` says otherwise. */
 export const issueToken = (
   core: Core,

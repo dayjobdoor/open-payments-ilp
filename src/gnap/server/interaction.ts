@@ -7,7 +7,7 @@ import type { ConsentUrlParams, InteractionDetails } from "./config";
 import { grantEndpoint, hasInteractionBinding, tenantConfig, updateGrant, type Core } from "./core";
 import { fail, redirect, respond, type GnapRouteError, type ParamHandler } from "./http";
 import { postFinish } from "./push";
-import type { GrantPatch, GrantRecord, GrantState } from "./store";
+import type { ClientDisplayRecord, GrantPatch, GrantRecord, GrantState } from "./store";
 
 interface InteractionParams {
   readonly id: string;
@@ -58,8 +58,12 @@ export const interactionOf = (grant: GrantRecord): Interaction | null => {
   };
 };
 
-/** The name the owner is shown for a client: the host of its wallet address (Rafiki's `clientName`). */
+/** The name the owner is shown for a client whose display was not kept: the host of its wallet address. */
 export const clientNameOf = (client: string): string => (URL.canParse(client) ? new URL(client).hostname : client);
+
+/** What the owner is told about the client of `grant`, whose wallet address is `client`: as stored, else its host. */
+export const clientDisplayOf = (grant: GrantRecord, client: string): ClientDisplayRecord =>
+  grant.clientDisplay ?? { name: clientNameOf(client), uri: client };
 
 /** An interaction found by `interactId` + `nonce`, with the wallet address of the client the owner is asked about. */
 interface Found {
@@ -113,15 +117,21 @@ const decisionOf = (state: GrantState): InteractionDetails["state"] =>
       ? "DENIED"
       : "PENDING";
 
-const detailsOf = ({ grant, interaction, client }: Found): InteractionDetails => ({
-  grantId: grant.id,
-  client,
-  access: grant.access,
-  ...(grant.subject !== null && { subject: grant.subject }),
-  state: decisionOf(grant.state),
-  finish: interaction.finish !== null,
-  expiresAt: new Date(interaction.expiresAt).toISOString(),
-});
+const detailsOf = ({ grant, interaction, client }: Found): InteractionDetails => {
+  const { name, uri } = clientDisplayOf(grant, client);
+
+  return {
+    grantId: grant.id,
+    client,
+    clientName: name,
+    clientUri: uri,
+    access: grant.access,
+    ...(grant.subject !== null && { subject: grant.subject }),
+    state: decisionOf(grant.state),
+    finish: interaction.finish !== null,
+    expiresAt: new Date(interaction.expiresAt).toISOString(),
+  };
+};
 
 /** The client's finish URI with `result` (and `message`) set; a query parameter of that name already on it is replaced. */
 const finishWith = (finishUri: string, result: string, message?: string): string => {
@@ -265,12 +275,8 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
       return redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"));
     }
 
-    const params: ConsentUrlParams = {
-      interactId: id,
-      nonce,
-      clientName: clientNameOf(clientUri),
-      clientUri,
-    };
+    const { name, uri } = clientDisplayOf(grant, clientUri);
+    const params: ConsentUrlParams = { interactId: id, nonce, clientName: name, clientUri: uri };
 
     const location =
       // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `consentUrl` is a URL or a callback by contract.
@@ -519,9 +525,9 @@ const idpGetGrant = (core: Core, request: Request, { id, nonce }: InteractionPar
 
     if (found.grant.state === "REVOKED") return yield* fail(404, "unknown_interaction", "unknown interaction");
     yield* requireIdpSecret(core, request, found.grant, "invalid_request");
-    const { grantId, access, subject, state } = detailsOf(found);
+    const { grantId, access, subject, state, clientName, clientUri } = detailsOf(found);
 
-    return Response.json({ grantId, access, ...(subject !== undefined && { subject }), state });
+    return Response.json({ grantId, access, ...(subject !== undefined && { subject }), state, clientName, clientUri });
   });
 
 const idpDecide = (

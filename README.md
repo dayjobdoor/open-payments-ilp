@@ -441,7 +441,7 @@ Beyond `baseUrl` and `store`, the options are `tenants`, `interaction` (`consent
 `accessTokenExpiresInSeconds` (lifetime of issued access tokens, 600), `waitSeconds` (`continue.wait`, default and minimum 5), `interaction.expiresInSeconds` (lifetime of an
 interaction, 600), `generateToken` (a secret generator, default 256 random bits as base64url) and `clock` (default `new Date()`).
 `interaction.consentUrl` is a string, to which the server adds Rafiki's query parameters, or a function that builds the URL from them
-(`interactId`, `nonce`, `clientName`, the host name of the wallet address, and `clientUri`, the wallet address itself).
+(`interactId`, `nonce`, `clientName` and `clientUri`, see **Client display**).
 `createGnapServer` throws a `RangeError` for a `baseUrl` that is not an absolute `http(s)` URL without credentials, query or fragment, a
 `maxBodyBytes` that is not a finite number of at least 0, a `waitSeconds` that is not an integer from 0 to 34560000 (400 days), an
 `accessTokenExpiresInSeconds` or `interaction.expiresInSeconds` that is not an integer from 1 to 34560000, and a `finishHashEncoding` other
@@ -487,8 +487,7 @@ egress policy if DNS rebinding or request volume matters; token management also 
 `GNAP` token; the interaction is looked up (`404`) before `x-idp-secret` is checked, as in Rafiki; the interaction expiry is also checked at
 start; the consent URL's `clientName` / `clientUri` come from the stored grant, not from the query; the session cookie
 value is the interaction nonce (it ties the browser to the URL, but anyone who knows the nonce can set it; Rafiki's is a signed session), so a store with `interactionBinding` also binds the interaction to the first browser that opens it (see **Interaction binding**); finishing a finalized grant redirects again without reopening it. Not in this server:
-wallet address document resolution (keys come from `{walletAddress}/jwks.json`), and Rafiki's separate
-introspection port (`/introspect` is served on the same mount, off unless `introspection.authorize` is set; the hook answers
+Rafiki's separate introspection port (`/introspect` is served on the same mount, off unless `introspection.authorize` is set; the hook answers
 `false` to refuse a caller, `true` to let it ask about any token, or `{ tenantId }` to scope it: tokens of other tenants are `{ active: false }`; any other answer is refused).
 
 **Observing failures.** The server logs nothing: causes can embed SQL parameters. `onError(cause)` is called with the
@@ -518,7 +517,7 @@ const observed = createGnapServer({
 ```
 
 **Storage.** `GnapStore` has seven methods, all returning an `Effect` that cannot fail (a database error is a defect),
-over two plain JSON-serialisable records (plus the nonce claims), `GrantRecord` and `TokenRecord`, and two optional capability flags:
+over two plain JSON-serialisable records (plus the nonce claims), `GrantRecord` and `TokenRecord`, and three optional capability flags:
 
 ```ts
 interface GnapStore {
@@ -540,6 +539,8 @@ interface GnapStore {
   extendedRecords?: true;
   /** Set to `true` by a store that persists `GrantRecord.interactBinding` (see **Interaction binding**). */
   interactionBinding?: true;
+  /** Set to `true` by a store that persists `GrantRecord.clientDisplay` (see **Client display**). */
+  clientDisplay?: true;
 }
 ```
 
@@ -548,7 +549,7 @@ that no transaction is needed. `memoryGnapStore()` is the in-process implementat
 contract kit, `storeContract({ describe, it }, name, makeStore, options?)` from `open-payments-ilp/gnap/server/testing`. It is
 framework-neutral: pass the `describe` and `it` of your runner (Vitest, `bun:test`, `node:test`). It checks round trips,
 uniqueness, the compare-and-set race, nonce claims and the revoke semantics (and the optional fields of a store that sets
-`extendedRecords` or `interactionBinding`), and the memory store and the Better Auth
+`extendedRecords`, `interactionBinding` or `clientDisplay`), and the memory store and the Better Auth
 store both run it. `options.userId` is a user id the store accepts when it enforces a foreign key to a users table (default `"user-1"`),
 and `uniqueConstraints: false` skips the insert races for a store that does not enforce unique columns:
 
@@ -571,6 +572,19 @@ interaction is bound, so a user who opens the consent URL in another browser can
 then collects. A replaced interaction (`PATCH`) starts unbound. The first visitor is the one that is bound, so a link scanner or prefetcher that opens the URL before the user locks the user out of `/finish`: the client has to start a new grant. Not covered: the `x-idp-secret` back channel and
 `decideInteraction` without `userId`, where your consent page vouches for the browser; and a store without the flag keeps
 Rafiki's nonce-cookie check.
+
+**Client display.** What the consent page is told about the client (`clientName`, `clientUri` on the consent URL, the
+same members in `getInteraction`'s details and in the identity provider's `GET /grant/:id/:nonce`) is settled when an
+interactive grant is requested and stored as `GrantRecord.clientDisplay`, so neither the browser nor an edited
+`/interact` query changes it: `clientName` is the request's `client.display.name` (spec v1.5; the client's own,
+unverified claim), else the `publicName` of the client's wallet address document (as Rafiki), else the wallet address
+host; `clientUri` is `client.display.uri`, else the wallet address. The document is fetched only for an interactive grant
+without `display.name`, with the guards of the key lookup (`https`, a public host name, no redirects, 64 KiB, 10 s, the
+server's `fetch`); a failure, a document without `publicName` or one over 200 characters falls back to the host and never
+refuses the grant (Rafiki refuses it). `display.name` is at most 200 characters and `display.uri` / `logo_uri` `https`
+URLs of at most 2048, else `400 invalid_request`; `logo_uri` is checked but not stored. Only a store that sets
+`clientDisplay: true` (`memoryGnapStore()` does; the contract kit checks it) keeps the field; with any other the server
+never fetches the document and shows the host and the wallet address, as before.
 
 **Extended records.** Grant modification (`PATCH /continue/:id`), `access_token` arrays and `finish.method: "push"` need
 a store that keeps the optional fields `GrantRecord.finishMethod` / `tokenRequests` and `TokenRecord.access` / `label`.
@@ -698,7 +712,8 @@ forward it as an HTTP response. The
 memory adapter in the example needs every table created up front, which is why the GNAP tables are listed; with a real
 database the migration creates them. `betterAuthGnapStore` sets `interactionBinding` but not `extendedRecords`, so grant
 modification (`PATCH /continue/:id`), `access_token` arrays and `finish.method: "push"` are answered `501
-invalid_request` (see **Extended records**). Bring another database layer by implementing `GnapStore` yourself (see
+invalid_request` (see **Extended records**), nor `clientDisplay`, so the consent page is told the wallet address host
+(see **Client display**). Bring another database layer by implementing `GnapStore` yourself (see
 [`/gnap/server`](#open-payments-ilpgnapserver)); `betterAuthGnapStore(adapter)` is the Better Auth implementation.
 
 With `tenants` (Rafiki v2 multi-tenancy) the grant endpoint is `POST /gnap/:tenantId` and the rate limit follows. A

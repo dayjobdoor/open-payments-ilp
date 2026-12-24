@@ -8,6 +8,8 @@ import { bufferResponse } from "../../internal/http";
 
 const decodeJwks = Schema.decodeUnknownResult(schemas.jwks);
 
+const decodeWalletAddress = Schema.decodeUnknownResult(schemas.walletAddress);
+
 const unknownKey = (message: string, cause?: unknown): HttpSignatureError =>
   new HttpSignatureError({ reason: "unknown-key", message, ...(cause !== undefined && { cause }) });
 
@@ -113,6 +115,33 @@ export const fetchClientKeys =
       catch: (cause) => unknownKey("Could not fetch the client's keys", cause),
     });
   };
+
+/**
+ * The `publicName` of the wallet address document at `walletAddress` (Rafiki's client service), fetched with exactly
+ * the guards of {@link fetchClientKeys}; `null` when it cannot be fetched, is not a wallet address document, has no
+ * `publicName` or one longer than `maxLength`. Never fails: the name only decorates the consent page.
+ */
+export const fetchClientPublicName = (
+  fetchImpl: typeof globalThis.fetch | undefined,
+  walletAddress: string,
+  maxLength: number,
+): Effect.Effect<string | null> => {
+  if (!isFetchableWalletAddress(walletAddress)) return Effect.succeed(null);
+  const fetchDocument = guardedFetch(fetchImpl ?? globalThis.fetch);
+
+  return Effect.tryPromise(async (signal) => {
+    const response = await fetchDocument(walletAddress, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(WALLET_KEYS_TIMEOUT_MS)]),
+    });
+
+    if (!response.ok) return null;
+    const document = decodeWalletAddress(await response.json());
+    const publicName = Result.isSuccess(document) ? document.success.publicName : undefined;
+
+    return publicName === undefined || publicName === "" || publicName.length > maxLength ? null : publicName;
+  }).pipe(Effect.orElseSucceed(() => null));
+};
 
 /** The key of `candidates` whose `kid` is the signature's `keyid`. */
 export const selectKey = (

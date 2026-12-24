@@ -44,7 +44,15 @@ export { GnapRouteError } from "./http";
 
 export { memoryGnapStore } from "./memory-store";
 
-export type { GnapStore, GrantPatch, GrantRecord, GrantState, TokenRecord, TokenRequest } from "./store";
+export type {
+  ClientDisplayRecord,
+  GnapStore,
+  GrantPatch,
+  GrantRecord,
+  GrantState,
+  TokenRecord,
+  TokenRequest,
+} from "./store";
 
 export type { TokenIntrospection } from "./token";
 

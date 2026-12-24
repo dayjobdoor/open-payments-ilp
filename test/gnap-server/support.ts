@@ -95,8 +95,10 @@ export interface HarnessOptions extends Partial<GnapServerConfig> {
   readonly unvalidated?: boolean;
   /** Configuration the harness provides by default but this test wants absent. */
   readonly without?: ReadonlyArray<"interaction" | "idpSecret">;
-  /** Answers the requests the server makes to anything but the wallet's JWKS (the finish push). */
+  /** Answers the requests the server makes to anything but the wallet's JWKS and document (the finish push). */
   readonly outbound?: (url: string, init: RequestInit | undefined) => Response | Promise<Response>;
+  /** Answers `GET {WALLET}`, the wallet address document (default `404`). */
+  readonly walletDocument?: () => Response | Promise<Response>;
 }
 
 /** The in-memory store of a deployment that does not persist the browser binding (Rafiki's weaker interaction check). */
@@ -135,7 +137,7 @@ export const legacyStore = (): GnapStore => {
  * response of `call` validated against the Open Payments OpenAPI documents.
  */
 export const createServerHarness = async (options: HarnessOptions = {}) => {
-  const { unvalidated = false, without = [], outbound, ...config } = options;
+  const { unvalidated = false, without = [], outbound, walletDocument, ...config } = options;
   const clientKey = await createClientKey();
   const clock = createClock();
   const store = config.store ?? memoryGnapStore();
@@ -144,14 +146,15 @@ export const createServerHarness = async (options: HarnessOptions = {}) => {
   const server = createGnapServer({
     baseUrl: BASE_URL,
     clock: clock.now,
-    fetch:
-      outbound === undefined
-        ? keys
-        : async (input, init) => {
-            const url = new Request(input).url;
+    fetch: async (input, init) => {
+      const url = new Request(input).url;
 
-            return url === `${WALLET}/jwks.json` ? keys(input, init) : outbound(url, init);
-          },
+      if (url === WALLET && walletDocument !== undefined) return walletDocument();
+
+      return url === `${WALLET}/jwks.json` || url === WALLET || outbound === undefined
+        ? keys(input, init)
+        : outbound(url, init);
+    },
     ...(!without.includes("interaction") && { interaction: { consentUrl: CONSENT_URL } }),
     ...(!without.includes("idpSecret") && { idpSecret: IDP_SECRET }),
     ...config,

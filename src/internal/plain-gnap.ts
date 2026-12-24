@@ -26,6 +26,7 @@ export const toEffectStore = (store: GnapStore): server.GnapStore => ({
   claimNonce: (key, expiresAt, now) => Effect.promise(async () => store.claimNonce(key, expiresAt, now)),
   ...(store.extendedRecords === undefined ? {} : { extendedRecords: store.extendedRecords }),
   ...(store.interactionBinding === undefined ? {} : { interactionBinding: store.interactionBinding }),
+  ...(store.clientDisplay === undefined ? {} : { clientDisplay: store.clientDisplay }),
 });
 
 /** Lowers an Effect `GnapStore` to the Promise port. Every method is called on `store`, so class-based stores work. */
@@ -39,6 +40,7 @@ export const toPromiseStore = (store: server.GnapStore): GnapStore => ({
   claimNonce: async (key, expiresAt, now) => Effect.runPromise(store.claimNonce(key, expiresAt, now)),
   ...(store.extendedRecords === undefined ? {} : { extendedRecords: store.extendedRecords }),
   ...(store.interactionBinding === undefined ? {} : { interactionBinding: store.interactionBinding }),
+  ...(store.clientDisplay === undefined ? {} : { clientDisplay: store.clientDisplay }),
 });
 
 /**

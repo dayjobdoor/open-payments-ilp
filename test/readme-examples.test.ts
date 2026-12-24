@@ -616,6 +616,8 @@ describe("README is in sync with this file", () => {
       extendedRecords?: true;
       /** Set to `true` by a store that persists `GrantRecord.interactBinding` (see **Interaction binding**). */
       interactionBinding?: true;
+      /** Set to `true` by a store that persists `GrantRecord.clientDisplay` (see **Client display**). */
+      clientDisplay?: true;
     }
 
     // Assignable both ways: a method added, dropped or retyped on either side no longer compiles.

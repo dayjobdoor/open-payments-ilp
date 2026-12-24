@@ -29,6 +29,7 @@ export function memoryGnapStore(): GnapStore {
     // Records are kept as they are, so every optional field of them survives.
     extendedRecords: true,
     interactionBinding: true,
+    clientDisplay: true,
     createGrant: (grant) =>
       Effect.sync(() => {
         unique(grants, grant, ["id", "continueId", "interactId"]);

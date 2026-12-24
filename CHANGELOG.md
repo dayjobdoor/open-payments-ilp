@@ -8,6 +8,13 @@ releases may contain breaking changes.
 - `/gnap/server`: a `quote` access item may carry an `identifier`, as in Rafiki: it is stored, returned with the access
   token and compared by introspection. It was refused (`400 invalid_request`), and a wire introspection request
   dropped it, so a quote item naming another wallet address matched.
+- `/gnap/server`: the consent page is told the client's `client.display.name` / `display.uri` (spec v1.5), else the
+  `publicName` of its wallet address document (fetched like the keys; a failure falls back and never refuses the
+  grant), instead of always the wallet address host. The values are settled at the grant request and kept in the new
+  optional `GrantRecord.clientDisplay`, persisted by stores that set the new `GnapStore.clientDisplay` flag
+  (`memoryGnapStore()` does, `betterAuthGnapStore()` does not); other stores keep the host. `getInteraction`'s details
+  and the identity provider's `GET /grant/:id/:nonce` carry `clientName` and `clientUri`. `client.display` now needs a
+  `name` of at most 200 characters and `https` `uri` / `logo_uri` (a `data:` logo is refused).
 
 ## 0.1.0-beta.4 (2026-12-23)
 

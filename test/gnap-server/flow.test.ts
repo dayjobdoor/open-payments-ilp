@@ -41,7 +41,13 @@ describe("interactive flow with the identity provider back channel", () => {
       }),
     );
 
-    expect(await jsonBody(details)).toEqual({ grantId: expect.any(String), access: [outgoing], state: "PENDING" });
+    expect(await jsonBody(details)).toEqual({
+      grantId: expect.any(String),
+      access: [outgoing],
+      state: "PENDING",
+      clientName: "wallet.test",
+      clientUri: WALLET,
+    });
 
     expect((await idp(h, pending, "accept")).status).toBe(202);
     const finish = await browserFinish(h, pending, start.cookie);

@@ -2,15 +2,22 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { getGrantClientIdentity, parseClientField, type ParsedClientField } from "../client-field";
+import {
+  getGrantClientIdentity,
+  MAX_CLIENT_NAME_LENGTH,
+  parseClientField,
+  type ParsedClientField,
+} from "../client-field";
 import { extractGnapToken, hashToken } from "../token";
 import type { AccessItem, GrantContinue, GrantContinuation, PendingGrant } from "../index";
 import { constantTimeEqualText } from "../../internal/bytes";
 import { isLoopbackHost } from "../../internal/url";
 import * as schemas from "../../open-payments/schemas";
-import { isPublicHttpsUrl } from "./client-keys";
+import type { ClientDisplay } from "../../open-payments/types";
+import { fetchClientPublicName, isPublicHttpsUrl } from "./client-keys";
 import type { GnapGrantRequest, GnapInteractRequest, TenantConfig } from "./config";
 import {
+  hasClientDisplay,
   hasExtendedRecords,
   hasInteractionBinding,
   issueToken,
@@ -22,8 +29,8 @@ import {
   type IssuedToken,
 } from "./core";
 import { decodeJson, fail, noContent, readBody, respond, type ParamHandler } from "./http";
-import { clientNameOf, interactionOf } from "./interaction";
-import type { GrantPatch, GrantRecord, TokenRequest } from "./store";
+import { clientDisplayOf, clientNameOf, interactionOf } from "./interaction";
+import type { ClientDisplayRecord, GrantPatch, GrantRecord, TokenRequest } from "./store";
 
 const tokenBody = Schema.Struct({
   access: Schema.Array(Schema.Unknown),
@@ -335,6 +342,22 @@ const accessTokenField = (grant: GrantRecord, issued: ReadonlyArray<IssuedToken>
       ? {}
       : { access_token: issued[0].token };
 
+/**
+ * What the owner will be told about the client at wallet address `client`: `display` first (spec v1.5), else the
+ * `publicName` of its wallet address document, else its host. Only fetched for a store that keeps the result.
+ */
+const resolveClientDisplay = (
+  core: Core,
+  client: string,
+  display: ClientDisplay | undefined,
+): Effect.Effect<ClientDisplayRecord> =>
+  Effect.map(
+    display?.name === undefined
+      ? fetchClientPublicName(core.config.fetch, client, MAX_CLIENT_NAME_LENGTH)
+      : Effect.succeed(display.name),
+    (name) => ({ name: name ?? clientNameOf(client), uri: display?.uri ?? client }),
+  );
+
 /** `interact` and `continue` of a grant waiting for its owner; the grant was just written with its interaction. */
 const pendingResponse = (core: Core, grant: GrantRecord, continueToken: string): Effect.Effect<PendingGrant> => {
   const interaction = interactionOf(grant);
@@ -342,10 +365,10 @@ const pendingResponse = (core: Core, grant: GrantRecord, continueToken: string):
   if (interaction === null) return Effect.die(new Error("an interactive grant was stored without its interaction"));
 
   const redirect = new URL(`${core.baseUrl}/interact/${interaction.id}/${interaction.nonce}`);
-  const client = grant.client ?? "";
+  const { name, uri } = clientDisplayOf(grant, grant.client ?? "");
 
-  redirect.searchParams.set("clientName", clientNameOf(client));
-  redirect.searchParams.set("clientUri", client);
+  redirect.searchParams.set("clientName", name);
+  redirect.searchParams.set("clientUri", uri);
 
   return Effect.succeed({
     interact: { redirect: redirect.toString(), finish: interaction.nonce },
@@ -372,6 +395,10 @@ const createGrantResponse = (core: Core, request: Request, tenantId: string | un
 
     if (tenant === null) return yield* fail(404, "invalid_request", "Not Found");
     const interactive = yield* requireRules(core, parsed, tenant, hasInteract);
+    const clientDisplay =
+      interactive && hasClientDisplay(core) && parsed.client.client !== undefined
+        ? yield* resolveClientDisplay(core, parsed.client.client, parsed.client.display)
+        : undefined;
 
     const now = core.now();
     const continueToken = core.generateToken();
@@ -401,6 +428,7 @@ const createGrantResponse = (core: Core, request: Request, tenantId: string | un
       updatedAt: now,
       // A store without the optional fields never sees them (the single-token redirect request needs none).
       ...(hasExtendedRecords(core) && { finishMethod: finish?.method ?? null, tokenRequests: tokens ?? null }),
+      ...(clientDisplay !== undefined && { clientDisplay }),
     };
 
     yield* core.store.createGrant(grant);
@@ -601,17 +629,18 @@ const modifyGrant = (core: Core, request: Request, continueId: string) =>
 
     if (tenant === null) return yield* fail(400, "invalid_request", "invalid tenant");
 
+    const identity = yield* grantIdentity(grant);
     const interactive = yield* requireRules(
       core,
-      {
-        client: yield* grantIdentity(grant),
-        access,
-        ...(subject !== undefined && { subject }),
-        ...interactRequestOf(interact),
-      },
+      { client: identity, access, ...(subject !== undefined && { subject }), ...interactRequestOf(interact) },
       tenant,
       interact !== undefined,
     );
+    // A grant created without interaction has no display yet; the modification cannot carry `client`, so no `display`.
+    const clientDisplay =
+      interactive && hasClientDisplay(core) && identity.client !== undefined
+        ? (grant.clientDisplay ?? (yield* resolveClientDisplay(core, identity.client, undefined)))
+        : undefined;
 
     const now = core.now();
 
@@ -637,6 +666,7 @@ const modifyGrant = (core: Core, request: Request, continueId: string) =>
         : { state: "APPROVED" as const, ...NO_INTERACTION }),
       // The browser bound to the interaction that is replaced does not carry over to the new one.
       ...(hasInteractionBinding(core) && { interactBinding: null }),
+      ...(clientDisplay !== undefined && { clientDisplay }),
     };
 
     const decide = (current: GrantRecord) =>

@@ -14,6 +14,7 @@ import * as server from "../gnap/server/index";
 
 export { bindingFromRequest, defaultRequiresInteraction, GnapRouteError } from "../gnap/server/index";
 export type {
+  ClientDisplayRecord,
   ConsentUrlParams,
   GnapGrantRequest,
   GnapInteractRequest,

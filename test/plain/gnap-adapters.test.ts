@@ -60,31 +60,31 @@ describe("plain gnap adapters (internal)", () => {
     expect(effectStore.calls).toBe(4);
   });
 
-  it("copies both capability flags in both directions", async () => {
-    const promiseStore = toPromiseStore(new ClassStore());
+  it("copies every capability flag in both directions", async () => {
+    const promiseStore = toPromiseStore(server.memoryGnapStore());
+    const flags = { extendedRecords: true, interactionBinding: true, clientDisplay: true };
 
-    expect(promiseStore).toMatchObject({ extendedRecords: true, interactionBinding: true });
-    expect(toEffectStore(promiseStore)).toMatchObject({
-      extendedRecords: true,
-      interactionBinding: true,
-    });
+    expect(promiseStore).toMatchObject(flags);
+    expect(toEffectStore(promiseStore)).toMatchObject(flags);
 
     const bare = toPromiseStore({
       ...server.memoryGnapStore(),
       extendedRecords: undefined,
       interactionBinding: undefined,
+      clientDisplay: undefined,
     } as never);
 
-    expect("extendedRecords" in bare).toBe(false);
-    expect("interactionBinding" in bare).toBe(false);
-    expect("extendedRecords" in toEffectStore(bare)).toBe(false);
-    expect("interactionBinding" in toEffectStore(bare)).toBe(false);
+    for (const flag of Object.keys(flags)) {
+      expect(flag in bare).toBe(false);
+      expect(flag in toEffectStore(bare)).toBe(false);
+    }
   });
 
   it.each([
     ["extendedRecords", { extendedRecords: true }],
     ["interactionBinding", { interactionBinding: true }],
-  ] as const)("copies %s alone, in both directions, without inventing the other flag", (name, flags) => {
+    ["clientDisplay", { clientDisplay: true }],
+  ] as const)("copies %s alone, in both directions, without inventing the other flags", (name, flags) => {
     const inner = server.memoryGnapStore();
 
     const effectStore: EffectStore = {
@@ -98,13 +98,13 @@ describe("plain gnap adapters (internal)", () => {
       ...flags,
     };
 
-    const other = name === "extendedRecords" ? "interactionBinding" : "extendedRecords";
+    const others = ["extendedRecords", "interactionBinding", "clientDisplay"].filter((flag) => flag !== name);
     const promiseStore = toPromiseStore(effectStore);
     const effectAgain = toEffectStore(promiseStore);
 
     for (const store of [promiseStore, effectAgain]) {
       expect(store[name]).toBe(true);
-      expect(other in store).toBe(false);
+      for (const other of others) expect(other in store).toBe(false);
     }
   });
 

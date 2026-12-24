@@ -104,6 +104,8 @@ describe("consent by the signed-in user", () => {
     expect(await details.json()).toEqual({
       grantId: expect.any(String),
       client: WALLET,
+      clientName: new URL(WALLET).hostname,
+      clientUri: WALLET,
       access: [outgoing],
       state: "PENDING",
       finish: true,

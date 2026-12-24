@@ -35,6 +35,10 @@ export interface InteractionDetails {
   readonly grantId: string;
   /** Wallet address of the client (interactive grants never belong to JWK clients). */
   readonly client: string;
+  /** The consent URL's `clientName` (see {@link ConsentUrlParams.clientName}). */
+  readonly clientName: string;
+  /** The consent URL's `clientUri` (see {@link ConsentUrlParams.clientUri}). */
+  readonly clientUri: string;
   readonly access: ReadonlyArray<AccessItem>;
   readonly subject?: Subject;
   /** `PENDING` until the owner decides, then `APPROVED` or `DENIED` (the vocabulary of id-provider.yaml). */
@@ -47,19 +51,19 @@ export interface InteractionDetails {
 
 /**
  * Query parameters Rafiki puts on the consent URL, for a `consentUrl` function. Rafiki takes `clientName` and
- * `clientUri` from the query of the start URL, which anybody holding the link can edit; here they come from the grant.
+ * `clientUri` from the query of the start URL, which anybody holding the link can edit; here they come from the grant,
+ * settled when the grant request was made.
  */
 export interface ConsentUrlParams {
   readonly interactId: string;
   readonly nonce: string;
   /**
-   * Host name of the client's wallet address. Rafiki sends the wallet address document's `publicName` here (and
-   * refuses clients whose wallet address has none). This server never fetches the wallet address document, only its
-   * `jwks.json` to verify the signature, so the host is the name it can vouch for; a consent page that wants the
-   * `publicName` reads it from `clientUri`.
+   * The request's `client.display.name` (spec v1.5: what the client says about itself, unverified), else the
+   * `publicName` of the client's wallet address document (Rafiki; a failed fetch does not refuse the grant), else the
+   * host name of the wallet address. With a store that does not set `clientDisplay`, always the host name.
    */
   readonly clientName: string;
-  /** The client's wallet address. */
+  /** The request's `client.display.uri`, else the client's wallet address. */
   readonly clientUri: string;
 }
 
@@ -124,7 +128,8 @@ export interface GnapServerConfig {
    */
   readonly resolveClientKeys?: (walletAddress: string) => Effect.Effect<ReadonlyArray<JWK>, HttpSignatureError>;
   /**
-   * `fetch` used by the default key resolver and for the `finish.method: "push"` callback (a `POST` that never
+   * `fetch` used by the default key resolver, for the client's wallet address document (its `publicName`, with the
+   * key resolver's guards; see {@link ConsentUrlParams.clientName}) and for the `finish.method: "push"` callback (a `POST` that never
    * follows redirects, times out after 5 seconds and is only made to `https` URLs whose host name passes the checks of
    * {@link GnapServerConfig.resolveClientKeys}; the name is not resolved, so DNS rebinding is not covered). Default: global `fetch`.
    */

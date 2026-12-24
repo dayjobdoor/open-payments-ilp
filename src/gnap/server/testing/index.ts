@@ -35,7 +35,7 @@ const run = <A>(effect: Effect.Effect<A>): Promise<A> => Effect.runPromise(effec
 
 /**
  * Key-sorted JSON: records compare by structure, `undefined` fields count as absent. So do the optional record
- * fields (see `GnapStore.extendedRecords` and `GnapStore.interactionBinding`) when `null`: a store that has the columns reads `null` back for a record
+ * fields (see `GnapStore.extendedRecords`, `GnapStore.interactionBinding` and `GnapStore.clientDisplay`) when `null`: a store that has the columns reads `null` back for a record
  * written without them, one that has not reads nothing.
  */
 const canonical = <A>(value: A): string =>
@@ -44,7 +44,7 @@ const canonical = <A>(value: A): string =>
 
     const optional =
       "continueId" in item
-        ? ["finishMethod", "tokenRequests", "interactBinding"]
+        ? ["finishMethod", "tokenRequests", "interactBinding", "clientDisplay"]
         : "valueHash" in item
           ? ["access", "label"]
           : [];
@@ -487,6 +487,28 @@ export function storeContract(
 
         await run(store.createGrant(grant("g2", { interactBinding: "hash-3" })));
         equal((await run(store.findGrant("id", "g2")))?.interactBinding, "hash-3");
+      });
+    });
+
+    describe("client display", () => {
+      // Only a store that sets `clientDisplay` has to keep the field: for any other this case does nothing.
+      it("keeps clientDisplay of a grant: created with it, unset, set by a patch and cleared", async () => {
+        const store = await makeStore();
+
+        if (store.clientDisplay !== true) return;
+        const shown = { name: "Alice's Shop", uri: "https://wallet.example/alice" };
+
+        await run(store.createGrant(grant("g1", { clientDisplay: shown })));
+        equal((await run(store.findGrant("id", "g1")))?.clientDisplay, shown);
+
+        await run(store.createGrant(grant("g2")));
+        equal((await run(store.findGrant("id", "g2")))?.clientDisplay ?? null, null);
+
+        await run(store.updateGrant("g2", 0, { clientDisplay: shown }));
+        equal((await run(store.findGrant("id", "g2")))?.clientDisplay, shown);
+
+        await run(store.updateGrant("g2", 1, { clientDisplay: null }));
+        equal((await run(store.findGrant("id", "g2")))?.clientDisplay ?? null, null);
       });
     });
 

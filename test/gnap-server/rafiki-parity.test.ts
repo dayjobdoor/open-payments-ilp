@@ -1622,7 +1622,14 @@ describe("interaction routes", () => {
           const body = await jsonBody<{ grantId: string }>(response);
 
           expect(response.status).toBe(200);
-          expect(body).toEqual({ grantId: expect.any(String), access: [accessItem], state: "PENDING" });
+          expect(body).toEqual({
+            grantId: expect.any(String),
+            access: [accessItem],
+            state: "PENDING",
+            // Additive: what the consent URL says about the client (see "Wallet address document" in docs/requirements.md).
+            clientName: "wallet.test",
+            clientUri: WALLET,
+          });
           expect((await grantOf(h, body.grantId)).state).toBe("PENDING");
         },
       },
@@ -1675,6 +1682,8 @@ describe("interaction routes", () => {
             access: [],
             subject: { sub_ids: [{ id: `${WALLET}/alice`, format: "uri" as const }] },
             state: "PENDING",
+            clientName: "wallet.test",
+            clientUri: WALLET,
           }),
       },
     ]);

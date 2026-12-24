@@ -1,17 +1,41 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as schemas from "../open-payments/schemas";
-import type { JWK } from "../open-payments/types";
+import type { ClientDisplay, JWK } from "../open-payments/types";
 import { GnapClientFieldError, type GnapClientFieldErrorReason } from "./errors";
 import type { TokenInfoClient } from "./types";
 
-/** Identity of a grant's client: a wallet address (`client`) or an inline key (`jwk`). */
-export type ParsedClientField = { client: string; jwk?: never } | { client?: never; jwk: JWK };
+/**
+ * Identity of a grant's client: a wallet address (`client`) or an inline key (`jwk`), with the `display` (spec v1.5)
+ * the request carried, if any.
+ */
+export type ParsedClientField =
+  | { client: string; jwk?: never; display?: ClientDisplay }
+  | { client?: never; jwk: JWK; display?: ClientDisplay };
+
+/** Longest `client.display.name` accepted, in UTF-16 code units: the consent page shows it. */
+export const MAX_CLIENT_NAME_LENGTH = 200;
+
+/** Longest `client.display.uri` / `logo_uri` accepted. */
+const MAX_CLIENT_URI_LENGTH = 2048;
+
+const isHttpsUri = (value: string | undefined): boolean =>
+  value === undefined ||
+  (value.length <= MAX_CLIENT_URI_LENGTH && URL.canParse(value) && new URL(value).protocol === "https:");
+
+// The owner sees these: bounded, and links only to `https` (no `javascript:`, no `data:`).
+const display = schemas.clientDisplay.check(
+  Schema.makeFilter(
+    ({ name, uri, logo_uri }) =>
+      ((name ?? "").length <= MAX_CLIENT_NAME_LENGTH && isHttpsUri(uri) && isHttpsUri(logo_uri)) ||
+      "Expected a bounded name and https URIs",
+  ),
+);
 
 const rawClient = Schema.Union([
   Schema.NonEmptyString,
-  Schema.Struct({ walletAddress: Schema.NonEmptyString, display: Schema.optionalKey(schemas.clientDisplay) }),
-  Schema.Struct({ jwk: schemas.jwk, display: Schema.optionalKey(schemas.clientDisplay) }),
+  Schema.Struct({ walletAddress: Schema.NonEmptyString, display: Schema.optionalKey(display) }),
+  Schema.Struct({ jwk: schemas.jwk, display: Schema.optionalKey(display) }),
 ]);
 
 // `additionalProperties: false` and "mutually exclusive" in auth-server.yaml: `{ walletAddress, jwk }` or a misspelt
@@ -38,8 +62,9 @@ function rawClientReason<Input>(input: Input): GnapClientFieldErrorReason {
 /**
  * Parses the `client` field of a GNAP grant request: a wallet address string, `{ walletAddress }`, or `{ jwk }`.
  * The two objects are exclusive and take no other member but an optional `display` (spec v1.5, checked against
- * `client-display` and then dropped: the AS cannot vouch for it); a JWK keeps its own additional members. Fails with
- * {@link GnapClientFieldError} (`client-missing`, `client-invalid-type`, `client-invalid-shape`).
+ * `client-display`, with a `name` of at most 200 characters and `https` `uri` / `logo_uri` of at most 2048, and
+ * returned); a JWK keeps its own additional members. Fails with {@link GnapClientFieldError} (`client-missing`,
+ * `client-invalid-type`, `client-invalid-shape`).
  *
  * @see https://openpayments.dev/apis/auth-server/operations/post-request/
  */
@@ -52,9 +77,11 @@ export function parseClientField<Input>(input: Input): Result.Result<ParsedClien
 
   if (isString(value)) return Result.succeed({ client: value });
 
-  if ("walletAddress" in value) return Result.succeed({ client: value.walletAddress });
+  const shown = value.display === undefined ? {} : { display: value.display };
 
-  return Result.succeed({ jwk: value.jwk });
+  if ("walletAddress" in value) return Result.succeed({ client: value.walletAddress, ...shown });
+
+  return Result.succeed({ jwk: value.jwk, ...shown });
 }
 
 function parseStoredJwk(raw: string | JWK | null | undefined): JWK | null {

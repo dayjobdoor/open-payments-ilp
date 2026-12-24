@@ -67,6 +67,13 @@ export interface GrantRecord {
    * items. `null` and an absent value mean the single token form (`access` and `label` of the grant).
    */
   readonly tokenRequests?: ReadonlyArray<TokenRequest> | null;
+  /**
+   * Optional, persisted only by stores that set {@link GnapStore.clientDisplay}. What the owner is told about the client
+   * of an interactive grant, settled when an interaction is created: `name` is `client.display.name`, else the `publicName`
+   * of the wallet address document, else the wallet address host; `uri` is `client.display.uri`, else the wallet
+   * address. `null` and an absent value mean the host and the wallet address.
+   */
+  readonly clientDisplay?: ClientDisplayRecord | null;
   /** The resource owner that decided, when the consent came with an authenticated principal. */
   readonly userId: string | null;
   /** Path segment of the continue URL. Unique. */
@@ -75,6 +82,12 @@ export interface GrantRecord {
   readonly lastContinuedAt: number;
   readonly createdAt: number;
   readonly updatedAt: number;
+}
+
+/** {@link GrantRecord.clientDisplay}: the consent URL's `clientName` and `clientUri`. */
+export interface ClientDisplayRecord {
+  readonly name: string;
+  readonly uri: string;
 }
 
 /** One token of an `access_token` array request: its unique `label` and its own access items. */
@@ -183,6 +196,11 @@ export interface TokenRecord {
  * Without it the server keeps Rafiki's weaker check, a cookie whose value is the nonce that anyone who knows the
  * nonce can set (a browser other than the one the client sent to `interact.redirect` can then collect
  * `interact_ref`).
+ *
+ * A store that persists {@link GrantRecord.clientDisplay} (one more nullable column, JSON text, `client_display TEXT`,
+ * on the grant table) sets {@link GnapStore.clientDisplay}. The consent page is then told the client's
+ * `client.display` or the `publicName` of its wallet address document instead of the wallet address host. Without it
+ * the server never writes the field and never fetches the wallet address document.
  */
 export interface GnapStore {
   /** Inserts a grant. A duplicate `id`, `continueId` or `interactId` is a defect. */
@@ -220,7 +238,8 @@ export interface GnapStore {
   readonly claimNonce: (key: string, expiresAt: number, now: number) => Effect.Effect<boolean>;
   /**
    * Set to `true` by a store that persists and returns the optional fields of {@link GrantRecord} and
-   * {@link TokenRecord}, except `interactBinding`, which {@link GnapStore.interactionBinding} covers (see "Optional
+   * {@link TokenRecord}, except `interactBinding` and `clientDisplay`, which {@link GnapStore.interactionBinding} and
+   * {@link GnapStore.clientDisplay} cover (see "Optional
    * capabilities" above). `storeContract` then checks that round trip.
    */
   readonly extendedRecords?: true;
@@ -229,4 +248,9 @@ export interface GnapStore {
    * checks that round trip.
    */
   readonly interactionBinding?: true;
+  /**
+   * Set to `true` by a store that persists and returns {@link GrantRecord.clientDisplay}. `storeContract` then checks
+   * that round trip.
+   */
+  readonly clientDisplay?: true;
 }
