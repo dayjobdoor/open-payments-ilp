@@ -259,6 +259,26 @@ describe("default client key fetch", () => {
     expect(wallet.calls[0]?.init?.redirect).toBe("manual");
   });
 
+  // Open Payments specifications PR 51 (spec 1.6) lets a wallet address publish keys of other types next to Ed25519 ones.
+  it("skips keys that are not Ed25519 and selects the client's by kid among the rest", async () => {
+    const others = [
+      { kid: "rsa", kty: "RSA", alg: "RS256", n: "AQAB", e: "AQAB" },
+      { kid: "p256", kty: "EC", crv: "P-256", alg: "ES256", x: "AA", y: "AA" },
+      { kid: "x448", kty: "OKP", crv: "X448", alg: "EdDSA", x: "AA" },
+      { kid: "no-alg", kty: "OKP", crv: "Ed25519", x: "AA" },
+      {},
+      "not a key",
+    ];
+    let jwks: unknown[] = [];
+    const h = await createServerHarness({ fetch: recordingFetch(() => Response.json({ keys: jwks })).fetch });
+
+    jwks = [...others.slice(0, 3), clientJwk(h.clientKey), ...others.slice(3)];
+    expect((await grantRequest(h, WALLET)).status).toBe(200);
+
+    jwks = others;
+    expect(await errorOf(await grantRequest(h, WALLET))).toMatchObject({ status: 400, code: "invalid_client" });
+  });
+
   it("builds the key URL from the parsed address: a query or fragment is refused, a trailing slash is not", async () => {
     const wallet = recordingFetch((url) => walletFetch([])(url));
     const h = await createServerHarness({ fetch: wallet.fetch });

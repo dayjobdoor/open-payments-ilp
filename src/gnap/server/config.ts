@@ -112,7 +112,7 @@ export interface GnapServerConfig {
   readonly generateToken?: () => string;
   /**
    * Public keys of a client identified by wallet address. Only keys whose `kid` equals the signature's `keyid`
-   * are used.
+   * are used. The default skips members of the set that are not Ed25519 JWKs.
    *
    * The default is `GET {walletAddress}/jwks.json` with {@link GnapServerConfig.fetch}, hardened against SSRF: it
    * refuses wallet addresses that are not `https`, carry credentials, a query or a fragment, or whose host is an IP

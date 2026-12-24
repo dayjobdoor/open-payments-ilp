@@ -6,7 +6,11 @@ import * as schemas from "../../open-payments/schemas";
 import type { JWK } from "../../open-payments/types";
 import { bufferResponse } from "../../internal/http";
 
-const decodeJwks = Schema.decodeUnknownResult(schemas.jwks);
+// Spec 1.6 (Open Payments specifications PR 51) lets a wallet address publish keys of any type: the set is read
+// member by member, and a key this server cannot verify with (not an Ed25519 JWK) is skipped, not fatal.
+const decodeKeySet = Schema.decodeUnknownResult(Schema.Struct({ keys: Schema.Array(Schema.Unknown) }));
+
+const decodeJwk = Schema.decodeUnknownResult(schemas.jwk);
 
 const decodeWalletAddress = Schema.decodeUnknownResult(schemas.walletAddress);
 
@@ -83,7 +87,8 @@ const guardedFetch =
  * Fetches `{walletAddress}/jwks.json` from addresses {@link isFetchableWalletAddress} accepts: `https`, a dotted
  * public-looking host name, any port. Host names are not resolved, so a name that points at a private address is not
  * caught. There is no key cache (`verifyClient` asks once per request); pass `resolveClientKeys` to cache or filter.
- * A failed fetch is `unknown-key` with the underlying error as `cause`; interrupting the fiber aborts the request.
+ * Members of the set that are not Ed25519 JWKs are skipped. A failed fetch is `unknown-key` with the underlying error as
+ * `cause`; interrupting the fiber aborts the request.
  */
 export const fetchClientKeys =
   (fetchImpl: typeof globalThis.fetch | undefined) =>
@@ -106,11 +111,15 @@ export const fetchClientKeys =
         });
 
         if (!response.ok) throw new Error(`Unexpected status ${response.status}`);
-        const jwks = decodeJwks(await response.json());
+        const jwks = decodeKeySet(await response.json());
 
         if (Result.isFailure(jwks)) throw new Error("Not a JWK set");
 
-        return jwks.success.keys;
+        return jwks.success.keys.flatMap((candidate) => {
+          const key = decodeJwk(candidate);
+
+          return Result.isSuccess(key) ? [key.success] : [];
+        });
       },
       catch: (cause) => unknownKey("Could not fetch the client's keys", cause),
     });

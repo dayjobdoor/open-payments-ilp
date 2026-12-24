@@ -8,6 +8,9 @@ releases may contain breaking changes.
 - `/gnap/server`: a `quote` access item may carry an `identifier`, as in Rafiki: it is stored, returned with the access
   token and compared by introspection. It was refused (`400 invalid_request`), and a wire introspection request
   dropped it, so a quote item naming another wallet address matched.
+- `/gnap/server`: a client key set (`{wallet}/jwks.json`) with a member that is not an Ed25519 JWK (another key type,
+  curve or `alg`, or malformed) is no longer unreadable as a whole: such members are skipped and the client's key is
+  selected by `kid` among the others (spec 1.6). The 64 KiB response cap stays.
 - `/gnap/server`: the consent page is told the client's `client.display.name` / `display.uri` (spec v1.5), else the
   `publicName` of its wallet address document (fetched like the keys; a failure falls back and never refuses the
   grant), instead of always the wallet address host. The values are settled at the grant request and kept in the new
