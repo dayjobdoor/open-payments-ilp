@@ -6,7 +6,6 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import { hashToken } from "../../src/gnap/index";
-import { memoryGnapStore, type GnapStore } from "../../src/gnap/server/index";
 import {
   CONSENT_URL,
   browserFinish,
@@ -255,28 +254,6 @@ describe("interaction binding", () => {
     expect((await idp(h, replaced, "accept")).status).toBe(202);
     expect((await browserFinish(h, replaced, old.cookie)).status).toBe(401);
     expect((await browserFinish(h, replaced, fresh.cookie)).status).toBe(302);
-  });
-
-  it("is answered 500 and told to onError when the store cannot record the binding at start", async () => {
-    const causes: unknown[] = [];
-    const inner = memoryGnapStore();
-    let failing = false;
-    const store: GnapStore = {
-      ...inner,
-      updateGrant: (id, version, patch) =>
-        failing ? Effect.die(new Error("db down")) : inner.updateGrant(id, version, patch),
-    };
-    const h = await createServerHarness({
-      unvalidated: true,
-      store,
-      onError: (cause) => Effect.sync(() => void causes.push(cause)),
-    });
-    const pending = await startGrant(h);
-
-    failing = true;
-
-    expect((await browserStart(h, pending)).response.status).toBe(500);
-    expect(causes).toHaveLength(1);
   });
 
   it("keeps Rafiki's nonce-cookie check for a store that does not persist the binding", async () => {

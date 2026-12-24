@@ -5,7 +5,7 @@ import { hashToken } from "../token";
 import { constantTimeEqualText } from "../../internal/bytes";
 import type { ConsentUrlParams, InteractionDetails } from "./config";
 import { grantEndpoint, hasInteractionBinding, tenantConfig, updateGrant, type Core } from "./core";
-import { fail, redirect, respond, type GnapRouteError, type ParamHandler } from "./http";
+import { fail, redirect, report, respond, type GnapRouteError, type ParamHandler } from "./http";
 import { postFinish } from "./push";
 import type { ClientDisplayRecord, GrantPatch, GrantRecord, GrantState } from "./store";
 
@@ -258,7 +258,7 @@ const bindBrowser = (core: Core, request: Request, { grant, interaction }: Found
 const startInteraction = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
   Effect.gen(function* () {
     const found = yield* findInteraction(core, id, nonce, 400);
-    const { grant, interaction, client: clientUri } = found;
+    const { grant, interaction } = found;
     const redirectTo = redirectFinish(interaction);
 
     if (grant.state !== "PENDING" || isExpired(core, interaction)) {
@@ -267,13 +267,32 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
       return redirect(finishWith(redirectTo.uri, "invalid_interaction", "invalid interaction"));
     }
 
+    const forwarded = yield* forwardToConsent(core, request, found).pipe(
+      // Rafiki's `start` catch: an unexpected failure sends a finishable client its finish URI (and is still reported).
+      Effect.catchCauseIf(Cause.hasDies, (cause) =>
+        redirectTo === null
+          ? Effect.failCause(cause)
+          : report(core, cause).pipe(
+              Effect.as(redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"))),
+            ),
+      ),
+    );
+
+    if (forwarded !== null) return forwarded;
+
+    if (redirectTo === null) return yield* fail(500, "request_denied", "internal server error");
+
+    return redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"));
+  });
+
+/** The redirect of a valid interaction start to the consent page, with its cookies; `null` without a consent page. */
+const forwardToConsent = (core: Core, request: Request, found: Found) =>
+  Effect.gen(function* () {
+    const { grant, interaction, client: clientUri } = found;
+    const { id, nonce } = interaction;
     const consentUrl = (yield* tenantConfig(core, grant.tenantId))?.consentUrl;
 
-    if (consentUrl === undefined) {
-      if (redirectTo === null) return yield* fail(500, "request_denied", "internal server error");
-
-      return redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"));
-    }
+    if (consentUrl === undefined) return null;
 
     const { name, uri } = clientDisplayOf(grant, clientUri);
     const params: ConsentUrlParams = { interactId: id, nonce, clientName: name, clientUri: uri };

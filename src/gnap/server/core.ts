@@ -128,7 +128,29 @@ const publicUrl = (core: Core, request: Request): string => {
   return rest === null ? request.url : `${core.baseUrl}${rest}${new URL(request.url).search}`;
 };
 
-const signatureFailure = (error: HttpSignatureError): GnapRouteError =>
+/** The `sig1` member of the structured-field dictionary in header `name` of `request`. */
+const sig1Of = (request: Request, name: string) => {
+  const parsed = parseDictionary(request.headers.get(name) ?? "");
+
+  return Result.isSuccess(parsed) ? parsed.success.find(([label]) => label === "sig1")?.[1] : undefined;
+};
+
+/**
+ * Whether `request` has a usable `sig1` in `Signature-Input` but none in `Signature`. Rafiki's `validateSignatureHeaders`
+ * reads `Signature-Input` and `Content-Digest` only, so such a `Signature` fails verification afterwards.
+ */
+const onlySignatureIsBroken = (request: Request): boolean => {
+  const input = sig1Of(request, "signature-input");
+  const signature = sig1Of(request, "signature");
+
+  return (
+    input !== undefined &&
+    "items" in input &&
+    (signature === undefined || "items" in signature || signature.value.type !== "binary")
+  );
+};
+
+const signatureFailure = (request: Request, error: HttpSignatureError): GnapRouteError =>
   error.reason === "unknown-key"
     ? new GnapRouteError({ status: 400, code: "invalid_client", description: "could not determine client" })
     : new GnapRouteError({
@@ -136,7 +158,8 @@ const signatureFailure = (error: HttpSignatureError): GnapRouteError =>
         code: "invalid_client",
         description:
           // Rafiki's `validateSignatureHeaders` also checks the body against `Content-Digest`.
-          error.reason === "missing" || error.reason === "malformed" || error.reason === "digest-mismatch"
+          (error.reason === "missing" || error.reason === "malformed" || error.reason === "digest-mismatch") &&
+          !onlySignatureIsBroken(request)
             ? "invalid signature headers"
             : "invalid signature",
       });
@@ -221,7 +244,7 @@ export const verifyClient = (
 
     return yield* failure === undefined
       ? fail(401, "invalid_client", "invalid signature headers")
-      : Effect.fail(signatureFailure(failure));
+      : Effect.fail(signatureFailure(request, failure));
   });
 
 /**

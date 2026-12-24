@@ -1289,6 +1289,29 @@ describe("signature middleware (signature/middleware.test.ts)", () => {
       },
       expected: error(401, "invalid_client", "invalid signature headers"),
     },
+    ...(
+      [
+        ["that is not a dictionary of signatures", "wrong-signature"],
+        ["whose sig1 is not a byte sequence", 'sig1="abc"'],
+        ["with unparsable base64", "sig1=:!!!:"],
+      ] as const
+    ).map(([name, signature]): Case => ({
+      mirrors: "signature/middleware.test.ts › middleware fails if signature is invalid (`signature: wrong-signature`)",
+      name: `a Signature header ${name}`,
+      act: async (h) => {
+        const { signRequest } = await import("../../src/http-signatures/index");
+        const signed = await Effect.runPromise(
+          signRequest(new Request(h.baseUrl, json("POST", grantBody([incoming]))), h.clientKey.signingKey, {
+            created: h.clock.now(),
+          }),
+        );
+
+        signed.headers.set("signature", signature);
+
+        return h.call(signed);
+      },
+      expected: error(401, "invalid_client", "invalid signature"),
+    })),
   ]);
 });
 
@@ -1395,6 +1418,31 @@ describe("interaction routes", () => {
           expect(location(response)).toContain("https://app.test/consent");
         },
       },
+      ...([true, false] as const).map((finishable): Case => {
+        const reported: unknown[] = [];
+
+        return {
+          mirrors:
+            "interaction/routes.test.ts › Client - interaction start › handles unexpected error for $description grant",
+          name: `a store failure while binding the browser, ${finishable ? "finishable" : "unfinishable"} grant`,
+          options: {
+            // The binding is the write a start makes here; it stands for Rafiki's failing `markPending`.
+            store: { ...memoryGnapStore(), updateGrant: () => Effect.die(new Error("db down")) },
+            onError: (cause) => Effect.sync(() => reported.push(cause)),
+          },
+          act: async (h) => startOf(h, await seedGrant(h, finishable ? {} : { finishUri: null, clientNonce: null })),
+          expected: async (response) => {
+            if (finishable) {
+              expect(response.status).toBe(302);
+              expect(location(response)).toBe(`${FINISH_URI}?result=request_denied&message=internal+server+error`);
+            } else {
+              expect(await errorOf(response)).toEqual(error(500, "request_denied", "internal server error"));
+            }
+
+            expect(reported).toHaveLength(1);
+          },
+        };
+      }),
       {
         // Rafiki ignores the age of the interaction at start (it checks at finish and at the identity provider).
         mirrors: "interaction/routes.ts › startInteraction: no expiry check",

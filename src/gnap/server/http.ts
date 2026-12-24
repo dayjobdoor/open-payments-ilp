@@ -29,7 +29,7 @@ const errorResponse = ({ status, code, description }: GnapRouteErrorFields): Res
   Response.json(gnapErrorBody(code, description), { status });
 
 /** Tells `config.onError` (whose own failure never reaches the client). */
-const report = (core: Core, cause: Cause.Cause<never>): Effect.Effect<void> =>
+export const report = (core: Core, cause: Cause.Cause<never>): Effect.Effect<void> =>
   Effect.suspend(() => core.config.onError?.(cause) ?? Effect.void).pipe(Effect.ignoreCause);
 
 /**

@@ -8,6 +8,11 @@ releases may contain breaking changes.
 - `/gnap/server`: a `quote` access item may carry an `identifier`, as in Rafiki: it is stored, returned with the access
   token and compared by introspection. It was refused (`400 invalid_request`), and a wire introspection request
   dropped it, so a quote item naming another wallet address matched.
+- `/gnap/server`: a malformed `Signature` header (next to a usable `Signature-Input`) is answered `401 invalid_client`
+  `invalid signature`, as Rafiki does, instead of `invalid signature headers`. An unexpected failure while starting an
+  interaction that was found valid (a store failure writing the browser binding, a dying `tenants` hook or
+  `consentUrl` function) still goes to `onError`, but sends a client with a finish redirect to its finish URI with
+  `result=request_denied&message=internal server error` (Rafiki) instead of answering the browser `500`.
 - `/gnap/server`: whether an access item needs an `identifier` follows `policy.requiresInteraction`, asked about the
   item alone, as Rafiki's interaction flags decide it: a policy that asks consent for `incoming-payment` or `quote`
   access now requires their identifier, one that waives it for `list-all` no longer does. The default policy's outcome
