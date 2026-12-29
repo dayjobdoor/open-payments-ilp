@@ -991,7 +991,9 @@ Security notes:
   deletes a cookie with the attributes it set it with. The login state cookie that does not fit in 4096 bytes keeps the
   return URL without its query string.
 - Concurrent requests with the same expired session merge into one rotation per process: a page load that still loses
-  the race to another instance is redirected once to the same URL, an API call gets `401`.
+  the race to another instance is redirected once to the same URL, an API call gets `401`. On Cloudflare Workers pass the
+  execution context on (`export default app` does; with your own handler, `app.fetch(request, env, ctx)`): it lets a
+  rotation finish when the browser leaves. Without it, requests that joined such a rotation may wait `requestTimeoutMs`.
 - The whole session lives in one cookie: keep `access` small. A session over 4096 bytes fails with a `500` (browsers
   would drop the cookie silently). An interaction URL too long for the pending-login pointer (over 4096 bytes with the
   cookie name) is left out of it: a second tab then requests its own grant, as it would without the pointer.

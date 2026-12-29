@@ -8,6 +8,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { CookieOptions } from "hono/utils/cookie";
 import type { AccessItem, GrantRequestAccessItem } from "../gnap/index";
 import { encodeBase64Url, sha256, utf8Encode } from "../internal/bytes";
+import { MAX_TIMER_MS } from "../internal/limits";
 import { isSecureUri } from "../internal/url";
 import { accessItem } from "../open-payments/schemas";
 import { getConfig, httpError, isHostPrefixed, nowSeconds, resolveWire, type Resolved } from "./config";
@@ -372,14 +373,51 @@ const refusesRotation = (error: GnapAuthError): boolean =>
  */
 const rotations = new Map<string, Promise<IssuedToken>>();
 
-const rotateOnce = async (wire: Wire, manage: Credential): Promise<IssuedToken> => {
-  const key = encodeBase64Url(await sha256(utf8Encode(`${manage.uri}\n${manage.token}`)));
-  const running = rotations.get(key);
+/** A live rotation fails by its own timeout: whoever joined it gives up only after that. */
+const JOIN_GRACE_MS = 1_000;
 
-  if (running !== undefined) return running;
-  const started = rotateToken(wire, manage).finally(() => rotations.delete(key));
+/** The outcome of a rotation another request started, or `undefined` when none comes although it must have timed out. */
+const joinRotation = (running: Promise<IssuedToken>, timeoutMs: number): Promise<IssuedToken | undefined> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(undefined), Math.min(timeoutMs + JOIN_GRACE_MS, MAX_TIMER_MS));
+
+    void running
+      .then(resolve, (error: unknown) => (error instanceof GnapAuthError ? reject(error) : resolve(undefined)))
+      .finally(() => clearTimeout(timer));
+  });
+
+/** Keeps the rotation going when this request ends first (the browser left). Without an execution context: no-op. */
+const keepAlive = (c: Context, rotation: Promise<IssuedToken>): void => {
+  let context: Context["executionCtx"];
+
+  try {
+    context = c.executionCtx;
+  } catch {
+    return;
+  }
+
+  context.waitUntil(rotation.catch(() => undefined));
+};
+
+const rotateOnce = async (c: Context, wire: Wire, manage: Credential): Promise<IssuedToken> => {
+  const key = encodeBase64Url(await sha256(utf8Encode(`${manage.uri}\n${manage.token}`)));
+
+  const forget = (rotation: Promise<IssuedToken>): void => {
+    if (rotations.get(key) === rotation) rotations.delete(key);
+  };
+
+  for (let running = rotations.get(key); running !== undefined; running = rotations.get(key)) {
+    const token = await joinRotation(running, wire.timeoutMs);
+
+    if (token !== undefined) return token;
+    // Workers abandon the I/O of a request that has ended: its rotation never settles, and would block the session.
+    forget(running);
+  }
+
+  const started: Promise<IssuedToken> = rotateToken(wire, manage).finally(() => forget(started));
 
   rotations.set(key, started);
+  keepAlive(c, started);
 
   return started;
 };
@@ -452,7 +490,7 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
       try {
         const wire = await resolveWire(config);
 
-        session = await saveSession(c, config, { token: await rotateOnce(wire, session.manage), previous: session });
+        session = await saveSession(c, config, { token: await rotateOnce(c, wire, session.manage), previous: session });
       } catch (error) {
         if (!(error instanceof GnapAuthError)) throw error;
         c.set("gnapAuth", null);

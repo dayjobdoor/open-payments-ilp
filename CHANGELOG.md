@@ -27,6 +27,9 @@ releases may contain breaking changes.
   support), only about a `500`, as documented.
 - `/hono`: a cookie name that no cookie can have, or a `__Host-` name in another case with a path or domain, is refused at
   start-up; it failed every login with `500`. A pending grant that does not fit in a cookie is cancelled before the `500`.
+- `/hono` on Cloudflare Workers: a session could stay unusable (`500`, or no answer) in an isolate after the request that was
+  rotating its token ended early, as when the browser leaves. The rotation is now kept alive with `waitUntil`, and one
+  that was abandoned anyway is given up.
 - `/gnap`: `TokenInfo` and `TokenIntrospectionResponse` have the optional `tenant_id` the server has been sending.
 - Rhyza, Rafiki's successor, is now the reference server. Nothing was removed: the README lists which parts are Rafiki's only.
 - README and `SECURITY.md` state that the package has not been independently audited.
