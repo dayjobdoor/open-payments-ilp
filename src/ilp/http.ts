@@ -25,7 +25,10 @@ export type IlpHttpErrorReason =
    * (redirects are not followed; no `status`).
    */
   | "network"
-  /** `timeoutMs`, `maxReplyBytes` or `token` is not usable (NaN, infinite, out of range, control characters); nothing was sent. */
+  /**
+   * `url` (not an absolute http(s) URL, or one with credentials), `timeoutMs`, `maxReplyBytes` or `token` is not usable
+   * (NaN, infinite, out of range, control characters); nothing was sent.
+   */
   | "invalid-option";
 
 interface IlpHttpErrorFields {
@@ -78,13 +81,21 @@ const isTimeout = (cause: unknown): boolean => cause instanceof DOMException && 
  */
 const isHeaderValue = (value: string): boolean => !/[^\x20-\x7e\x80-\xff]/.test(value);
 
+/** `fetch` rejects any other URL with an error that, on Node, quotes it whole; it may carry an account secret. */
+const isSendableUrl = (url: string): boolean => {
+  if (!URL.canParse(url)) return false;
+  const { protocol, username, password } = new URL(url);
+
+  return /^https?:$/.test(protocol) && username === "" && password === "";
+};
+
 const invalidOption = (message: string): Effect.Effect<never, IlpHttpError> =>
   Effect.fail(new IlpHttpError({ reason: "invalid-option", message }));
 
 /**
  * Sends the serialized `prepare` to `options.url` and resolves with the reply bytes (a Fulfill or a Reject).
  * Fails with {@link IlpHttpError} on a 4xx/5xx status, a redirect, an oversized reply, a timeout, a network error
- * or an unusable `timeoutMs`/`maxReplyBytes`/`token`. The timeout timer is cleared when the exchange ends, and
+ * or an unusable `url`/`timeoutMs`/`maxReplyBytes`/`token`. The timeout timer is cleared when the exchange ends, and
  * interrupting the effect aborts the request.
  */
 export function postPrepare(
@@ -109,6 +120,8 @@ export function postPrepare(
   if (!Number.isFinite(maxReplyBytes) || maxReplyBytes <= 0) {
     return invalidOption(`maxReplyBytes must be finite and positive, got ${maxReplyBytes}`);
   }
+
+  if (!isSendableUrl(url)) return invalidOption("url must be an absolute http(s) URL without credentials");
 
   const send = options.fetch ?? fetch;
 

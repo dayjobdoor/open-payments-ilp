@@ -14,7 +14,7 @@ const url = "https://peer.example/ilp";
 /** The failure of `postPrepare`, or fails the test when it succeeded. */
 const failure = async (
   fetch: typeof globalThis.fetch,
-  options: { timeoutMs?: number; maxReplyBytes?: number; token?: string } = {},
+  options: { timeoutMs?: number; maxReplyBytes?: number; token?: string; url?: string } = {},
 ) => {
   const exit = await Effect.runPromiseExit(postPrepare(prepare, { url, fetch, ...options }));
 
@@ -233,6 +233,18 @@ describe("postPrepare options", () => {
 
     expect(error).toMatchObject({ reason: "invalid-option" });
     expect(error.message).toContain("token");
+    expect(error.message).not.toContain("secret");
+    expect(error.cause).toBeUndefined();
+  });
+
+  it.each([
+    ["with credentials", "https://user:secret@peer.example/ilp"],
+    ["without a scheme", "peer.example/accounts/secret/ilp"],
+    ["that is not http(s)", "wss://peer.example/secret"],
+  ])("refuses a URL %s as invalid-option, sends nothing and never quotes it", async (_name, url) => {
+    const error = await failure(never, { url });
+
+    expect(error).toMatchObject({ reason: "invalid-option" });
     expect(error.message).not.toContain("secret");
     expect(error.cause).toBeUndefined();
   });

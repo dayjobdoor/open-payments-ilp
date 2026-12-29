@@ -42,6 +42,8 @@ releases may contain breaking changes.
 - `/gnap/server`, `/better-auth`: a grant whose consent URL is missing (a deleted tenant, a changed configuration) is
   reported to `onError` also when the browser is sent back to the client. An interaction ends at its `expiresAt`, as
   tokens do, not a millisecond later.
+- `/ilp`: `postPrepare` refuses a `url` that is not an absolute http(s) URL, or that has credentials, with `invalid-option`.
+  It failed with `network` and a message that, on Node, quoted the whole URL, account secret included.
 - `/hono`: a failed login deletes its cookies also when `app.onError` returns `error.getResponse()`. The next visits were
   sent back to the finished login until it expired (up to 10 minutes).
 - `/hono`: what the middleware answers itself (redirects, `202`, errors) has `Cache-Control: no-store`. A shared cache that
