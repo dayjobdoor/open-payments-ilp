@@ -80,6 +80,16 @@ describe("compareAmounts", () => {
     expect(failure(compareAmounts(usd("1"), usd("1", 4))).reason).toBe("invalid-amount");
     expect(failure(compareAmounts(usd("x"), usd("1"))).reason).toBe("invalid-amount");
   });
+
+  it("takes sums of uint64 amounts, up to UINT128_MAX", () => {
+    const sum = usd((UINT64_MAX + 1n).toString());
+    const tooLarge = usd((UINT128_MAX + 1n).toString());
+
+    expect(success(compareAmounts(sum, usd("1")))).toBe(1);
+    expect(success(compareAmounts(usd("1"), usd(UINT128_MAX.toString())))).toBe(-1);
+    expect(failure(compareAmounts(tooLarge, usd("1"))).reason).toBe("invalid-amount");
+    expect(failure(compareAmounts(usd("1"), tooLarge)).reason).toBe("invalid-amount");
+  });
 });
 
 describe("addAmounts", () => {

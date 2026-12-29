@@ -75,6 +75,22 @@ const quoteArgs = { walletAddress: WALLET, receiver: `${ORIGIN}/rs/incoming-paym
 const getWallet = (client: ReturnType<typeof createUnauthenticatedClient>) => client.walletAddress.get({ url: WALLET });
 
 describe("tracing", () => {
+  it.each([
+    ["the status of the failure", async () => status(503), 503],
+    ["no status when nothing was answered", async () => Promise.reject(new TypeError("down")), undefined],
+  ])("records %s", async (_name, fetch, code) => {
+    const { spans } = await traced(getWallet(createUnauthenticatedClient({ fetch })));
+
+    expect(spans[0]?.attributes.get("http.response.status_code")).toBe(code);
+  });
+
+  it("keeps the credentials of a URL it refuses out of the span", async () => {
+    const client = createUnauthenticatedClient({ fetch: scripted([]).fetch });
+    const { spans } = await traced(client.walletAddress.get({ url: "https://user:s3cret@wallet.test/alice" }));
+
+    expect(spans[0]?.attributes.get("url.full")).toBe("https://wallet.test/alice");
+  });
+
   it("opens one client span for a call, whatever the number of attempts", async () => {
     const { fetch, seen } = scripted([status(503)]);
 
@@ -85,9 +101,10 @@ describe("tracing", () => {
       {
         name: "open-payments GET",
         kind: "client",
-        attributes: new Map([
+        attributes: new Map<string, unknown>([
           ["http.request.method", "GET"],
           ["url.full", WALLET],
+          ["http.response.status_code", 200],
         ]),
       },
     ]);
@@ -450,14 +467,14 @@ describe("waiting", () => {
 
     const client = createUnauthenticatedClient({
       fetch,
-      retry: { maxAttempts: 2, baseDelayMs: 10, jitter: "none" },
+      retry: { maxAttempts: 2, baseDelayMs: 50, jitter: "none" },
     });
 
     const started = performance.now();
 
     await Effect.runPromise(getWallet(client));
-    // Timers may fire a little early against `performance.now`; skipping the sleep would take a millisecond or two.
-    expect(performance.now() - started).toBeGreaterThanOrEqual(5);
+    // Timers may fire a little early against `performance.now`. Without the sleep even a cold first call takes far less.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(45);
     expect(seen).toHaveLength(2);
   });
 

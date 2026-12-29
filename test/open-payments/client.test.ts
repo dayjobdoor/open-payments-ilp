@@ -323,6 +323,24 @@ describe("grant and token routes", () => {
     expect(server.requests).toHaveLength(before);
   });
 
+  it("sends an outgoing limit whose other amount is present but undefined, as the reference client does", async () => {
+    const amount = { value: "1", assetCode: "USD", assetScale: 2 };
+    // SAFETY: the types allow this without `exactOptionalPropertyTypes`, as does form input spread into the limits.
+    const limits = { debitAmount: amount, receiveAmount: undefined } as never;
+    const before = server.requests.length;
+
+    await Effect.runPromise(
+      Effect.result(
+        client.grant.request(
+          { url: `${ORIGIN}/as` },
+          { access_token: { access: [{ type: "outgoing-payment", actions: ["create"], identifier: WALLET, limits }] } },
+        ),
+      ),
+    );
+
+    expect(server.requests).toHaveLength(before + 1);
+  });
+
   it("refuses an outgoing limit with both debitAmount and receiveAmount", async () => {
     const amount = { value: "1", assetCode: "USD", assetScale: 2 };
 

@@ -243,27 +243,50 @@ describe("redirects are never followed", () => {
 });
 
 describe("numeric options", () => {
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 1500.5])(
-    "refuses requestTimeoutMs %s before fetch is called",
-    async (value) => {
+  const delays = (option: "baseDelayMs" | "maxDelayMs", value: number) => ({
+    retry: { maxAttempts: 3, sleep: () => Effect.void, [option]: value },
+  });
+
+  it.each<[string, ReadonlyArray<number>, (value: number) => Partial<ClientOptions>]>([
+    // Node reads a timer above 2^31 - 1 as 1 ms.
+    [
+      "requestTimeoutMs",
+      [Number.NaN, Number.POSITIVE_INFINITY, -1, 1500.5, 2 ** 31, 2 ** 32, Number.MAX_VALUE],
+      (requestTimeoutMs) => ({ requestTimeoutMs }),
+    ],
+    ["maxResponseBytes", [Number.NaN, Number.POSITIVE_INFINITY, -1], (maxResponseBytes) => ({ maxResponseBytes })],
+    ["retry.baseDelayMs", [Number.NaN, Number.POSITIVE_INFINITY, -1], (value) => delays("baseDelayMs", value)],
+    ["retry.maxDelayMs", [Number.NaN, Number.POSITIVE_INFINITY, -1], (value) => delays("maxDelayMs", value)],
+  ])("refuses an unusable %s before fetch is called: %s", async (_name, values, options) => {
+    for (const value of values) {
       const { fetch, calls } = recording();
-      const client = createUnauthenticatedClient({ fetch, requestTimeoutMs: value });
+      const client = createUnauthenticatedClient({ fetch, ...options(value) });
 
-      expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "invalid-request" });
+      expect(await failure(client.walletAddress.get({ url: WALLET })), String(value)).toMatchObject({
+        reason: "invalid-request",
+      });
       expect(calls).toHaveLength(0);
-    },
-  );
+    }
+  });
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
-    "refuses maxResponseBytes %s before fetch is called",
-    async (value) => {
-      const { fetch, calls } = recording();
-      const client = createUnauthenticatedClient({ fetch, maxResponseBytes: value });
+  it("accepts the longest timer, 2^31 - 1 ms", async () => {
+    const client = createUnauthenticatedClient({ ...recording(), requestTimeoutMs: 2 ** 31 - 1 });
 
-      expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "invalid-request" });
-      expect(calls).toHaveLength(0);
-    },
-  );
+    expect((await Effect.runPromise(client.walletAddress.get({ url: WALLET }))).assetCode).toBe("USD");
+  });
+
+  it("does not let a Retry-After wait longer than a NaN maxDelayMs would have bounded", async () => {
+    const sleeps: number[] = [];
+    const answer = () => new Response("", { status: 503, headers: { "Retry-After": "99999999" } });
+
+    const client = createUnauthenticatedClient({
+      ...recording(answer),
+      retry: { maxAttempts: 3, maxDelayMs: Number.NaN, sleep: (ms) => Effect.sync(() => void sleeps.push(ms)) },
+    });
+
+    expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "invalid-request" });
+    expect(sleeps).toEqual([]);
+  });
 
   it("does not retry an invalid option", async () => {
     const { fetch, calls } = recording();
@@ -528,59 +551,6 @@ describe("urlPolicy fails closed", () => {
 
     expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ attempts: 1 });
     expect(calls).toHaveLength(0);
-  });
-});
-
-describe("numeric options that timers and backoff cannot honour", () => {
-  it.each([2 ** 31, 2 ** 32, Number.MAX_VALUE])(
-    "refuses requestTimeoutMs %s before fetch is called: Node reads such a timer as 1 ms",
-    async (value) => {
-      const { fetch, calls } = recording();
-      const client = createUnauthenticatedClient({ fetch, requestTimeoutMs: value });
-
-      expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "invalid-request" });
-      expect(calls).toHaveLength(0);
-    },
-  );
-
-  it("accepts the longest timer, 2^31 - 1 ms", async () => {
-    const client = createUnauthenticatedClient({ ...recording(), requestTimeoutMs: 2 ** 31 - 1 });
-
-    expect((await Effect.runPromise(client.walletAddress.get({ url: WALLET }))).assetCode).toBe("USD");
-  });
-
-  it.each([
-    { baseDelayMs: Number.NaN },
-    { baseDelayMs: -1 },
-    { baseDelayMs: Number.POSITIVE_INFINITY },
-    { maxDelayMs: Number.NaN },
-    { maxDelayMs: -1 },
-    { maxDelayMs: Number.POSITIVE_INFINITY },
-  ])("refuses the retry delays %o before fetch is called", async (delays) => {
-    const { fetch, calls } = recording();
-    const client = createUnauthenticatedClient({
-      fetch,
-      retry: { maxAttempts: 3, sleep: () => Effect.void, ...delays },
-    });
-
-    expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({
-      reason: "invalid-request",
-      attempts: 1,
-    });
-    expect(calls).toHaveLength(0);
-  });
-
-  it("does not let a Retry-After wait longer than a NaN maxDelayMs would have bounded", async () => {
-    const sleeps: number[] = [];
-    const answer = () => new Response("", { status: 503, headers: { "Retry-After": "99999999" } });
-
-    const client = createUnauthenticatedClient({
-      ...recording(answer),
-      retry: { maxAttempts: 3, maxDelayMs: Number.NaN, sleep: (ms) => Effect.sync(() => void sleeps.push(ms)) },
-    });
-
-    expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "invalid-request" });
-    expect(sleeps).toEqual([]);
   });
 });
 

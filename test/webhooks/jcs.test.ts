@@ -3,6 +3,7 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 import { canonicalizeJson, type JsonValue } from "../../src/webhooks/index";
 import { prng } from "../support/prng";
+import { reasonOf } from "../support/result";
 
 const canon = (value: JsonValue): string => {
   const result = canonicalizeJson(value);
@@ -12,11 +13,7 @@ const canon = (value: JsonValue): string => {
   return result.success;
 };
 
-const failureReason = (value: JsonValue): string | undefined => {
-  const result = canonicalizeJson(value);
-
-  return Result.isFailure(result) ? result.failure.reason : undefined;
-};
+const failureReason = (value: JsonValue): string => reasonOf(canonicalizeJson(value));
 
 const double = (hex: string): number =>
   new DataView(new BigUint64Array([BigInt(`0x${hex}`)]).buffer).getFloat64(0, true);

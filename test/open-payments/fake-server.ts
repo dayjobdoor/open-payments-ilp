@@ -217,11 +217,14 @@ export async function listen(handle: (request: Request) => Promise<Response>): P
         ...(hasBody && { body: Buffer.concat(chunks) }),
       });
 
-      void handle(request).then(async (response) => {
-        // A flat name/value list keeps repeated headers (several `Set-Cookie`); an object would keep only the last.
-        outgoing.writeHead(response.status, [...response.headers].flat());
-        outgoing.end(Buffer.from(await response.arrayBuffer()));
-      });
+      void handle(request)
+        .then(async (response) => {
+          // A flat name/value list keeps repeated headers (several `Set-Cookie`); an object would keep only the last.
+          outgoing.writeHead(response.status, [...response.headers].flat());
+          outgoing.end(Buffer.from(await response.arrayBuffer()));
+        })
+        // Without an answer the client under test would wait until the test times out, and the reason would be lost.
+        .catch((error: unknown) => outgoing.writeHead(500).end(String(error)));
     });
   });
 

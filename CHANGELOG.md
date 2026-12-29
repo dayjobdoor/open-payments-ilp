@@ -33,6 +33,8 @@ releases may contain breaking changes.
 - `/hono` on Cloudflare Workers: a session could stay unusable (`500`, or no answer) in an isolate after the request that was
   rotating its token ended early, as when the browser leaves. The rotation is now kept alive with `waitUntil`, and one
   that was abandoned anyway is given up.
+- `/open-payments`: the client's spans have the response status, as the README said, and no longer the credentials of a URL that is
+  refused for having them. `grant.request` sends limits whose other amount is present but `undefined`, as the reference client does.
 - **Security, `/better-auth`:** `gnap({ rateLimit })` throws a `RangeError` for a `window` that is not a finite number above 0
   or a `max` that is not an integer of at least 1. A `NaN` (`Number()` of an unset variable) switched the limit off.
 - **Security, `/hono`:** a logout whose handler returns its own `Response` (`Response.redirect()`, `new Response()`) left the

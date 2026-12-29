@@ -591,12 +591,30 @@ const pause = ({ sleep }: RetryOptions, ms: number): Effect.Effect<void> =>
         return slept instanceof Promise ? Effect.promise(() => slept) : slept;
       });
 
-/** One span per call, retries included; Open Payments URLs name resources, never credentials. */
+/** `url.full` of a span. Open Payments URLs name resources; credentials in one, for which it is refused, stay out. */
+const urlAttribute = (text: string) => {
+  if (!URL.canParse(text)) return {};
+  const url = new URL(text);
+
+  url.username = "";
+  url.password = "";
+
+  return { "url.full": url.href };
+};
+
+const annotateStatus = (status: number | undefined): Effect.Effect<void> =>
+  status === undefined ? Effect.void : Effect.annotateCurrentSpan("http.response.status_code", status);
+
+/** One span per call, retries included, with the status of the last answer. */
 const execute = (transport: Transport, call: Call): Effect.Effect<Response, OpenPaymentsError> =>
-  Effect.withSpan(retried(transport, call), `open-payments ${call.method}`, {
-    kind: "client",
-    attributes: { "http.request.method": call.method, "url.full": call.url },
-  });
+  retried(transport, call).pipe(
+    Effect.tap(({ status }) => annotateStatus(status)),
+    Effect.tapError(({ status }) => annotateStatus(status)),
+    Effect.withSpan(`open-payments ${call.method}`, {
+      kind: "client",
+      attributes: { "http.request.method": call.method, ...urlAttribute(call.url) },
+    }),
+  );
 
 /** Runs `attempt` under the retry policy of the client, if it has one. */
 const retried = (transport: Transport, call: Call): Effect.Effect<Response, OpenPaymentsError> => {
@@ -813,7 +831,7 @@ function grantRoutes(transport: Transport, client: string): GrantRoutes {
 
       const outgoing = grantRequest.access_token?.access.find((item) => item.type === "outgoing-payment");
 
-      if (outgoing?.limits && "debitAmount" in outgoing.limits && "receiveAmount" in outgoing.limits) {
+      if (outgoing?.limits?.debitAmount !== undefined && outgoing.limits.receiveAmount !== undefined) {
         return Effect.fail(invalidGrantRequest('Only one of "debitAmount" or "receiveAmount" may be specified.'));
       }
 

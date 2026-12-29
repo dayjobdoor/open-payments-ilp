@@ -285,7 +285,7 @@ describe("no plain entry returns an Effect or a Result", () => {
       plugins: [plainBetterAuth.gnap()],
       database: memoryAdapter(
         Object.fromEntries(
-          ["user", "session", "account", "verification", "gnapGrant", "gnapAccessToken", "gnapNonce"].map((model) => [
+          ["user", "session", "account", "verification", ...Object.keys(plainBetterAuth.gnapSchema)].map((model) => [
             model,
             [],
           ]),
