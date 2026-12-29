@@ -22,5 +22,5 @@ description = "What `npm publish` would upload (no login, no upload); the `prepu
 run = "npm publish --dry-run --tag dryrun"
 
 [tasks.generated]
-description = "Fail when src/open-payments/generated/ is stale relative to openapi/ (needs network: bunx fetches TypeScript 5)"
+description = "Fail when src/open-payments/generated/ is stale relative to openapi/ (needs network: bunx fetches openapi-typescript and TypeScript 5)"
 run = "bun scripts/generate-types.ts --check"

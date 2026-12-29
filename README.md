@@ -758,16 +758,16 @@ sees the failures of the GNAP routes, not those of the consent endpoints) and `g
 rate limiter is on (by default in production). Without a client IP Better Auth uses one shared bucket per path, so set
 `advanced.ipAddress` (and `trustedProxies`) for a deployment behind a proxy: Better Auth keys the bucket by IP and path, so continue requests are
 counted per continue URL and, with `tenants`, grant requests per tenant segment; changing the id or tenant segment starts a
-new bucket. Volume limiting belongs at the edge. The consent URL carries `interactId`, `nonce`, `clientName`, `clientUri` and the optional `clientDisplayUri`; the
+new bucket. Volume limiting belongs at the edge. The consent URL carries `interactId`, `nonce`, `clientName` and `clientUri`; the
 session consent API takes `interactId` and `nonce`. Server-side,
 `auth.api.gnapIntrospect({ body: { access_token, access? } })` returns the in-process introspection result
 (`{ active: false }` or `{ active: true, grant, access, client, tenantId, grantAccess }`, with the tenant and the grant's
 whole access list), not tenant-scoped; it is not the RFC 9767 response that `POST /gnap/introspect` answers, so do not
 forward it as an HTTP response. The
 memory adapter in the example needs every table created up front, which is why the GNAP tables are listed; with a real
-database the migration creates them. `betterAuthGnapStore` sets `interactionBinding` but not `extendedRecords`, so grant
-modification (`PATCH /continue/:id`), `access_token` arrays and `finish.method: "push"` are answered `501
-invalid_request` (see **Extended records**), nor `clientDisplay`, so the consent page is told the wallet address host
+database the migration creates them. `betterAuthGnapStore` sets `interactionBinding` but not `extendedRecords`, so `access_token` arrays and
+`finish.method: "push"` are answered `501 invalid_request` (see **Extended records**) and grant modification
+(`PATCH /continue/:id`) is not routed (Better Auth answers `404`), nor `clientDisplay`, so the consent page is told the wallet address host
 (see **Client display**). Bring another database layer by implementing `GnapStore` yourself (see
 [`/gnap/server`](#open-payments-ilpgnapserver)); `betterAuthGnapStore(adapter)` is the Better Auth implementation.
 
