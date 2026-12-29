@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { verifyInteractionHash } from "../gnap/interaction";
 import { encodeBase64Url } from "../internal/bytes";
 import type { AuthenticatedClient } from "./client";
-import { OpenPaymentsError } from "./errors";
+import { OpenPaymentsError, PaymentOutcomeUnknownError, type UnresolvedGrant } from "./errors";
 import * as schemas from "./schemas";
 import {
   isFinalizedGrantWithAccessToken,
@@ -187,21 +187,44 @@ const createQuote = (
     { walletAddress: payer.walletAddress, receiver: incomingPayment, method: "ilp", ...amount },
   );
 
+/**
+ * Whether a request that failed with `error` may still have been carried out by the server. Any reason not known to rule
+ * that out counts as "may have": a wrong "no" pays twice, a wrong "maybe" costs a lookup.
+ */
+const mayHaveHappened = ({ reason, status = 500, attempts = 1 }: OpenPaymentsError): boolean => {
+  // An earlier attempt was lost: this refusal may be the server's answer to a payment that one already made.
+  if (attempts > 1) return true;
+
+  // A 4xx is a refusal, except `408`: a proxy may send it for a request it had passed on.
+  return reason === "http" ? status === 408 || status >= 500 : reason !== "invalid-request" && reason !== "signing";
+};
+
 /** The last step of {@link finishPayment} and all of {@link payWithGrant}: quote unless given one, then pay it. */
 const pay = (
   client: AuthenticatedClient,
-  payer: Payer,
-  incomingPayment: string,
-  amount: PaymentAmount,
-  quote: Quote | undefined,
+  order: {
+    readonly payer: Payer;
+    readonly incomingPayment: string;
+    readonly amount: PaymentAmount;
+    readonly quote?: Quote | undefined;
+    /** Handed to the caller with a {@link PaymentOutcomeUnknownError}. */
+    readonly grant?: UnresolvedGrant;
+  },
 ): Effect.Effect<OutgoingPaymentWithSpentAmounts, OpenPaymentsError> =>
   Effect.gen(function* () {
-    const usable = quote ?? (yield* createQuote(client, payer, incomingPayment, amount));
+    const { payer, incomingPayment, amount, grant } = order;
+    const quote = order.quote ?? (yield* createQuote(client, payer, incomingPayment, amount));
 
-    return yield* client.outgoingPayment.create(
-      { url: payer.resourceServer, accessToken: payer.accessToken },
-      { walletAddress: payer.walletAddress, quoteId: usable.id },
-    );
+    return yield* client.outgoingPayment
+      .create(
+        { url: payer.resourceServer, accessToken: payer.accessToken },
+        { walletAddress: payer.walletAddress, quoteId: quote.id },
+      )
+      .pipe(
+        Effect.mapError((cause) =>
+          mayHaveHappened(cause) ? new PaymentOutcomeUnknownError({ quoteId: quote.id, cause, grant }) : cause,
+        ),
+      );
   });
 
 const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): AccessOutgoingLimits =>
@@ -288,7 +311,9 @@ export function startPayment(
  * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, continues the grant with
  * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
  * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment. When that
- * re-quote or payment fails, the grant is revoked before the error is returned: `interactRef` is spent, so start over.
+ * re-quote fails or the payment is refused, the grant is revoked before the error is returned: `interactRef` is spent, so
+ * start over. Do not start over on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with
+ * the {@link PaymentOutcomeUnknownError}, next to the `quoteId`, to look it up.
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
  * `result=grant_rejected` has nothing to finish.
  */
@@ -346,16 +371,27 @@ export function finishPayment(
       accessToken: grant.access_token.value,
     };
     // `interactRef` is spent: a failure from here on would strand a live outgoing-payment token nobody holds, so the
-    // grant is revoked and the error passed on; the user starts over.
+    // grant is revoked and the error passed on; the user starts over. Not when the payment may exist: the caller gets the
+    // token with the error, to look the payment up.
     const payment = yield* Effect.gen(function* () {
       const quote = yield* client.quote.get({ url: pending.quoteId, accessToken: payer.accessToken });
       // An Invalid Date from `clock` compares false: the quote is made anew rather than trusted.
       const live = quote.expiresAt === undefined || Date.parse(quote.expiresAt) > clock().getTime();
 
-      return yield* pay(client, payer, pending.incomingPayment, pending.amount, live ? quote : undefined);
+      return yield* pay(client, {
+        payer,
+        incomingPayment: pending.incomingPayment,
+        amount: pending.amount,
+        quote: live ? quote : undefined,
+        grant: { accessToken: grant.access_token, continue: grant.continue },
+      });
     }).pipe(
-      Effect.tapError(() =>
-        Effect.ignore(client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value })),
+      Effect.tapError((error) =>
+        error instanceof PaymentOutcomeUnknownError
+          ? Effect.void
+          : Effect.ignore(
+              client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value }),
+            ),
       ),
     );
 
@@ -366,6 +402,8 @@ export function finishPayment(
 /**
  * Pays again under a grant already obtained (a mandate): resolves the receiver's incoming payment, quotes and creates
  * the outgoing payment with `accessToken`. The resource server refuses a payment beyond the grant's limits (`http`).
+ * Every call quotes anew, so after `payment-outcome-unknown` look the payment of the error's `quoteId` up before calling
+ * again: a second call can pay twice.
  */
 export function payWithGrant(
   client: AuthenticatedClient,
@@ -380,6 +418,6 @@ export function payWithGrant(
       accessToken: input.accessToken,
     };
 
-    return yield* pay(client, payer, incomingPayment, input.amount, undefined);
+    return yield* pay(client, { payer, incomingPayment, amount: input.amount });
   });
 }

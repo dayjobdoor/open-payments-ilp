@@ -1,6 +1,7 @@
 import type { YieldableError } from "effect/Cause";
 import * as Data from "effect/Data";
 import type { JsonObject } from "effect/Schema";
+import type { Grant, GrantWithAccessToken } from "./types";
 
 /** Why an Open Payments operation failed. */
 export type OpenPaymentsErrorReason =
@@ -45,7 +46,19 @@ export type OpenPaymentsErrorReason =
    * The payment flow got no usable grant: a non-interactive grant asked for interaction or came without an access
    * token, the outgoing-payment grant did not ask for interaction, or its continuation came back without an access token.
    */
-  | "grant-not-approved";
+  | "grant-not-approved"
+  /**
+   * `finishPayment`, `payWithGrant`: the request that creates the outgoing payment was sent, but its answer was lost, was
+   * a `408` or 5xx, could not be read, or followed an attempt that may have paid (`retry`). The payment may exist: look it
+   * up before paying again. The error is a {@link PaymentOutcomeUnknownError}, which holds what that takes.
+   */
+  | "payment-outcome-unknown";
+
+/** The live grant behind a payment whose outcome is unknown: credentials. */
+export interface UnresolvedGrant {
+  readonly accessToken: GrantWithAccessToken["access_token"];
+  readonly continue: Grant["continue"];
+}
 
 interface OpenPaymentsErrorFields {
   readonly reason: OpenPaymentsErrorReason;
@@ -71,3 +84,35 @@ const Base: new (fields: OpenPaymentsErrorFields) => YieldableError & {
  * attempts made when the request failed (the last attempt's error is the one reported); without it `attempts` is unset.
  */
 export class OpenPaymentsError extends Base {}
+
+/**
+ * The `payment-outcome-unknown` failure of `finishPayment` and `payWithGrant`: narrow to it with `instanceof`. `quoteId`
+ * names the quote of the payment that may exist; `cause` is the failure of the request that creates it.
+ */
+export class PaymentOutcomeUnknownError extends OpenPaymentsError {
+  declare readonly reason: "payment-outcome-unknown";
+  declare readonly cause: OpenPaymentsError;
+  readonly quoteId: string;
+  // Private, not a field: errors get logged, and this one holds access tokens. `inspect` and `JSON.stringify` skip it.
+  readonly #grant: UnresolvedGrant | undefined;
+
+  constructor(fields: {
+    readonly quoteId: string;
+    readonly cause: OpenPaymentsError;
+    readonly grant: UnresolvedGrant | undefined;
+  }) {
+    super({
+      reason: "payment-outcome-unknown",
+      message: "Payment outcome unknown",
+      description: `The outgoing payment for quote ${fields.quoteId} may have been created: look it up before paying again`,
+      cause: fields.cause,
+    });
+    this.quoteId = fields.quoteId;
+    this.#grant = fields.grant;
+  }
+
+  /** The grant `finishPayment` obtained and did not revoke; `undefined` from `payWithGrant`, whose caller holds the token. */
+  get grant(): UnresolvedGrant | undefined {
+    return this.#grant;
+  }
+}

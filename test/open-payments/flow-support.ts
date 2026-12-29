@@ -16,7 +16,8 @@ const problem = (status: number, code: string): Response => json(status, { error
 /**
  * The package's own authorisation server (Rafiki-compatible, with consent) and a minimal Rafiki-like resource server
  * that authorises every call by in-process introspection, quotes 1:1 with a {@link QUOTE_LIFETIME_SECONDS} lifetime,
- * refuses an expired quote, and refuses an outgoing payment that would take the grant's spent `debitAmount` past its
+ * refuses an expired quote and, like Rafiki, one already paid (a payment takes the last segment of its quote's id),
+ * and refuses an outgoing payment that would take the grant's spent `debitAmount` past its
  * limit. `wallets` are served as wallet address documents on that server; the client identifies as `WALLET`, whose
  * key the authorisation server knows. The resource server does not verify request signatures and ignores `interval`.
  */
@@ -29,6 +30,7 @@ export const createPaymentNetwork = async (
   const incoming = new Map<string, { readonly walletAddress: string; readonly incomingAmount?: Amount }>();
   const quotes = new Map<string, Quote>();
   const spent = new Map<string, bigint>();
+  const outgoing = new Map<string, object>();
   /** `METHOD url` of every request any server received, in order. */
   const requests: Array<string> = [];
   let next = 0;
@@ -116,7 +118,12 @@ export const createPaymentNetwork = async (
       if (!granted) return problem(401, "unauthorized");
       const quote = quotes.get(body.quoteId);
 
-      if (!quote || Date.parse(quote.expiresAt ?? "") <= now.getTime()) return problem(400, "invalid_quote");
+      const id = body.quoteId.replace("/quotes/", "/outgoing-payments/");
+
+      if (!quote || outgoing.has(id) || Date.parse(quote.expiresAt ?? "") <= now.getTime()) {
+        return problem(400, "invalid_quote");
+      }
+
       const { item } = granted;
       const total = (spent.get(granted.grant) ?? 0n) + BigInt(quote.debitAmount.value);
       const limit =
@@ -127,8 +134,8 @@ export const createPaymentNetwork = async (
       if (limit && total > BigInt(limit.value)) return problem(403, "insufficient_grant");
       spent.set(granted.grant, total);
 
-      return json(201, {
-        id: `${RS}/outgoing-payments/${(next += 1)}`,
+      const payment = {
+        id,
         walletAddress: body.walletAddress,
         quoteId: quote.id,
         failed: false,
@@ -137,8 +144,19 @@ export const createPaymentNetwork = async (
         receiveAmount: quote.receiveAmount,
         sentAmount: usd("0"),
         createdAt: now.toISOString(),
-        grantSpentDebitAmount: usd(total.toString()),
-      });
+      };
+
+      outgoing.set(id, payment);
+
+      return json(201, { ...payment, grantSpentDebitAmount: usd(total.toString()) });
+    }
+
+    if (request.method === "GET" && outgoing.has(request.url)) {
+      if (!(await authorize(request, { type: "outgoing-payment", actions: ["read"], identifier: wallets[0]! }))) {
+        return problem(401, "unauthorized");
+      }
+
+      return json(200, outgoing.get(request.url));
     }
 
     return problem(404, `not_found ${url.pathname}`);
@@ -189,6 +207,8 @@ export const createPaymentNetwork = async (
     fetch,
     requests,
     incoming,
+    /** The outgoing payments created, by id. */
+    outgoing,
     consent,
     seedIncomingPayment,
     clientKey: harness.clientKey,

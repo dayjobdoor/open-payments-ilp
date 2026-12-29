@@ -21,7 +21,12 @@ export {
   UINT128_MAX,
   UINT64_MAX,
 } from "../open-payments/amount";
-export { OpenPaymentsError, type OpenPaymentsErrorReason } from "../open-payments/errors";
+export {
+  OpenPaymentsError,
+  PaymentOutcomeUnknownError,
+  type OpenPaymentsErrorReason,
+  type UnresolvedGrant,
+} from "../open-payments/errors";
 export {
   AccessAction,
   AccessType,

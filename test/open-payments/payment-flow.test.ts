@@ -1,8 +1,11 @@
+import { inspect } from "node:util";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  createAuthenticatedClient,
   finishPayment,
   OpenPaymentsError,
+  PaymentOutcomeUnknownError,
   payWithGrant,
   startPayment,
   type PendingPayment,
@@ -356,5 +359,200 @@ describe("payment flow", () => {
     await expect(plain.startPayment({ ...client }, input)).rejects.toThrow(
       new TypeError("Pass a client made by createAuthenticatedClient of this entry"),
     );
+  });
+});
+
+describe("a payment whose outcome is unknown", () => {
+  type Network = Awaited<ReturnType<typeof createPaymentNetwork>>;
+
+  /** A client whose request to create the outgoing payment is answered by `handle`; everything else goes through. */
+  const interfering = (network: Network, handle: (request: Request) => Promise<Response>) =>
+    network.clientWith((request) =>
+      request.method === "POST" && request.url === `${RS}/outgoing-payments` ? handle(request) : network.fetch(request),
+    );
+
+  const consented = async (network: Network) => {
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+
+    return { pending, ...(await network.consent(redirect)) };
+  };
+
+  const unknownOutcome = async (effect: Effect.Effect<unknown, OpenPaymentsError>) => {
+    const error = await fail(effect);
+
+    if (!(error instanceof PaymentOutcomeUnknownError)) throw error;
+
+    return error;
+  };
+
+  it.each<[string, () => Response]>([
+    [
+      "the connection breaks",
+      () => {
+        throw new TypeError("socket hang up");
+      },
+    ],
+    ["a gateway answers 504", () => new Response("gateway timeout", { status: 504 })],
+    ["a proxy answers 408", () => new Response("", { status: 408 })],
+    ["the 201 cannot be read", () => Response.json({}, { status: 201 })],
+  ])("is reported as such when %s after it was made: the grant lives on and finds it", async (_name, answer) => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+
+    const lossy = interfering(network, async (request) => {
+      await network.fetch(request);
+
+      return answer();
+    });
+
+    const error = await unknownOutcome(finishPayment(lossy, input));
+
+    expect(error).toMatchObject({ reason: "payment-outcome-unknown", quoteId: input.pending.quoteId });
+    expect(error.cause).toBeInstanceOf(OpenPaymentsError);
+    expect(deletes(network.requests)).toEqual([]);
+
+    // What the README says to do next: the same quote is refused a second time, and the payment can be read.
+    const accessToken = error.grant?.accessToken.value ?? "";
+
+    expect(
+      await fail(
+        network.client.outgoingPayment.create(
+          { url: RS, accessToken },
+          { walletAddress: ALICE, quoteId: input.pending.quoteId },
+        ),
+      ),
+    ).toMatchObject({ reason: "http", status: 400 });
+    const [id = ""] = network.outgoing.keys();
+
+    expect(await run(network.client.outgoingPayment.get({ url: id, accessToken }))).toMatchObject({
+      quoteId: input.pending.quoteId,
+    });
+    expect(network.outgoing.size).toBe(1);
+  });
+
+  it("can be made from the same quote when the request never arrived", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+    const cut = interfering(network, async () => Promise.reject(new TypeError("socket hang up")));
+    const error = await unknownOutcome(finishPayment(cut, input));
+
+    const payment = await run(
+      network.client.outgoingPayment.create(
+        { url: RS, accessToken: error.grant?.accessToken.value ?? "" },
+        { walletAddress: ALICE, quoteId: error.quoteId },
+      ),
+    );
+
+    expect(payment.quoteId).toBe(input.pending.quoteId);
+    expect(network.outgoing.size).toBe(1);
+  });
+
+  it("names the quote made at the finish when the stored one had expired", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+
+    network.clock.advance(QUOTE_LIFETIME_SECONDS + 1);
+
+    const lossy = interfering(network, async (request) => {
+      await network.fetch(request);
+      throw new TypeError("socket hang up");
+    });
+
+    const error = await unknownOutcome(finishPayment(lossy, { ...input, clock: network.clock.now }));
+
+    expect(error.reason).toBe("payment-outcome-unknown");
+    expect(error.quoteId).not.toBe(input.pending.quoteId);
+    expect([...network.outgoing.values()]).toEqual([expect.objectContaining({ quoteId: error.quoteId })]);
+  });
+
+  it("covers a refusal that follows a lost attempt: the retry may have been refused because the first one paid", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+    let sent = 0;
+
+    const client = createAuthenticatedClient({
+      walletAddressUrl: WALLET,
+      keyId: network.clientKey.signingKey.keyId,
+      privateKey: network.clientKey.signingKey.privateKey,
+      clock: network.clock.now,
+      retry: { maxAttempts: 2, retryNonIdempotent: true, sleep: () => Effect.void },
+      fetch: async (url, init) => {
+        const request = new Request(url, init);
+        const pays = request.method === "POST" && request.url === `${RS}/outgoing-payments`;
+        const response = await network.fetch(request);
+
+        if (pays && (sent += 1) === 1) throw new TypeError("socket hang up");
+
+        return response;
+      },
+    });
+
+    const error = await unknownOutcome(finishPayment(client, input));
+
+    expect(sent).toBe(2);
+    expect(error).toMatchObject({ reason: "payment-outcome-unknown", cause: { status: 400, attempts: 2 } });
+    expect(network.outgoing.size).toBe(1);
+  });
+
+  it("is not claimed for a refusal: the error is the server's and the grant is revoked", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+
+    const refusing = interfering(network, async () =>
+      Response.json({ error: { code: "forbidden", description: "no" } }, { status: 403 }),
+    );
+
+    const error = await fail(finishPayment(refusing, input));
+
+    expect(error).toMatchObject({ reason: "http", status: 403 });
+    expect(error).not.toBeInstanceOf(PaymentOutcomeUnknownError);
+    expect(deletes(network.requests)).toEqual([expect.stringMatching(CANCEL)]);
+  });
+
+  it("is reported by payWithGrant with the quote, and without a grant the caller already has", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+    const { accessToken } = await run(finishPayment(network.client, input));
+
+    const lossy = interfering(network, async () => Promise.reject(new TypeError("socket hang up")));
+
+    const error = await unknownOutcome(
+      payWithGrant(lossy, {
+        walletAddress: ALICE,
+        accessToken: accessToken.value,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+      }),
+    );
+
+    expect(error).toMatchObject({
+      reason: "payment-outcome-unknown",
+      quoteId: expect.stringContaining(`${RS}/quotes/`),
+    });
+    expect(error.quoteId).not.toBe(input.pending.quoteId);
+    expect(error.grant).toBeUndefined();
+  });
+
+  it("keeps the grant's tokens out of what a log prints of the error", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const input = await consented(network);
+    const cut = interfering(network, async () => Promise.reject(new TypeError("socket hang up")));
+    const error = await unknownOutcome(finishPayment(cut, input));
+    const secrets = [error.grant?.accessToken.value, error.grant?.continue.access_token.value];
+    const printed = [inspect(error, { depth: null, showHidden: true }), JSON.stringify(error), String(error)].join(
+      "\n",
+    );
+
+    for (const secret of secrets) {
+      expect(secret).toEqual(expect.any(String));
+      expect(printed).not.toContain(secret);
+    }
   });
 });

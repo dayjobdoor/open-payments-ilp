@@ -344,9 +344,22 @@ token**, a credential: keep it server-side or in a sealed cookie. `finishPayment
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
 malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
 (`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock`
-(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. A re-quote or
-payment that fails after the grant was continued cancels the grant (best effort) before the error is returned: the
-`interactRef` is spent, so the user starts over.
+(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. A re-quote that
+fails or a payment that is refused after the grant was continued cancels the grant (best effort) before the error is
+returned: the `interactRef` is spent, so the user starts over.
+
+**Do not start over, or call `payWithGrant` again, on `payment-outcome-unknown`: that can pay twice.** Both functions fail
+with it when the request that creates the payment was sent but its answer was lost (a broken connection, a timeout, a `408`
+or 5xx, an unreadable `201`, or any failure after a retried attempt). The error is then a
+`PaymentOutcomeUnknownError` (an `OpenPaymentsError`; narrow with `instanceof`) with the `quoteId`; from `finishPayment` also
+`grant` (`{ accessToken, continue }`), which is not cancelled. `grant` holds credentials: `console.log` and
+`JSON.stringify` leave it out, so read it explicitly. To settle the outcome, create the payment again from the same quote, with
+`client.outgoingPayment.create({ url: resourceServer, accessToken }, { walletAddress, quoteId })`. Rafiki takes a quote only
+once: success means it is paid now, and a `400` (`invalid quote`) that it was already paid or that the quote has expired.
+Tell the two apart by reading the payment: Rafiki gives it the last path segment of its quote
+(`{resourceServer}/outgoing-payments/{id}`). Open Payments itself promises neither, so with another server ask its operator
+first. Interrupting the effect while the payment is being created leaves the outcome unknown too, without this error.
+
 `payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
 pays again under that grant (incoming payment, quote, outgoing payment); the resource server refuses a payment beyond the grant's
 limits (`http`). A finish redirect with `result=grant_rejected` (the user declined) has nothing to finish.

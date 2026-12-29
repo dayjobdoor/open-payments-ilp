@@ -38,7 +38,12 @@ export {
   type WalletAddressRoutes,
 } from "./client";
 
-export { OpenPaymentsError, type OpenPaymentsErrorReason } from "./errors";
+export {
+  OpenPaymentsError,
+  PaymentOutcomeUnknownError,
+  type OpenPaymentsErrorReason,
+  type UnresolvedGrant,
+} from "./errors";
 
 export {
   finishPayment,
