@@ -747,7 +747,7 @@ The options of `gnap()` are those of `createGnapServer` without `baseUrl` and `s
 `waitSeconds`, `accessTokenExpiresInSeconds`, `resolveClientKeys`, `finishHashEncoding` (`"base64"` default, as Rafiki
 sends it; `"base64url"` is the RFC 9635 encoding), `maxBodyBytes`, `fetch`, `clock`, `onError` (as for the core, it
 sees the failures of the GNAP routes, not those of the consent endpoints) and `generateToken`, plus `rateLimit`
-(`{ grantRequest?: { window, max }, continue?: { window, max } }`, `window` in seconds, or `false` for none). Grant requests
+(`{ grantRequest?: { window, max }, continue?: { window, max } }`, `window` in seconds, above 0, `max` an integer of at least 1, or `false` for none). Grant requests
 (20 a minute) and continue requests (30 a minute) by default are limited per client IP and per URL while Better Auth's
 rate limiter is on (by default in production). Without a client IP Better Auth uses one shared bucket per path, so set
 `advanced.ipAddress` (and `trustedProxies`) for a deployment behind a proxy: Better Auth keys the bucket by IP and path, so continue requests are

@@ -551,6 +551,19 @@ describe("the rate limit option", () => {
     expect(grants[20]).toBe(429);
   });
 
+  it.each([
+    ["max", { window: 60, max: NaN }],
+    ["max", { window: 60, max: Infinity }],
+    ["max", { window: 60, max: 0 }],
+    ["max", { window: 60, max: 1.5 }],
+    ["window", { window: NaN, max: 3 }],
+    ["window", { window: 0, max: 3 }],
+  ])("refuses a rule that would not limit (%s, %o)", (_field, rule) => {
+    for (const name of ["grantRequest", "continue"]) {
+      expect(() => gnap({ rateLimit: { [name]: rule } })).toThrow(new RegExp(`rateLimit\\.${name} must have`));
+    }
+  });
+
   it("is off with `false`: no rule of the plugin, so no 429 from it", async () => {
     const h = await createHarness({ ...limited, rateLimit: false });
 

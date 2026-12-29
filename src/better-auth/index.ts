@@ -64,8 +64,9 @@ export type GnapOptions = Omit<GnapServerConfig, "baseUrl" | "store"> & {
 
 /** One Better Auth rate-limit rule: at most `max` requests per `window` seconds, per client address and path. */
 export interface GnapRateLimitRule {
-  /** Seconds. */
+  /** Seconds: a finite number above 0. */
   readonly window: number;
+  /** An integer of at least 1. */
   readonly max: number;
 }
 
@@ -150,18 +151,35 @@ const runOrThrow = async <A>(program: Effect.Effect<A, GnapRouteError>): Promise
 
 type Method = "GET" | "POST" | "DELETE";
 
+/** Better Auth compares with whatever it is given, and nothing is ever above a `NaN`: such a rule would not limit. */
+const validateRule = (name: keyof GnapRateLimit, rule: GnapRateLimitRule | undefined): void => {
+  if (rule === undefined) return;
+
+  if (!(Number.isFinite(rule.window) && rule.window > 0 && Number.isInteger(rule.max) && rule.max >= 1)) {
+    throw new RangeError(
+      `GnapOptions.rateLimit.${name} must have a finite window above 0 (seconds) and an integer max of at least 1`,
+    );
+  }
+};
+
 /**
  * Creates the GNAP authorisation server plugin. See {@link GnapOptions}.
  *
  * `auth.api.gnapIntrospect({ body: { access_token, access? } })` returns the in-process introspection result
  * (`{ active: false }` or `{ active: true, grant, access, client, tenantId, grantAccess }`; `grantAccess` is the grant's
  * whole access list). It is not tenant-scoped and not the RFC 9767 shape that `POST /gnap/introspect` answers, so do
- * not forward it as an HTTP response. Throws a `RangeError` for options the core refuses (see `createGnapServer`).
+ * not forward it as an HTTP response. Throws a `RangeError` for options the core refuses (see `createGnapServer`) and for an
+ * invalid `rateLimit`.
  */
 export function gnap(options: GnapOptions = {}): GnapPlugin {
   const { rateLimit, ...serverOptions } = options;
 
   validateConfig(serverOptions);
+
+  if (rateLimit !== false) {
+    validateRule("grantRequest", rateLimit?.grantRequest);
+    validateRule("continue", rateLimit?.continue);
+  }
 
   /** The core on this request's database and base URL. Cheap: closures only. */
   const serverFor = (context: { readonly baseURL: string; readonly adapter: GnapDb }): GnapServer =>

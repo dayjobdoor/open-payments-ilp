@@ -30,6 +30,8 @@ releases may contain breaking changes.
 - `/hono` on Cloudflare Workers: a session could stay unusable (`500`, or no answer) in an isolate after the request that was
   rotating its token ended early, as when the browser leaves. The rotation is now kept alive with `waitUntil`, and one
   that was abandoned anyway is given up.
+- **Security, `/better-auth`:** `gnap({ rateLimit })` throws a `RangeError` for a `window` that is not a finite number above 0
+  or a `max` that is not an integer of at least 1. A `NaN` (`Number()` of an unset variable) switched the limit off.
 - **Security, `/hono`:** a logout whose handler returns its own `Response` (`Response.redirect()`, `new Response()`) left the
   session cookie in the browser, and the app went on treating it as logged in until the next rotation (15 minutes by
   default). The cookies the middleware sets or deletes are now put on such a response, including those of a finished
