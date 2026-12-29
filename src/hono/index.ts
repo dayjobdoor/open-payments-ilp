@@ -37,6 +37,7 @@ import {
   type Resolved,
 } from "./config";
 import {
+  answerUncached,
   cookieOptions,
   dropCookie,
   dropStateCookie,
@@ -53,7 +54,6 @@ import {
   savePolling,
   STATE_SECONDS,
   stateCookieName,
-  withDeletedCookies,
   type GnapAuth,
   type GnapAuthRefreshErrorHook,
   type PendingPointer,
@@ -102,7 +102,6 @@ export const initGnapAuthMiddleware = (config: GnapAuthConfig): MiddlewareHandle
 const stillPending = (c: Context, redirect: string | undefined, seconds: number): Response => {
   if (redirect !== undefined) return c.redirect(redirect);
   c.header("Retry-After", String(Math.max(Math.ceil(seconds), 1)));
-  c.header("Cache-Control", "no-store");
 
   return c.text("Authorisation is pending: the access has not been approved yet", 202);
 };
@@ -300,7 +299,7 @@ const failureStatus = (code: string): 400 | 401 =>
  * comes anyway, the `continue` answers `user_denied`) is `401`, like Rafiki's `result=grant_rejected`. Other failures
  * throw an `HTTPException` (`400`, `401`, `504` when the server's `wait` is too long to sit out, else `502`).
  */
-export const processGnapCallback = (c: Context): Promise<Response> => withDeletedCookies(c, () => finishLogin(c));
+export const processGnapCallback = (c: Context): Promise<Response> => answerUncached(c, () => finishLogin(c));
 
 const finishLogin = async (c: Context): Promise<Response> => {
   const config = getConfig(c);
@@ -397,7 +396,6 @@ const requireSession = async (c: Context, config: Resolved): Promise<Response | 
 
   if (lostRotationRace(c) && !retried) {
     markRetry(c, config);
-    c.header("Cache-Control", "no-store");
 
     return c.redirect(publicRequestUrl(c, config));
   }
@@ -420,7 +418,7 @@ export const gnapAuthMiddleware = (): MiddlewareHandler =>
   createMiddleware(async (c, next) => {
     const config = getConfig(c);
 
-    const instead = await withDeletedCookies(c, () => requireSession(c, config));
+    const instead = await answerUncached(c, () => requireSession(c, config));
 
     if (instead !== undefined) return instead;
 

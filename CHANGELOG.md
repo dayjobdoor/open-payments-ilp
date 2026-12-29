@@ -32,6 +32,9 @@ releases may contain breaking changes.
   that was abandoned anyway is given up.
 - `/hono`: a failed login deletes its cookies also when `app.onError` returns `error.getResponse()`. The next visits were
   sent back to the finished login until it expired (up to 10 minutes).
+- `/hono`: what the middleware answers itself (redirects, `202`, errors) has `Cache-Control: no-store`. A shared cache that
+  stores redirects by file extension, as Cloudflare does by default, could send every visitor of a protected `.pdf` to one
+  user's pending login.
 - `/gnap`: `TokenInfo` and `TokenIntrospectionResponse` have the optional `tenant_id` the server has been sending.
 - Rhyza, Rafiki's successor, is now the reference server. Nothing was removed: the README lists which parts are Rafiki's only.
 - README and `SECURITY.md` state that the package has not been independently audited.

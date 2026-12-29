@@ -248,22 +248,31 @@ const deleteScoped = (c: Context, config: Resolved, name: string, path: string):
 const deletions = new WeakMap<Context, ReadonlyArray<string>>();
 
 /**
- * Runs `work`; an `HTTPException` it throws carries the cookies deleted so far in its own response too. An
- * `app.onError` that returns `error.getResponse()` leaves out what was set on the context, and the browser would come
- * back with a login that is used up. (Hono's default handler sends both, the same line twice.)
+ * Runs `work`, which answers in place of the app's handler. No cache may store that answer: it belongs to one browser,
+ * and a CDN may keep even a redirect without `Cache-Control`. An `HTTPException` carries this, and the cookies deleted
+ * so far, in its own response too: an `app.onError` that returns `error.getResponse()` leaves out what was set on the
+ * context. (Hono's default handler sends both, so a deletion appears twice.)
  */
-export const withDeletedCookies = async <T>(c: Context, work: () => Promise<T>): Promise<T> => {
+export const answerUncached = async <T extends Response | undefined>(
+  c: Context,
+  work: () => Promise<T>,
+): Promise<T> => {
   try {
-    return await work();
+    const answer = await work();
+
+    answer?.headers.set("Cache-Control", "no-store");
+
+    return answer;
   } catch (error) {
-    const lines = deletions.get(c);
+    c.header("Cache-Control", "no-store");
 
     // An error with a response, or of a subclass, is the app's own (a hook or a config function threw it).
-    if (lines === undefined || !(error instanceof HTTPException)) throw error;
-
-    if (error.res !== undefined || error.constructor !== HTTPException) throw error;
+    if (!(error instanceof HTTPException) || error.res !== undefined || error.constructor !== HTTPException)
+      throw error;
     const { status, message, cause } = error;
-    const res = new Response(message, { status, headers: lines.map((line) => ["Set-Cookie", line]) });
+    const res = new Response(message, { status, headers: { "Cache-Control": "no-store" } });
+
+    for (const line of deletions.get(c) ?? []) res.headers.append("Set-Cookie", line);
 
     throw new HTTPException(status, { message, cause, res });
   }

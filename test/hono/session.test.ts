@@ -773,6 +773,36 @@ describe("rotating the access token", () => {
     expect(grantRequests(h)).toBe(2);
   });
 
+  it.each<[string, (app: Hono) => void]>([
+    ["Hono's default", () => undefined],
+    [
+      "error.getResponse()",
+      (app) => app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500))),
+    ],
+    ["its own response", (app) => app.onError((_error, c) => c.text("failed", 401))],
+  ])("lets no cache store what the middleware answers itself when app.onError answers with %s", async (_n, onError) => {
+    const h = await createApp(
+      {},
+      { before: onError, routes: (app) => app.get("/report.pdf", (c) => c.text("secret")) },
+    );
+    const url = `${APP}/report.pdf`;
+    // The second redirect sets no cookie: nothing but Cache-Control keeps a shared cache from storing it.
+    const first = await h.browser.get(url);
+    const again = await h.browser.get(url);
+    const refused = await h.app.request(url, { headers: XHR });
+    const failed = await h.browser.get(`${APP}/callback?interact_ref=x&hash=wrong`);
+    const { back } = await login(h, url);
+
+    expect([first, again, refused, failed, back].map((response) => response.status)).toEqual([302, 302, 401, 401, 302]);
+
+    for (const response of [first, again, refused, failed, back]) {
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+
+    // The page itself keeps the milder default.
+    expect((await h.browser.get(url)).headers.get("cache-control")).toBe("private, no-cache");
+  });
+
   it("rotates again once the rotation in flight is over (the merge is not a cache)", async () => {
     const h = await createApp();
 
