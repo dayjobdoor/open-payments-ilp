@@ -104,7 +104,7 @@ export class PaymentOutcomeUnknownError extends OpenPaymentsError {
     super({
       reason: "payment-outcome-unknown",
       message: "Payment outcome unknown",
-      description: `The outgoing payment for quote ${fields.quoteId} may have been created: look it up before paying again`,
+      description: `The outgoing payment for quote ${fields.quoteId} may have been created: check what the grant has spent before paying again`,
       cause: fields.cause,
     });
     this.quoteId = fields.quoteId;

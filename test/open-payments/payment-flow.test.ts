@@ -392,6 +392,12 @@ describe("a payment whose outcome is unknown", () => {
     return error;
   };
 
+  /** The resource server and the access token of the grant that came with the error. */
+  const asGranted = ({ grant }: PaymentOutcomeUnknownError) => ({
+    url: RS,
+    accessToken: grant?.accessToken.value ?? "",
+  });
+
   it.each<[string, () => Response]>([
     [
       "the connection breaks",
@@ -402,52 +408,44 @@ describe("a payment whose outcome is unknown", () => {
     ["a gateway answers 504", () => new Response("gateway timeout", { status: 504 })],
     ["a proxy answers 408", () => new Response("", { status: 408 })],
     ["the 201 cannot be read", () => Response.json({}, { status: 201 })],
-  ])("is reported as such when %s after it was made: the grant lives on and finds it", async (_name, answer) => {
-    const network = await createPaymentNetwork([ALICE, BOB]);
-    const input = await consented(network);
+  ])(
+    "is reported as such when %s after it was made: the grant lives on and shows what it spent",
+    async (_name, answer) => {
+      const network = await createPaymentNetwork([ALICE, BOB]);
+      const input = await consented(network);
 
-    const lossy = interfering(network, async (request) => {
-      await network.fetch(request);
+      const lossy = interfering(network, async (request) => {
+        await network.fetch(request);
 
-      return answer();
-    });
+        return answer();
+      });
 
-    const error = await unknownOutcome(finishPayment(lossy, input));
+      const error = await unknownOutcome(finishPayment(lossy, input));
 
-    expect(error).toMatchObject({ reason: "payment-outcome-unknown", quoteId: input.pending.quoteId });
-    expect(error.cause).toBeInstanceOf(OpenPaymentsError);
-    expect(deletes(network.requests)).toEqual([]);
+      expect(error).toMatchObject({ reason: "payment-outcome-unknown", quoteId: input.pending.quoteId });
+      expect(error.cause).toBeInstanceOf(OpenPaymentsError);
+      expect(deletes(network.requests)).toEqual([]);
 
-    // What the README says to do next: the same quote is refused a second time, and the payment can be read.
-    const accessToken = error.grant?.accessToken.value ?? "";
+      // What the README says to do next: the grant has spent something, so the payment was made.
+      expect(await run(network.client.outgoingPayment.getGrantSpentAmounts(asGranted(error)))).toMatchObject({
+        spentDebitAmount: usd("500"),
+      });
+      expect(network.outgoing.size).toBe(1);
+    },
+  );
 
-    expect(
-      await fail(
-        network.client.outgoingPayment.create(
-          { url: RS, accessToken },
-          { walletAddress: ALICE, quoteId: input.pending.quoteId },
-        ),
-      ),
-    ).toMatchObject({ reason: "http", status: 400 });
-    const [id = ""] = network.outgoing.keys();
-
-    expect(await run(network.client.outgoingPayment.get({ url: id, accessToken }))).toMatchObject({
-      quoteId: input.pending.quoteId,
-    });
-    expect(network.outgoing.size).toBe(1);
-  });
-
-  it("can be made from the same quote when the request never arrived", async () => {
+  it("can be made from the same quote when the grant has spent nothing: the request never arrived", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
     const input = await consented(network);
     const cut = interfering(network, async () => Promise.reject(new TypeError("socket hang up")));
     const error = await unknownOutcome(finishPayment(cut, input));
 
+    expect(await run(network.client.outgoingPayment.getGrantSpentAmounts(asGranted(error)))).toMatchObject({
+      spentDebitAmount: null,
+    });
+
     const payment = await run(
-      network.client.outgoingPayment.create(
-        { url: RS, accessToken: error.grant?.accessToken.value ?? "" },
-        { walletAddress: ALICE, quoteId: error.quoteId },
-      ),
+      network.client.outgoingPayment.create(asGranted(error), { walletAddress: ALICE, quoteId: error.quoteId }),
     );
 
     expect(payment.quoteId).toBe(input.pending.quoteId);
@@ -497,7 +495,7 @@ describe("a payment whose outcome is unknown", () => {
     const error = await unknownOutcome(finishPayment(client, input));
 
     expect(sent).toBe(2);
-    expect(error).toMatchObject({ reason: "payment-outcome-unknown", cause: { status: 400, attempts: 2 } });
+    expect(error).toMatchObject({ reason: "payment-outcome-unknown", cause: { status: 403, attempts: 2 } });
     expect(network.outgoing.size).toBe(1);
   });
 

@@ -10,7 +10,7 @@ releases may contain breaking changes.
   `finishPayment` and `payWithGrant` fail with the new reason `payment-outcome-unknown` instead of `transport`, `http` or
   `validation`. `finishPayment` used to cancel the grant and the README said to start over, which paid a second time. The
   error, a `PaymentOutcomeUnknownError` (still an `OpenPaymentsError`), names the `quoteId`, its `cause` is the former error, and `finishPayment` keeps the grant and hands it over as
-  `error.grant` (credentials, left out of logs). Look the payment up before paying again; the README says how. If you match on
+  `error.grant` (credentials, left out of logs). Read what the grant has spent before paying again; the README says how. If you match on
   those reasons around these two functions, add the new one.
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
   now holds for an injected `fetch` that ignores its `signal` too, as it already did in `/open-payments`. Such a `fetch` that never answered left the call pending for ever. A response that arrives after the
@@ -28,6 +28,7 @@ releases may contain breaking changes.
 - `/hono`: a cookie name that no cookie can have, or a `__Host-` name in another case with a path or domain, is refused at
   start-up; it failed every login with `500`. A pending grant that does not fit in a cookie is cancelled before the `500`.
 - `/gnap`: `TokenInfo` and `TokenIntrospectionResponse` have the optional `tenant_id` the server has been sending.
+- Rhyza, Rafiki's successor, is now the reference server. Nothing was removed: the README lists which parts are Rafiki's only.
 - README and `SECURITY.md` state that the package has not been independently audited.
 - README: handle each webhook event once, by its `id`; a valid signature does not mean the event is new.
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.

@@ -16,8 +16,8 @@ const problem = (status: number, code: string): Response => json(status, { error
 /**
  * The package's own authorisation server (Rafiki-compatible, with consent) and a minimal Rafiki-like resource server
  * that authorises every call by in-process introspection, quotes 1:1 with a {@link QUOTE_LIFETIME_SECONDS} lifetime,
- * refuses an expired quote and, like Rafiki, one already paid (a payment takes the last segment of its quote's id),
- * and refuses an outgoing payment that would take the grant's spent `debitAmount` past its
+ * refuses an expired quote, answers what a grant has spent and, like Rhyza, gives payments opaque ids and does not refuse
+ * a quote that an unfinished payment already uses; it refuses an outgoing payment that would take the grant's spent `debitAmount` past its
  * limit. `wallets` are served as wallet address documents on that server; the client identifies as `WALLET`, whose
  * key the authorisation server knows. The resource server does not verify request signatures and ignores `interval`.
  */
@@ -118,9 +118,9 @@ export const createPaymentNetwork = async (
       if (!granted) return problem(401, "unauthorized");
       const quote = quotes.get(body.quoteId);
 
-      const id = body.quoteId.replace("/quotes/", "/outgoing-payments/");
+      const id = `${RS}/outgoing-payments/${(next += 1)}`;
 
-      if (!quote || outgoing.has(id) || Date.parse(quote.expiresAt ?? "") <= now.getTime()) {
+      if (!quote || Date.parse(quote.expiresAt ?? "") <= now.getTime()) {
         return problem(400, "invalid_quote");
       }
 
@@ -149,6 +149,19 @@ export const createPaymentNetwork = async (
       outgoing.set(id, payment);
 
       return json(201, { ...payment, grantSpentDebitAmount: usd(total.toString()) });
+    }
+
+    if (request.method === "GET" && request.url === `${RS}/outgoing-payment-grant`) {
+      const granted = await authorize(request, {
+        type: "outgoing-payment",
+        actions: ["create"],
+        identifier: wallets[0]!,
+      });
+
+      if (!granted) return problem(401, "unauthorized");
+      const total = spent.get(granted.grant);
+
+      return json(200, { spentDebitAmount: total ? usd(total.toString()) : null, spentReceiveAmount: null });
     }
 
     if (request.method === "GET" && outgoing.has(request.url)) {

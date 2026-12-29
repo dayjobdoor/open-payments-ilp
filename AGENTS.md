@@ -6,7 +6,7 @@ Publishable npm toolkit (Apache-2.0) for Open Payments and Interledger. Commit a
 
 Read this file, then only the matching `docs/*`:
 
-- What ships, the direction (Rafiki wire first) and every deviation: [docs/requirements.md](docs/requirements.md)
+- What ships, the direction (Open Payments wire, Rhyza as the reference server; Rafiki-only parts stay) and every deviation: [docs/requirements.md](docs/requirements.md)
 - Boundary, ports, Effect and plain layers: [docs/architecture.md](docs/architecture.md)
 - jj, gh, SSH and releases: [docs/maintenance.md](docs/maintenance.md)
 - Review rules: [REVIEW.md](REVIEW.md)

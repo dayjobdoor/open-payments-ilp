@@ -8,6 +8,21 @@ client, a [Better Auth](https://better-auth.com) GNAP plugin, and a [Hono](https
 > it. The cryptographic primitives are your runtime's WebCrypto; the protocol code around them is this repository's own. Weigh that
 > before moving real money with it, and report problems as [SECURITY.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/SECURITY.md) says.
 
+## Rhyza and Rafiki
+
+The reference server is [Rhyza](https://github.com/interledger/rhyza), the successor of
+[Rafiki](https://github.com/interledger/rafiki). The Open Payments client, HTTP signatures and `/hono` follow the Open Payments wire that
+both speak. The server-side parts still implement Rafiki's contracts, which Rhyza replaced or dropped, and stay for Rafiki deployments:
+
+| Part | Rhyza (`722c1bc0`, 2026-12-11) | Here |
+| --- | --- | --- |
+| Finish `hash` of `/gnap/server`, `/better-auth` | unpadded base64url | Rafiki's padded base64 by default; set `finishHashEncoding: "base64url"`. Clients here accept both. |
+| Identity provider API | `GET /grant/:id`, `POST /interaction/:id/accept` and `/reject` | Rafiki's `/grant/:id/:nonce` routes |
+| Token introspection over HTTP, multi-tenancy | none | Rafiki's (`introspection`, `tenants`) |
+| Webhooks | unsigned; `payment_intent.*`, `payment.*`, `grant.revoked` | Rafiki's signature and events only: `/webhooks` is not for Rhyza |
+
+This comes from reading Rhyza's source, not from running against it. Details: [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md#rhyza).
+
 ## Install
 
 ```sh
@@ -348,25 +363,36 @@ token**, a credential: keep it server-side or in a sealed cookie. `finishPayment
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
 malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
 (`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock`
-(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. A re-quote that
-fails or a payment that is refused after the grant was continued cancels the grant (best effort) before the error is
-returned: the `interactRef` is spent, so the user starts over.
+(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. Any other
+failure once the token is there (reading the quote, quoting anew, a refused payment) cancels the grant (best effort) before
+the error is returned, and so does a continuation whose answer was lost, because it may have issued a token: the `interactRef` is spent, so
+the user starts over. (Rhyza replaces the continue token when it continues a grant, so after a lost answer it refuses that cancellation; the token
+nobody holds then expires on its own, after ten minutes by default.)
 
 **Do not start over, or call `payWithGrant` again, on `payment-outcome-unknown`: that can pay twice.** Both functions fail
 with it when the request that creates the payment was sent but its answer was lost (a broken connection, a timeout, a `408`
 or 5xx, an unreadable `201`, or any failure after a retried attempt). The error is then a
 `PaymentOutcomeUnknownError` (an `OpenPaymentsError`; narrow with `instanceof`) with the `quoteId`; from `finishPayment` also
 `grant` (`{ accessToken, continue }`), which is not cancelled. `grant` holds credentials: `console.log` and
-`JSON.stringify` leave it out, so read it explicitly. To settle the outcome, create the payment again from the same quote, with
-`client.outgoingPayment.create({ url: resourceServer, accessToken }, { walletAddress, quoteId })`. Rafiki takes a quote only
-once: success means it is paid now, and a `400` (`invalid quote`) that it was already paid or that the quote has expired.
-Tell the two apart by reading the payment: Rafiki gives it the last path segment of its quote
-(`{resourceServer}/outgoing-payments/{id}`). Open Payments itself promises neither, so with another server ask its operator
-first. Interrupting the effect while the payment is being created leaves the outcome unknown too, without this error.
+`JSON.stringify` leave it out, so read it explicitly.
+
+To settle the outcome, ask what the grant has spent: `client.outgoingPayment.getGrantSpentAmounts({ url: resourceServer, accessToken })`.
+Rhyza and Rafiki count a payment there when they accept it, not when it completes. Read it once the lost request can no longer arrive
+(after your request timeout), and compare it with what the grant had spent before: nothing (`null` or `0`) after `finishPayment`,
+whose grant is new; for `payWithGrant`, the value you read before the call.
+
+- **More than before:** the payment was made. Do not pay again.
+- **The same:** it was not, or it failed and was given back. Create it from the same quote, `client.outgoingPayment.create({ url: resourceServer, accessToken }, { walletAddress, quoteId })`,
+  or cancel `grant` and start over.
+
+Do not create it again just to find out: Rhyza refuses a quote only once a payment from it has *completed*, so a second one can go through
+within the grant's limits. With an `interval` the amounts are those of the current interval, so an answer from the next one says nothing
+about this payment. Interrupting the effect while the payment is being created leaves the outcome unknown too, without this error.
 
 `payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
 pays again under that grant (incoming payment, quote, outgoing payment); the resource server refuses a payment beyond the grant's
-limits (`http`). A finish redirect with `result=grant_rejected` (the user declined) has nothing to finish.
+limits (`http`). A user who declined comes back with `result=grant_rejected` from Rafiki, which leaves nothing to finish; Rhyza sends the usual
+`interact_ref` and `hash`, and `finishPayment` fails with `http` `401`.
 
 ```ts
 import * as Effect from "effect/Effect";
@@ -625,7 +651,8 @@ carries the SQL DDL for the tables and the conditional `UPDATE` recipes for comp
 
 Rafiki-compatible webhook signatures (HMAC-SHA256 over `<t>.<canonical JSON>`, `t` in Unix milliseconds; `signWebhook`
 returns the `Rafiki-Signature` header value `t=<ms>, v1=<hex>`), RFC 8785 canonicalisation (`canonicalizeJson`, a `Result`), and event
-types generated from Rafiki's webhooks OpenAPI document; every failure is a `WebhookError`. The default signature version is `v1`, as in Rafiki (`version` in the config);
+types generated from Rafiki's webhooks OpenAPI document; every failure is a `WebhookError`. Rhyza signs nothing and sends other events: protect that endpoint by
+other means (a private network, mutual TLS). The default signature version is `v1`, as in Rafiki (`version` in the config);
 verification enforces a 5-minute replay window (`maxAgeMs`) and 30 s future skew (`futureSkewMs`), each a finite number of at least 0
 or `invalid-config`. **Handle each event once, by its `id`:** the signature carries no nonce, so the same request verifies again
 within that window, and Rafiki sends an event again, freshly signed, until you answer `200`. Record the `id` atomically (a unique

@@ -310,12 +310,12 @@ export function startPayment(
  * Second half of the flow, on the finish redirect: checks that `pending` is a {@link PendingPayment} of this version
  * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, continues the grant with
  * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
- * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment. When that
- * re-quote fails or the payment is refused, the grant is revoked before the error is returned: `interactRef` is spent, so
- * start over. Do not start over on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with
- * the {@link PaymentOutcomeUnknownError}, next to the `quoteId`, to look it up.
+ * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment. When the
+ * continuation's answer is lost, or, with the token, reading the quote, the re-quote or the payment fails, the grant is
+ * revoked (best effort) before the error is returned: `interactRef` is spent, so start over. Do not start over on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with
+ * the {@link PaymentOutcomeUnknownError}, next to the `quoteId`: what the grant has spent (`outgoingPayment.getGrantSpentAmounts`) tells.
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
- * `result=grant_rejected` has nothing to finish.
+ * `result=grant_rejected` (Rafiki) has nothing to finish; after a denial at Rhyza this fails with `http` `401`.
  */
 export function finishPayment(
   client: AuthenticatedClient,
@@ -377,7 +377,7 @@ export function finishPayment(
     };
     // `interactRef` is spent: a failure from here on would strand a live outgoing-payment token nobody holds, so the
     // grant is revoked and the error passed on; the user starts over. Not when the payment may exist: the caller gets the
-    // token with the error, to look the payment up.
+    // token with the error, to ask what the grant has spent.
     const payment = yield* Effect.gen(function* () {
       const quote = yield* client.quote.get({ url: pending.quoteId, accessToken: payer.accessToken });
       // An Invalid Date from `clock` compares false: the quote is made anew rather than trusted.
@@ -407,7 +407,7 @@ export function finishPayment(
 /**
  * Pays again under a grant already obtained (a mandate): resolves the receiver's incoming payment, quotes and creates
  * the outgoing payment with `accessToken`. The resource server refuses a payment beyond the grant's limits (`http`).
- * Every call quotes anew, so after `payment-outcome-unknown` look the payment of the error's `quoteId` up before calling
+ * Every call quotes anew, so after `payment-outcome-unknown` check what the grant has spent before calling
  * again: a second call can pay twice.
  */
 export function payWithGrant(
