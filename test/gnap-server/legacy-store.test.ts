@@ -26,10 +26,13 @@ const EXTENDED_GRANT_FIELDS = ["finishMethod", "tokenRequests"];
 const EXTENDED_TOKEN_FIELDS = ["access", "label"];
 
 /**
- * A store without the display column, the extended ones unless `extended` and the binding one unless `binding`: a write that names a column it
- * lacks is recorded, as an `UPDATE` of a missing column would fail.
+ * A store without the display column, the extended ones unless `extended` and the binding one unless `binding`: a write
+ * that names a column it lacks is recorded, as an `UPDATE` of a missing column would fail.
  */
-const strictStore = (binding: boolean, extended = false): { readonly store: GnapStore; readonly refused: string[] } => {
+const strictStore = ({ binding = false, extended = false }: { binding?: boolean; extended?: boolean } = {}): {
+  readonly store: GnapStore;
+  readonly refused: string[];
+} => {
   const inner = memoryGnapStore();
   const refused: string[] = [];
 
@@ -71,7 +74,7 @@ describe("a store without the extended record fields", () => {
   ])(
     "is never handed one of them, with %s, through consent, continuation, rotation and cancellation",
     async (_name, binding) => {
-      const { store, refused } = strictStore(binding);
+      const { store, refused } = strictStore({ binding });
       const h = await createServerHarness({ unvalidated: true, store });
 
       // Interactive: start, decide, finish, continue, then manage the token and cancel the grant.
@@ -107,26 +110,8 @@ describe("a store without the extended record fields", () => {
     },
   );
 
-  it("is never handed the client's display with extendedRecords only, when a modification asks for interaction", async () => {
-    const { store, refused } = strictStore(false, true);
-    const h = await createServerHarness({ unvalidated: true, store });
-
-    const granted = await jsonBody<{ continue: { access_token: { value: string }; uri: string } }>(
-      await h.signedCall(h.baseUrl, json("POST", grantBody([incoming]))),
-    );
-    h.clock.advance(60);
-
-    const modified = await h.signedCall(
-      granted.continue.uri,
-      withToken(json("PATCH", { access_token: { access: [outgoing] }, interact }), granted.continue.access_token.value),
-    );
-
-    expect(await jsonBody(modified)).toMatchObject({ interact: { redirect: expect.any(String) } });
-    expect(refused).toEqual([]);
-  });
-
   it("is a check that can fail: a write that names a column the store lacks is recorded", async () => {
-    const { store, refused } = strictStore(false);
+    const { store, refused } = strictStore();
 
     const record = {
       id: "t1",
@@ -142,5 +127,25 @@ describe("a store without the extended record fields", () => {
     await Effect.runPromise(store.updateGrant("g1", 0, { interactBinding: null, state: "REVOKED" }));
 
     expect(refused).toEqual(["createToken.label", "updateGrant.interactBinding"]);
+  });
+});
+
+describe("a store with the extended record fields but no display column", () => {
+  it("is never handed the client's display when a modification asks for interaction", async () => {
+    const { store, refused } = strictStore({ extended: true });
+    const h = await createServerHarness({ unvalidated: true, store });
+
+    const granted = await jsonBody<{ continue: { access_token: { value: string }; uri: string } }>(
+      await h.signedCall(h.baseUrl, json("POST", grantBody([incoming]))),
+    );
+    h.clock.advance(60);
+
+    const modified = await h.signedCall(
+      granted.continue.uri,
+      withToken(json("PATCH", { access_token: { access: [outgoing] }, interact }), granted.continue.access_token.value),
+    );
+
+    expect(await jsonBody(modified)).toMatchObject({ interact: { redirect: expect.any(String) } });
+    expect(refused).toEqual([]);
   });
 });

@@ -209,7 +209,7 @@ const bindingCookie = (core: Core, interaction: Interaction, secret: string): st
     `Max-Age=${cookieMaxAge(core, interaction)}`,
     "HttpOnly",
     "SameSite=Lax",
-    ...(core.baseUrl.startsWith("https:") ? ["Secure"] : []),
+    ...(core.secure ? ["Secure"] : []),
   ].join("; ");
 
 /** Whether `presented` is the binding secret whose hash the grant stores. */
@@ -264,7 +264,7 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
       return redirect(finishWith(redirectTo.uri, "invalid_interaction", "invalid interaction"));
     }
 
-    const forwarded = yield* forwardToConsent(core, request, found).pipe(
+    return yield* forwardToConsent(core, request, found).pipe(
       // Rafiki's `start` catch: an unexpected failure sends a finishable client its finish URI (and is still reported).
       Effect.catchCauseIf(Cause.hasDies, (cause) =>
         redirectTo === null
@@ -274,30 +274,20 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
             ),
       ),
     );
-
-    if (forwarded !== null) return forwarded;
-
-    if (redirectTo === null) return yield* fail(500, "request_denied", "internal server error");
-
-    // The browser goes back to the client, so no `500` is answered that would tell the operator.
-    yield* report(
-      core,
-      Cause.die(
-        new GnapRouteError({ status: 500, code: "request_denied", description: "the grant has no consent URL" }),
-      ),
-    );
-
-    return redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"));
   });
 
-/** The redirect of a valid interaction start to the consent page, with its cookies; `null` without a consent page. */
+/** The redirect of a valid interaction start to the consent page, with its cookies; dies without a consent page. */
 const forwardToConsent = (core: Core, request: Request, found: Found) =>
   Effect.gen(function* () {
     const { grant, interaction, client: clientUri } = found;
     const { id, nonce } = interaction;
     const consentUrl = (yield* tenantConfig(core, grant.tenantId))?.consentUrl;
 
-    if (consentUrl === undefined) return null;
+    if (consentUrl === undefined) {
+      return yield* Effect.die(
+        new GnapRouteError({ status: 500, code: "request_denied", description: "the grant has no consent URL" }),
+      );
+    }
 
     const { name, displayUri } = clientDisplayOf(grant, clientUri);
     const params: ConsentUrlParams = {
@@ -328,7 +318,7 @@ const forwardToConsent = (core: Core, request: Request, found: Found) =>
       `Max-Age=${cookieMaxAge(core, interaction)}`,
       "HttpOnly",
       "SameSite=Lax",
-      ...(core.baseUrl.startsWith("https:") ? ["Secure"] : []),
+      ...(core.secure ? ["Secure"] : []),
     ].join("; ");
 
     const response = redirect(location, { "set-cookie": cookie });

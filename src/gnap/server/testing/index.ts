@@ -332,6 +332,22 @@ export function storeContract(
         equal(await run(store.findTokenWithGrant("managementId", "nope")), null);
       });
 
+      it("finds a token with its grant as it is now, not as it was when the token was created", async () => {
+        const store = await makeStore();
+
+        await run(store.createGrant(grant("g1")));
+        await run(store.createToken(token("t1", "g1")));
+        equal(await run(store.updateGrant("g1", 0, { state: "REVOKED" })), true);
+
+        // The server refuses the tokens of a revoked grant by this state, also before `revokeTokens` reached them.
+        for (const [by, value] of [
+          ["valueHash", "value-t1"],
+          ["managementId", "manage-t1"],
+        ] as const) {
+          equal((await run(store.findTokenWithGrant(by, value)))?.grant, grant("g1", { version: 1, state: "REVOKED" }));
+        }
+      });
+
       if (uniqueConstraints) {
         it("refuses a second token with the same id, valueHash or managementId", async () => {
           const store = await makeStore();

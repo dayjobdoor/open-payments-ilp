@@ -22,6 +22,8 @@ export interface Core {
   readonly baseUrl: string;
   /** The path of `baseUrl` without trailing slash (`""` at the origin root). */
   readonly basePath: string;
+  /** Whether `baseUrl` is `https:`: its cookies are `Secure`. */
+  readonly secure: boolean;
   readonly now: () => number;
   readonly generateToken: () => string;
   readonly waitSeconds: number;
@@ -91,6 +93,7 @@ export const createCore = (config: GnapServerConfig): Core => {
     store: config.store,
     baseUrl,
     basePath: new URL(baseUrl).pathname.replace(/\/+$/, ""),
+    secure: new URL(baseUrl).protocol === "https:",
     now: () => {
       const time = (config.clock ?? (() => new Date()))().getTime();
 
@@ -284,7 +287,8 @@ export const tenantConfig = (core: Core, tenantId: string | null): Effect.Effect
         ...(core.config.interaction?.consentUrl !== undefined && { consentUrl: core.config.interaction.consentUrl }),
         ...(core.config.idpSecret !== undefined && { idpSecret: core.config.idpSecret }),
       })
-    : (core.config.tenants?.(tenantId) ?? Effect.succeed(null));
+    : // A hook that is a plain lookup answers `undefined` for a tenant it does not know: that is no tenant either.
+      Effect.map(core.config.tenants?.(tenantId) ?? Effect.succeed(null), (tenant) => tenant ?? null);
 
 /**
  * The URL the grant request was POSTed to (`baseUrl` as configured, trailing slash included, or the tenant's URL below

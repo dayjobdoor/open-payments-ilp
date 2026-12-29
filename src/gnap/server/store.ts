@@ -218,8 +218,9 @@ export interface GnapStore {
   /** Inserts a token. A duplicate `id`, `valueHash` or `managementId` is a defect. */
   readonly createToken: (token: TokenRecord) => Effect.Effect<void>;
   /**
-   * The token whose unique column `by` equals `value`, with its grant, or `null`. Revoked and expired tokens are
-   * returned too. One lookup (a join): every token request needs both records.
+   * The token whose unique column `by` equals `value`, with its grant as it is now, or `null`. Revoked and expired tokens
+   * are returned too. One lookup (a join): every token request needs both records, and refuses the tokens of a revoked
+   * grant by its `state`, so a copy of the grant made with the token does not do.
    */
   readonly findTokenWithGrant: (
     by: "valueHash" | "managementId",

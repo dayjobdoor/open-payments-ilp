@@ -231,6 +231,8 @@ describe("interactive flow with the identity provider back channel", () => {
     expect((await h.call(new Request(`${BASE_URL}/nope`))).status).toBe(404);
     expect((await h.call(new Request("https://other.test/elsewhere", { method: "POST" }))).status).toBe(404);
     expect((await h.call(new Request(`${BASE_URL}/continue/x%zz`, { method: "POST" }))).status).toBe(404);
+    // A sibling path that only starts like the base path: a prefix route of the host (`/gnap*`) hands it over.
+    expect((await h.signedCall(`${BASE_URL}x`, json("POST", grantBody([incoming])))).status).toBe(404);
   });
 
   it("never stores a secret: only hashes of continue and access tokens", async () => {

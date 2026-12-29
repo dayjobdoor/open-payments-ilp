@@ -91,16 +91,20 @@ describe("onError", () => {
     expect(Cause.squash(causes[0] as Cause.Cause<never>)).toMatchObject({ _tag: "GnapRouteError", status: 500 });
   });
 
-  it("is told about a grant without a consent URL also when the browser is sent back to the client", async () => {
+  it.each([
+    ["is sent back to the client", {}, 302, "result=request_denied"],
+    ["gets a 500, as the client polls", { finishUri: null, clientNonce: null }, 500, undefined],
+  ])("is told about a grant without a consent URL when the browser %s", async (_name, finish, status, location) => {
     const { causes, onError } = recorder();
     const h = await createServerHarness({ unvalidated: true, without: ["interaction"], onError });
 
-    await seedGrant(h);
+    await seedGrant(h, finish);
     const response = await h.call(
       new Request(`${h.baseUrl}/interact/${SEED.interactId}/${SEED.nonce}`, { redirect: "manual" }),
     );
 
-    expect(response.headers.get("location")).toContain("result=request_denied");
+    expect(response.status).toBe(status);
+    expect(response.headers.get("location") ?? "").toContain(location ?? "");
     expect(causes.map(Cause.squash)).toMatchObject([
       { _tag: "GnapRouteError", status: 500, description: expect.stringContaining("consent URL") },
     ]);

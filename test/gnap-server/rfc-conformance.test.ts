@@ -538,9 +538,28 @@ describe("server options", () => {
     const h = await createServerHarness({ baseUrl: `${BASE_URL}/`, unvalidated: true });
 
     expect((await grantOf(h)).access_token.manage).toMatch(/^https:\/\/as\.test\/gnap\/token\/[^/]+$/);
+  });
 
-    // The finish hash covers the URL as it was published: the one the client sent the grant request to.
+  it("marks the interaction's cookies Secure for an https baseUrl, however the scheme is written", async () => {
+    const h = await createServerHarness({ baseUrl: BASE_URL.replace("https:", "HTTPS:") });
+    const { response } = await browserStart(h, await startGrant(h));
+
+    expect(response.headers.getSetCookie()).toHaveLength(2);
+    for (const line of response.headers.getSetCookie()) expect(line).toMatch(/; Secure$/);
+  });
+
+  it("ends an interaction at its expiresAt, not a millisecond later", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+    const { pending } = await seedGrant(h, { interactExpiresAt: h.clock.now().getTime() });
+
+    expect((await browserStart(h, pending)).location).toContain("result=invalid_interaction");
+    expect((await idp(h, pending, "accept")).status).toBe(400);
+  });
+
+  it("computes the finish hash over baseUrl as it was published, trailing slash included", async () => {
+    const h = await createServerHarness({ baseUrl: `${BASE_URL}/`, unvalidated: true });
     const pending = await startGrant(h, undefined, `${BASE_URL}/`);
+    // The helpers append their path to `baseUrl`: with the slash they would ask for `/gnap//interact/…`.
     const routes = { ...h, baseUrl: BASE_URL };
     const { cookie } = await browserStart(routes, pending);
 

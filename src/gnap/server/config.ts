@@ -45,7 +45,7 @@ export interface InteractionDetails {
   readonly subject?: Subject;
   /** `PENDING` until the owner decides, then `APPROVED` or `DENIED` (the vocabulary of id-provider.yaml). */
   readonly state: "PENDING" | "APPROVED" | "DENIED";
-  /** Whether the client asked to be redirected back (`interact.finish`) once the owner decides. */
+  /** Whether the client is told once the owner decides (`interact.finish`): by a redirect of the browser, or by a push. */
   readonly finish: boolean;
   /** ISO 8601. */
   readonly expiresAt: string;

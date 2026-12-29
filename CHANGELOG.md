@@ -64,6 +64,12 @@ releases may contain breaking changes.
 - `/hono`: what the middleware answers itself (redirects, `202`, errors) has `Cache-Control: no-store`. A shared cache that
   stores redirects by file extension, as Cloudflare does by default, could send every visitor of a protected `.pdf` to one
   user's pending login.
+- **Security, `/gnap/server`:** a `tenants` hook that answers `undefined` for a tenant it does not know (`map.get(id)`) is a `404`, like
+  `null`. The grant was made for the tenant that does not exist, and one that needs no consent got a token.
+- `/gnap/server`: the interaction cookies are `Secure` also for a `baseUrl` written `HTTPS://`; `onError` names a missing consent URL
+  for clients that poll or are pushed too.
+- `/gnap/server/testing`: `storeContract` checks that `findTokenWithGrant` returns the grant as it is now. A store that keeps a
+  copy of the grant with the token went on accepting the tokens of a revoked grant, and passed.
 - `/gnap`: `TokenInfo` and `TokenIntrospectionResponse` have the optional `tenant_id` the server has been sending.
 - Rhyza, Rafiki's successor, is now the reference server. Nothing was removed: the README lists which parts are Rafiki's only.
 - README and `SECURITY.md` state that the package has not been independently audited.

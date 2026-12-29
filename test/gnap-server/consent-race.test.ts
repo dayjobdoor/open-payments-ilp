@@ -103,11 +103,12 @@ describe("an owner's decision races with a replaced request", () => {
 describe("two modifications of one grant race", () => {
   it("refuses the one that was computed from a grant the other changed, instead of overwriting it", async () => {
     const inner = memoryGnapStore();
+    const issued: TokenRecord[] = [];
     let harness: ServerHarness | undefined;
     let first: { continueUri: string; continueToken: string } | undefined;
 
     // Modification A is computed; before it is stored, modification B replaces the access of the same grant.
-    const store = racingStore(inner, ["APPROVED"], async () => {
+    const racing = racingStore(inner, ["APPROVED"], async () => {
       if (harness === undefined || first === undefined) throw new Error("race fired before the grant was granted");
 
       await harness.signedCall(
@@ -118,6 +119,15 @@ describe("two modifications of one grant race", () => {
         ),
       );
     });
+
+    const store: GnapStore = {
+      ...racing,
+      createToken: (record) => {
+        issued.push(record);
+
+        return racing.createToken(record);
+      },
+    };
 
     harness = await createServerHarness({ store, unvalidated: true });
 
@@ -141,6 +151,17 @@ describe("two modifications of one grant race", () => {
     const stored = await Effect.runPromise(inner.findGrant("continueId", continueIdOf(first.continueUri)));
 
     expect(stored?.access).toEqual([{ type: "quote", actions: ["create"] }]);
+
+    // The token A had issued by then reached nobody: it is revoked. The grant's first one and B's live on.
+    const live = await Promise.all(
+      issued.map(async (record) => {
+        const found = await Effect.runPromise(inner.findTokenWithGrant("valueHash", record.valueHash));
+
+        return found?.token.revokedAt === null;
+      }),
+    );
+
+    expect(live).toEqual([true, false, true]);
   });
 });
 
