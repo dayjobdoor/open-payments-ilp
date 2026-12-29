@@ -4,7 +4,8 @@
 // 1. Installs dist + package.json next to a symlink to `effect` only and imports every `exports` entry in a fresh
 //    Node process: entries without optional peers must load and expose their named exports; `/better-auth`, `/hono`
 //    and `/plain/better-auth` must fail with nothing but a clean "Cannot find package" for their own peer. Then one
-//    real call per plain entry runs against the packed code, so a wrapper wired to the wrong function fails here.
+//    real call per plain entry (`/plain/better-auth` needs its peer: step 3 has its types) runs against the packed
+//    code, so a wrapper wired to the wrong function fails here.
 // 2. With the peers present, imports `/better-auth`, `/hono` and `/plain/better-auth` for real (they must load and
 //    expose their named exports).
 // 3. Type-checks a consumer file against the built declarations (the
@@ -289,6 +290,7 @@ try {
       'import { Hono } from "hono";',
       'import { gnapAuthMiddleware, type GnapAuthRefreshErrorHook } from "open-payments-ilp/hono";',
       ...entries.map((entry, index) => `import * as entry${index} from "open-payments-ilp${entry.slice(1)}";`),
+      'import * as plainBetterAuth from "open-payments-ilp/plain/better-auth";',
       'import * as plainGnap from "open-payments-ilp/plain/gnap";',
       'import * as plainGnapServer from "open-payments-ilp/plain/gnap/server";',
       'import * as plainHttpSignatures from "open-payments-ilp/plain/http-signatures";',
@@ -326,6 +328,7 @@ try {
       "expectType<Equal<ReturnType<typeof plainGnapServer.memoryGnapStore>, plainGnapServer.GnapStore>>();",
       'expectType<Equal<ReturnType<plainGnapServer.GnapStore["claimNonce"]>, Promise<boolean>>>();',
       'expectType<Equal<ReturnType<ReturnType<typeof plainGnapServer.createGnapServer>["route"]>, Promise<Response>>>();',
+      "expectType<Equal<ReturnType<typeof plainBetterAuth.betterAuthGnapStore>, plainGnapServer.GnapStore>>();",
       "",
       "const hook: GnapAuthRefreshErrorHook = (error) => {",
       "  console.warn(error.status, error.code);",

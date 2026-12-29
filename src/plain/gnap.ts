@@ -60,7 +60,10 @@ export {
   isPendingGrant,
 } from "../open-payments/types";
 
-/** Parses a grant request's `client` field; throws `GnapClientFieldError` unless it is a wallet address string, `{ walletAddress }` or `{ jwk }` alone. */
+/**
+ * Parses a grant request's `client` field; throws `GnapClientFieldError` unless it is a wallet address string,
+ * `{ walletAddress }` or `{ jwk }`, the last two with or without a `display`.
+ */
 export const parseClientField: Sync<typeof clientField.parseClientField> = /* @__PURE__ */ sync(
   clientField.parseClientField,
 );

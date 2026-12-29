@@ -5,7 +5,9 @@ import * as Data from "effect/Data";
 export type StreamErrorReason =
   /** AES-256-GCM authentication failed, or the ciphertext is shorter than IV + tag. */
   | "decryption-failed"
-  /** A shared secret, key or server secret has the wrong length or is empty, or a receipt's secret could not be looked up. */
+  /**
+   * A shared secret, key or server secret has the wrong length or is empty, or a receipt's secret could not be looked up.
+   */
   | "invalid-key"
   /** The server's base ILP address is invalid, or the credentials do not fit in one address with it. */
   | "invalid-address"

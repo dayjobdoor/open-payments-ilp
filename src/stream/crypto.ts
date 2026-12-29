@@ -117,7 +117,7 @@ export function decryptStreamData(
   });
 }
 
-/** @internal {@link decryptStreamData} for a 32-byte key and input of at least IV + tag; rejects when authentication fails. */
+/** @internal {@link decryptStreamData} for a 32-byte key and at least IV + tag; rejects when authentication fails. */
 export async function decrypt(key: Uint8Array, data: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
   const input = owned(data);
   const sealed = new Uint8Array(input.length - IV_LENGTH);

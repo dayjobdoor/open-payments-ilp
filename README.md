@@ -319,11 +319,11 @@ for tests and local servers, sends them over `http:`), without credentials or fr
 (`transport`). Retries are opt-in: `retry: { maxAttempts,
 baseDelayMs, maxDelayMs, jitter, retryOn, retryNonIdempotent, sleep, random }` (`maxAttempts` counts the first attempt and is required;
 `baseDelayMs` defaults to 200, `maxDelayMs` to 5000 and `jitter` to `"full"`) retries network errors, timeouts and
-`408`/`429`/`502`/`503`/`504` of `GET`/`HEAD`/`PUT`/`DELETE` with exponential backoff and jitter, honours `Retry-After`
-of `429` and `503` (a longer wait than `maxDelayMs` ends the retries) and signs every attempt again with a fresh `created` and `nonce`. A `POST` or `PATCH` may already have been
+`408`/`429`/`502`/`503`/`504` of `GET`/`DELETE` with exponential backoff and jitter, honours `Retry-After`
+of `429` and `503` (a longer wait than `maxDelayMs` ends the retries) and signs every attempt again with a fresh `created` and `nonce`. A `POST` may already have been
 processed, so it is repeated only with `retryNonIdempotent: true` (client-wide or per request); `token.rotate` and
 `grant.continue` use up what they were given and are repeated only with the per-request flag. The last error carries
-`attempts`. Without `retry` a failed request fails at once. Get the signing key with `importEd25519PrivateKeyPem(pem)` or
+`attempts`, unless an attempt was answered and only its body failed the checks (`validation`). Without `retry` a failed request fails at once. Get the signing key with `importEd25519PrivateKeyPem(pem)` or
 `importEd25519PrivateJwk` from `/http-signatures`, then pass it as `privateKey` to `createAuthenticatedClient`.
 
 ```ts
@@ -385,7 +385,7 @@ whose grant is new; for `payWithGrant`, the value you read before the call.
 - **The same:** it was not, or it failed and was given back. Create it from the same quote, `client.outgoingPayment.create({ url: resourceServer, accessToken }, { walletAddress, quoteId })`,
   or cancel `grant` and start over.
 
-Do not create it again just to find out: Rhyza refuses a quote only once a payment from it has *completed*, so a second one can go through
+Do not create it again just to find out: Rhyza may accept a quote again until a payment from it has *completed*, so a second one can go through
 within the grant's limits. With an `interval` the amounts are those of the current interval, so an answer from the next one says nothing
 about this payment. Interrupting the effect while the payment is being created leaves the outcome unknown too, without this error.
 
@@ -485,7 +485,7 @@ Beyond `baseUrl` and `store`, the options are `tenants`, `interaction` (`consent
 `accessTokenExpiresInSeconds` (lifetime of issued access tokens, 600), `waitSeconds` (`continue.wait`, default and minimum 5), `interaction.expiresInSeconds` (lifetime of an
 interaction, 600), `generateToken` (a secret generator, default 256 random bits as base64url) and `clock` (default `new Date()`).
 `interaction.consentUrl` is a string, to which the server adds Rafiki's query parameters, or a function that builds the URL from them
-(`interactId`, `nonce`, `clientName` and `clientUri`, see **Client display**).
+(`interactId`, `nonce`, `clientName`, `clientUri` and the optional `clientDisplayUri`, see **Client display**).
 `createGnapServer` throws a `RangeError` for a `baseUrl` that is not an absolute `http(s)` URL without credentials, query or fragment, a
 `maxBodyBytes` that is not a finite number of at least 0, a `waitSeconds` that is not an integer from 0 to 34560000 (400 days), an
 `accessTokenExpiresInSeconds` or `interaction.expiresInSeconds` that is not an integer from 1 to 34560000, and a `finishHashEncoding` other
@@ -752,7 +752,7 @@ sees the failures of the GNAP routes, not those of the consent endpoints) and `g
 rate limiter is on (by default in production). Without a client IP Better Auth uses one shared bucket per path, so set
 `advanced.ipAddress` (and `trustedProxies`) for a deployment behind a proxy: Better Auth keys the bucket by IP and path, so continue requests are
 counted per continue URL and, with `tenants`, grant requests per tenant segment; changing the id or tenant segment starts a
-new bucket. Volume limiting belongs at the edge. The consent URL carries `interactId`, `nonce`, `clientName` and `clientUri`; the
+new bucket. Volume limiting belongs at the edge. The consent URL carries `interactId`, `nonce`, `clientName`, `clientUri` and the optional `clientDisplayUri`; the
 session consent API takes `interactId` and `nonce`. Server-side,
 `auth.api.gnapIntrospect({ body: { access_token, access? } })` returns the in-process introspection result
 (`{ active: false }` or `{ active: true, grant, access, client, tenantId, grantAccess }`, with the tenant and the grant's
@@ -926,7 +926,7 @@ What you pass to `initGnapAuthMiddleware` is checked when it is called, not on t
 fewer than 32 characters, a `refreshInterval` that is negative, not a finite number or exceeds 34 560 000, an `expires` that is not positive or exceeds 34 560 000, a
 `requestTimeoutMs` that is not a positive integer of at most 2 147 483 647, an `externalUrl` that is no URL, a `redirectUri` that is neither
 path nor URL (or that is known to be neither HTTPS/`localhost` nor free of a fragment), a `grantEndpoint` or `client`
-that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`, and none may carry credentials), a `__Host-` `cookieName` with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
+that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`, and none may carry credentials), a `cookieName` that is not an RFC 9110 token, a `cookiePath` that does not start with `/`, a `__Host-` `cookieName` (in any case) with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
 (`kty` `OKP`, `crv` `Ed25519`, `x` and `d`) throw an `HTTPException` (`500`) at once (the message names the option, never the key); a key of the right shape that does not import fails with a `500` when the first grant is signed. Values that come from the environment
 are checked by the same code on the first request they are seen in (`500`, same messages), as is a relative callback on a public request host without `externalUrl`. The private key is imported once and reused for every grant, rotation and revocation (an
 environment key again only when its text changes).
@@ -1000,7 +1000,7 @@ Security notes:
 - Concurrent requests with the same expired session merge into one rotation per process: a page load that still loses
   the race to another instance is redirected once to the same URL, an API call gets `401`. On Cloudflare Workers pass the
   execution context on (`export default app` does; with your own handler, `app.fetch(request, env, ctx)`): it lets a
-  rotation finish when the browser leaves. Without it, requests that joined such a rotation may wait `requestTimeoutMs`.
+  rotation finish when the browser leaves. Without it, requests that joined such a rotation may wait `requestTimeoutMs` and one second.
 - The whole session lives in one cookie: keep `access` small. A session over 4096 bytes fails with a `500` (browsers
   would drop the cookie silently). An interaction URL too long for the pending-login pointer (over 4096 bytes with the
   cookie name) is left out of it: a second tab then requests its own grant, as it would without the pointer.
@@ -1013,7 +1013,7 @@ the `manage` URI) and cancel the grant (`DELETE` the `continue` URI) instead of 
 
 ## Compatibility
 
-How each part behaves against the packages and servers it is compared with (`ilp-packet`, `ilp-protocol-ildcp`, `ilp-protocol-stream`, `@interledger/open-payments`, `@interledger/http-signature-utils`, Rafiki's auth server and webhooks), with every deliberate deviation and the reason, is in [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md).
+How each part behaves against the packages and servers it is compared with (`ilp-packet`, `ilp-protocol-ildcp`, `ilp-protocol-stream`, `@interledger/open-payments`, `@interledger/http-signature-utils`, Rafiki's auth server and webhooks, and Rhyza, read from its source), with every deliberate deviation and the reason, is in [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md).
 
 ## Versioning
 

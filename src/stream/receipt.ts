@@ -49,7 +49,7 @@ export function decodeStreamReceipt(bytes: Uint8Array): Result.Result<StreamRece
 }
 
 /**
- * Authenticates a STREAM receipt (RFC 39) against the receipt secret issued with the credentials and returns it decoded.
+ * Authenticates a STREAM receipt (RFC 39) against the receipt secret issued with the credentials; returns it decoded.
  * `secret` is either the secret itself (32 bytes as `generateStreamCredentials` issues it; any non-empty length
  * authenticates) or, when secrets are per nonce, a function from the (still unauthenticated) receipt to its secret,
  * synchronous or returning a promise (a database lookup, say). The HMAC is compared in constant time.

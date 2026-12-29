@@ -39,7 +39,8 @@ export function isSameAsset(a: Amount, b: Amount): boolean {
 
 /**
  * Compares two amounts numerically: `-1`, `0` or `1`.
- * Fails with `reason: "invalid-amount"` when the assets differ or a value is malformed.
+ * Fails with `reason: "invalid-amount"` when the assets differ or a value is malformed or above
+ * `UINT128_MAX` (`parseAmountValue` and `addAmounts` stop at `UINT64_MAX` by default).
  */
 export function compareAmounts(a: Amount, b: Amount): Result.Result<-1 | 0 | 1, OpenPaymentsError> {
   if (!isSameAsset(a, b)) return invalid("Cannot compare amounts of different assets");

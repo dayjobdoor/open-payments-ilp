@@ -440,7 +440,10 @@ const rotations = new Map<string, Promise<IssuedToken>>();
 /** A live rotation fails by its own timeout: whoever joined it gives up only after that. */
 const JOIN_GRACE_MS = 1_000;
 
-/** The outcome of a rotation another request started, or `undefined` when none comes although it must have timed out. */
+/**
+ * The outcome of a rotation another request started, or `undefined` for the caller to rotate itself: no outcome came
+ * although it must have timed out, or it failed with an error of that request (its key, say), not an answer of the server.
+ */
 const joinRotation = (running: Promise<IssuedToken>, timeoutMs: number): Promise<IssuedToken | undefined> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(undefined), Math.min(timeoutMs + JOIN_GRACE_MS, MAX_TIMER_MS));

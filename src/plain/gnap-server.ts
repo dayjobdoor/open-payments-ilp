@@ -57,9 +57,9 @@ export interface GnapServerConfig extends Omit<
     readonly authorize: (request: Request) => MaybePromise<boolean | { readonly tenantId: string }>;
   };
   /**
-   * Receives the error behind a defect that ends in a `500`: a store outage, a throwing hook, a bug (the squashed
-   * cause). The server's own `500` answers (exhausted concurrency retries, a grant without its finish URI) do not
-   * reach it. Its own failure is ignored.
+   * Receives the error behind every `500` (the squashed cause): a defect, such as a store outage, a throwing hook or a
+   * bug, or the server's own `500` (exhausted concurrency retries, a grant without a consent URL), which is a
+   * `GnapRouteError`. Also a failed finish push. Its own failure is ignored.
    */
   readonly onError?: (error: unknown) => MaybePromise<void>;
 }
@@ -111,7 +111,7 @@ export const memoryGnapStore = (): GnapStore => toPromiseStore(server.memoryGnap
  * yourself; failures reject with `HttpSignatureError`.
  *
  * SSRF caveat: only `https` wallet addresses with a dotted, public-looking host name are fetched, redirects are
- * refused and responses over 64 KiB are cut off. Host names are NOT resolved, so a name that points at a private
+ * refused and responses over 64 KiB fail (`unknown-key`). Host names are NOT resolved, so a name that points at a private
  * address, or one that DNS rebinding switches to a private address between checks, is not caught. Pass your own
  * `resolveClientKeys` (a pinned resolver or an egress proxy) if clients are untrusted.
  */

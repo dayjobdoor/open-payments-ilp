@@ -10,8 +10,8 @@ import { attemptResolver, sync, task, type Sync, type Task } from "../internal/p
 
 /**
  * Promise flavour of `open-payments-ilp/http-signatures` (RFC 9421, Ed25519): async functions return a `Promise` that
- * rejects with `HttpSignatureError`, and the codecs return the value and throw it. Keys are WebCrypto keys or JWKs;
- * nothing reads the file system.
+ * rejects with `HttpSignatureError`, and the codecs return the value and throw it. Keys are WebCrypto keys, JWKs or
+ * PKCS#8 PEM strings; nothing reads the file system.
  */
 
 export { HttpSignatureError, type HttpSignatureErrorReason } from "../http-signatures/errors";
@@ -75,8 +75,8 @@ type VerifyOptions = Parameters<typeof verification.verifyRequest>[1];
 
 /**
  * Verifies the RFC 9421 signature on `request`. `resolveKey` maps a `keyid` to the signer's public JWK and may be
- * async. Returning `null`/`undefined` fails with `HttpSignatureError` reason `unknown-key`, and so does throwing an
- * `HttpSignatureError` (which keeps its own reason). Any other throw is a bug in the resolver: the returned promise
+ * async. Returning `null`/`undefined` fails with `HttpSignatureError` reason `unknown-key`; an `HttpSignatureError` that
+ * it throws is passed through with its own reason. Any other throw is a bug in the resolver: the returned promise
  * rejects with that error itself.
  */
 export const verifyRequest = (

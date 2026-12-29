@@ -69,7 +69,7 @@ export const buildStreamPrepare: Task<typeof sender.buildStreamPrepare> = /* @__
 export const encodeStreamFrame: Sync<typeof frames.encodeStreamFrame> = /* @__PURE__ */ sync(frames.encodeStreamFrame);
 /** Decodes one STREAM frame; throws `IlpCodecError` for truncated or invalid bytes. */
 export const decodeStreamFrame: Sync<typeof frames.decodeStreamFrame> = /* @__PURE__ */ sync(frames.decodeStreamFrame);
-/** Encodes a STREAM packet (clear text, before encryption); throws `IlpCodecError` for an unencodable frame or amount. */
+/** Encodes a STREAM packet (clear text); throws `IlpCodecError` for an unencodable frame or amount. */
 export const encodeStreamPacket: Sync<typeof packet.encodeStreamPacket> = /* @__PURE__ */ sync(
   packet.encodeStreamPacket,
 );
@@ -92,7 +92,7 @@ export type StreamFinalReply = receiver.StreamFinalReply;
 
 export type StreamReply = StreamFinalReply | StreamPendingReply;
 
-/** Answers a Prepare addressed to this server: either a final reply, or a pending one awaiting the application's decision. */
+/** Answers a Prepare addressed to this server: a final reply, or a pending one awaiting the application's decision. */
 export const createStreamReply = async (
   config: Parameters<typeof receiver.createStreamReply>[0],
   prepare: Parameters<typeof receiver.createStreamReply>[1],

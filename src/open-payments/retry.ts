@@ -6,12 +6,12 @@ import type { OpenPaymentsError } from "./errors";
  *
  * **What is retried.** A request is repeated only when the failure is transient *and* repeating it is safe:
  *
- * | Failure                                                                   | `GET` `DELETE` | `POST`                                  |
- * | ------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------- |
- * | `transport`: `fetch` rejected or timed out, or the body could not be read | retried                     | only with `retryNonIdempotent`                  |
- * | `http` `408` `429` `502` `503` `504`                                      | retried                     | only with `retryNonIdempotent`                  |
- * | any other `http` status, `validation`, `signing`, `invalid-*`             | never                       | never                                           |
- * | `transport`: bad URL, refused redirect, `2xx` longer than `maxResponseBytes` | never                 | never                                           |
+ * | Failure                                                                      | `GET` `DELETE` | `POST`                         |
+ * | ---------------------------------------------------------------------------- | -------------- | ------------------------------ |
+ * | `transport`: `fetch` rejected or timed out, or the body could not be read    | retried        | only with `retryNonIdempotent` |
+ * | `http` `408` `429` `502` `503` `504`                                         | retried        | only with `retryNonIdempotent` |
+ * | any other `http` status, `validation`, `signing`, `invalid-*`                | never          | never                          |
+ * | `transport`: bad URL, refused redirect, `2xx` longer than `maxResponseBytes` | never          | never                          |
  *
  * `retryOn` replaces the whole decision, the "never" rows included (it sees every error, a refused redirect or an
  * oversized body too); the method rule and `maxAttempts` still apply. A `POST` is not safe to repeat by default

@@ -82,8 +82,9 @@ export const signHeaders: (
  * `content-digest`, `content-length` and `content-type` (if present). Parameters: `created`, `keyid`, plus
  * `nonce` and `tag` when given.
  *
- * The input request's body is handed over to the returned request; use the returned request. Fails with `HttpSignatureError`
- * (`malformed`) when the body cannot be read, the keyid is not printable ASCII, or signing fails.
+ * The input request's body is handed over to the returned request; use the returned request. Fails with
+ * `HttpSignatureError` (`malformed`) when the body cannot be read, the keyid, nonce or tag is not printable ASCII,
+ * `created` is an Invalid Date, or signing fails.
  *
  * @see https://openpayments.dev/identity/http-signatures
  * @see https://www.rfc-editor.org/rfc/rfc9421

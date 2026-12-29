@@ -27,7 +27,7 @@ export type OpenPaymentsErrorReason =
    * The request was refused before being sent: a grant request without `access_token` or `subject` or with both a
    * `debitAmount` and a `receiveAmount` limit, a request URL that is not `https:` (`http:` with `useHttp`) or has
    * credentials or a fragment or is refused by `urlPolicy` (which includes a policy that throws), an access token that
-   * cannot be sent as an HTTP header value, a `requestTimeoutMs` that is not an integer from 0 to 2147483647, or
+   * is empty or cannot be sent as an HTTP header value, a `requestTimeoutMs` that is not an integer from 0 to 2147483647, or
    * a `maxResponseBytes`, `retry.baseDelayMs` or `retry.maxDelayMs` that is not a finite number of at least 0.
    */
   | "invalid-request"
@@ -49,8 +49,8 @@ export type OpenPaymentsErrorReason =
   | "grant-not-approved"
   /**
    * `finishPayment`, `payWithGrant`: the request that creates the outgoing payment was sent, but its answer was lost, was
-   * a `408` or 5xx, could not be read, or followed an attempt that may have paid (`retry`). The payment may exist: look it
-   * up before paying again. The error is a {@link PaymentOutcomeUnknownError}, which holds what that takes.
+   * a `408` or 5xx, could not be read, or followed an attempt that may have paid (`retry`). The payment may exist:
+   * check what the grant has spent (`outgoingPayment.getGrantSpentAmounts`) before paying again. The error is a {@link PaymentOutcomeUnknownError}, which holds what that takes.
    */
   | "payment-outcome-unknown";
 
@@ -81,7 +81,8 @@ const Base: new (fields: OpenPaymentsErrorFields) => YieldableError & {
  * Single error type of the `open-payments` subpath, discriminated by `reason`.
  * For `reason: "http"`, `status`, `code`, `description` and `details` mirror the Open Payments
  * `{ error: { code, description, details? } }` response body. With `ClientOptions.retry`, `attempts` is the number of
- * attempts made when the request failed (the last attempt's error is the one reported); without it `attempts` is unset.
+ * attempts made when the request failed (the last attempt's error is the one reported); without it, and for an answer
+ * whose body failed the checks (`validation`), `attempts` is unset.
  */
 export class OpenPaymentsError extends Base {}
 
