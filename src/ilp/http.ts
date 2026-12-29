@@ -9,7 +9,7 @@
 import type { YieldableError } from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { announcesMoreThan, readCapped } from "../internal/http";
+import { announcesMoreThan, readCapped, untilAborted } from "../internal/http";
 import { MAX_TIMER_MS } from "../internal/limits";
 
 /** Why a Prepare could not be exchanged with the peer. */
@@ -125,16 +125,19 @@ export function postPrepare(
       const signal = timer === undefined ? interrupt : AbortSignal.any([interrupt, deadline.signal]);
 
       try {
-        const response = await send(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/octet-stream",
-            ...(token !== undefined && { Authorization: `Bearer ${token}` }),
-          },
-          body: prepare,
-          redirect: "manual",
+        const response = await untilAborted(
+          send(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/octet-stream",
+              ...(token !== undefined && { Authorization: `Bearer ${token}` }),
+            },
+            body: prepare,
+            redirect: "manual",
+            signal,
+          }),
           signal,
-        });
+        );
 
         if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
           await response.body?.cancel().catch(() => undefined);

@@ -305,15 +305,20 @@ describe("default client key fetch", () => {
       return deadline.signal;
     });
 
-    const stalled: typeof globalThis.fetch = (_input, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-        deadline.abort(timedOut);
-      });
+    let signal: AbortSignal | null | undefined;
+
+    // Never settles: the deadline must hold for a `fetch` that ignores the signal it is given.
+    const stalled: typeof globalThis.fetch = (_input, init) => {
+      signal = init?.signal;
+      queueMicrotask(() => deadline.abort(timedOut));
+
+      return new Promise<Response>(() => undefined);
+    };
 
     const failure = await Effect.runPromise(Effect.flip(fetchClientKeys(stalled)(WALLET)));
 
     expect(timeouts).toEqual([10_000]);
+    expect(signal?.aborted).toBe(true);
     expect(failure.reason).toBe("unknown-key");
     expect(failure.cause).toBe(timedOut);
   });

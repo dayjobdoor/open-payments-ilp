@@ -13,7 +13,7 @@ import { accessItem, seconds } from "../open-payments/schemas";
 import type { JWK } from "../open-payments/types";
 import { signRequest, type SigningKey } from "../http-signatures/index";
 import { encodeBase64Url } from "../internal/bytes";
-import { bufferResponse } from "../internal/http";
+import { bufferResponse, untilAborted } from "../internal/http";
 import { isSignedRequestUri } from "./config";
 
 /** An authorisation server's answers are small JSON documents; anything longer is not one. */
@@ -166,10 +166,10 @@ const send = async (
   let response: Response | null;
 
   try {
-    // One signal for the whole exchange: a `fetch` that ignores it (a wrapper, a stub) must not hold the answer's body
-    // open past the timeout either.
+    // One signal for the whole exchange: a `fetch` that ignores it (a wrapper, a stub) must not hold the login, or the
+    // answer's body, open past the timeout.
     const signal = AbortSignal.timeout(wire.timeoutMs);
-    const answer = await wire.fetch(signed, { redirect: "manual", signal });
+    const answer = await untilAborted(wire.fetch(signed, { redirect: "manual", signal }), signal);
 
     // A browser-style `fetch` answers `redirect: "manual"` with an opaque redirect (status 0), which cannot be buffered.
     if (answer.type === "opaqueredirect" || answer.status === 0) {

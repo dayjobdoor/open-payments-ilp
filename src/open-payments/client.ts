@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { encodeBase64Url, utf8Encode } from "../internal/bytes";
-import { bufferResponse } from "../internal/http";
+import { bufferResponse, untilAborted } from "../internal/http";
 import { isOptionalNonNegative, MAX_TIMER_MS } from "../internal/limits";
 import type { HttpSignatureError } from "../http-signatures/index";
 import { signHeaders } from "../http-signatures/sign";
@@ -419,26 +419,6 @@ class ResponseTooLarge extends Error {
 
 /** Thrown inside an attempt when the peer redirects: repeating the same URL cannot help. */
 class RedirectRefused extends Error {}
-
-/**
- * `pending`, or the reason of `signal` as soon as it aborts, whether or not the `fetch` behind `pending` honours the
- * signal it was given: the deadline of a request must not depend on the injected `fetch`.
- */
-const untilAborted = <T extends Response>(pending: Promise<T>, signal: AbortSignal): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    const abort = (): void => {
-      reject(signal.reason);
-      // A `fetch` that ignored the signal may still answer: release the connection of that late response.
-      void pending.then(
-        (late) => late.body?.cancel().catch(() => undefined),
-        () => undefined,
-      );
-    };
-
-    if (signal.aborted) return abort();
-    signal.addEventListener("abort", abort, { once: true });
-    void pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-  });
 
 /** One request/response exchange; a fresh signature, timeout and `fetch` every time it runs. */
 const attempt = (transport: Transport, call: Call): Effect.Effect<Response, AttemptFailure> =>

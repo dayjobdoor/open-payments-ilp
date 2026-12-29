@@ -5,6 +5,9 @@ releases may contain breaking changes.
 
 ## Unreleased
 
+- `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
+  now holds for an injected `fetch` that ignores its `signal` too, as it already did in `/open-payments`. Such a `fetch` that never answered left the call pending for ever. A response that arrives after the
+  timeout is cancelled.
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.
 
 ## 0.1.0-beta.5 (2026-12-24)

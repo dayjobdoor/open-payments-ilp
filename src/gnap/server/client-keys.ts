@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { HttpSignatureError } from "../../http-signatures/errors";
 import * as schemas from "../../open-payments/schemas";
 import type { JWK } from "../../open-payments/types";
-import { bufferResponse } from "../../internal/http";
+import { bufferResponse, untilAborted } from "../../internal/http";
 
 // Spec 1.6 (Open Payments specifications PR 51) lets a wallet address publish keys of any type: the set is read
 // member by member, and a key this server cannot verify with (not an Ed25519 JWK) is skipped, not fatal.
@@ -64,11 +64,16 @@ export const isPublicHttpsUrl = (candidate: string): boolean => {
 const isFetchableWalletAddress = (walletAddress: string): boolean =>
   isPublicHttpsUrl(walletAddress) && !walletAddress.includes("?");
 
-/** `fetch` that refuses redirects and responses over 64 KiB (announced or streamed). */
+/** GETs JSON within 10 seconds, refusing redirects and responses over 64 KiB (announced or streamed). */
 const guardedFetch =
-  (fetchImpl: typeof globalThis.fetch): typeof globalThis.fetch =>
-  async (input, init) => {
-    const response = await fetchImpl(input, { ...init, redirect: "manual" });
+  (fetchImpl: typeof globalThis.fetch) =>
+  async (url: string, interrupt: AbortSignal): Promise<Response> => {
+    const signal = AbortSignal.any([interrupt, AbortSignal.timeout(WALLET_KEYS_TIMEOUT_MS)]);
+
+    const response = await untilAborted(
+      fetchImpl(url, { headers: { accept: "application/json" }, redirect: "manual", signal }),
+      signal,
+    );
 
     if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
       await response.body?.cancel().catch(() => undefined);
@@ -76,7 +81,7 @@ const guardedFetch =
       throw new Error("Redirects are not followed");
     }
 
-    const buffered = await bufferResponse(response, MAX_KEYS_RESPONSE_BYTES, init?.signal ?? undefined);
+    const buffered = await bufferResponse(response, MAX_KEYS_RESPONSE_BYTES, signal);
 
     if (buffered === null) throw new Error("Response is too large");
 
@@ -105,10 +110,7 @@ export const fetchClientKeys =
 
         target.pathname = `${target.pathname.replace(/\/$/, "")}/jwks.json`;
 
-        const response = await fetchJwks(target.href, {
-          headers: { accept: "application/json" },
-          signal: AbortSignal.any([signal, AbortSignal.timeout(WALLET_KEYS_TIMEOUT_MS)]),
-        });
+        const response = await fetchJwks(target.href, signal);
 
         if (!response.ok) throw new Error(`Unexpected status ${response.status}`);
         const jwks = decodeKeySet(await response.json());
@@ -139,10 +141,7 @@ export const fetchClientPublicName = (
   const fetchDocument = guardedFetch(fetchImpl ?? globalThis.fetch);
 
   return Effect.tryPromise(async (signal) => {
-    const response = await fetchDocument(walletAddress, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(WALLET_KEYS_TIMEOUT_MS)]),
-    });
+    const response = await fetchDocument(walletAddress, signal);
 
     if (!response.ok) return null;
     const document = decodeWalletAddress(await response.json());

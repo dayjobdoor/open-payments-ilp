@@ -761,6 +761,12 @@ describe("when the authorisation server cannot be used to start a login", () => 
     expect(response.status).toBe(503);
   });
 
+  it("gives up on a server that does not answer, though the fetch ignores the abort signal", async () => {
+    const h = await createApp({}, { fetch: () => new Promise(() => undefined), requestTimeoutMs: 20 });
+
+    expect((await h.visit(`${APP}/`)).status).toBe(503);
+  });
+
   it("gives up on an answer whose body never ends, though the fetch ignores the abort signal", async () => {
     // The headers arrive at once; the body is a stream nobody ever writes to or closes, and no signal is listened to.
     const stalled: typeof globalThis.fetch = async () =>

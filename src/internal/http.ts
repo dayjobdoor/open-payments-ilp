@@ -9,6 +9,26 @@ export const announcesMoreThan = (headers: Headers, maxBytes: number): boolean =
   Number(headers.get("content-length")) > maxBytes;
 
 /**
+ * `pending`, or the reason of `signal` as soon as it aborts, whether or not the `fetch` behind `pending` honours the
+ * signal it was given: the deadline of a request must not depend on the injected `fetch`.
+ */
+export const untilAborted = (pending: Promise<Response>, signal: AbortSignal): Promise<Response> =>
+  new Promise<Response>((resolve, reject) => {
+    const abort = (): void => {
+      reject(signal.reason);
+      // A `fetch` that ignored the signal may still answer: release the connection of that late response.
+      void pending.then(
+        (late) => late.body?.cancel().catch(() => undefined),
+        () => undefined,
+      );
+    };
+
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    void pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+
+/**
  * Reads `body`; `null` as soon as it is longer than `maxBytes` (the stream is cancelled, not drained). Aborting
  * `signal` cancels the stream and rejects with the signal's reason.
  */

@@ -258,13 +258,15 @@ describe("interact.finish.method push (RFC 9635 §4.2.2)", () => {
       return deadline.signal;
     });
 
-    const client = pushingClient(
-      ({ init }) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-          deadline.abort(new DOMException("The operation timed out", "TimeoutError"));
-        }),
-    );
+    let signal: AbortSignal | null | undefined;
+
+    // Never settles: the deadline must hold for a `fetch` that ignores the signal it is given.
+    const client = pushingClient(({ init }) => {
+      signal = init?.signal;
+      queueMicrotask(() => deadline.abort(new DOMException("The operation timed out", "TimeoutError")));
+
+      return new Promise<Response>(() => undefined);
+    });
 
     const causes: Cause.Cause<never>[] = [];
 
@@ -282,6 +284,7 @@ describe("interact.finish.method push (RFC 9635 §4.2.2)", () => {
 
     expect(finish.status).toBe(202);
     expect(timeouts.at(-1)).toBe(5000);
+    expect(signal?.aborted).toBe(true);
     expect(causes).toHaveLength(1);
     expect(Cause.pretty(causes[0] ?? Cause.die("none"))).toContain("timed out");
   });

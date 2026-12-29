@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { untilAborted } from "../../internal/http";
 import { isPublicHttpsUrl } from "./client-keys";
 
 const PUSH_TIMEOUT_MS = 5_000;
@@ -14,17 +15,21 @@ export const postFinish = (
   uri: string,
   payload: { readonly hash: string; readonly interact_ref: string },
 ): Effect.Effect<string | null> =>
-  Effect.promise(async (signal): Promise<string | null> => {
+  Effect.promise(async (interrupt): Promise<string | null> => {
     if (!isPublicHttpsUrl(uri)) return "finish uri cannot be contacted";
+    const signal = AbortSignal.any([interrupt, AbortSignal.timeout(PUSH_TIMEOUT_MS)]);
 
     try {
-      const response = await (fetchImpl ?? globalThis.fetch)(uri, {
-        method: "POST",
-        redirect: "manual",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(PUSH_TIMEOUT_MS)]),
-      });
+      const response = await untilAborted(
+        (fetchImpl ?? globalThis.fetch)(uri, {
+          method: "POST",
+          redirect: "manual",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+          signal,
+        }),
+        signal,
+      );
 
       await response.body?.cancel().catch(() => undefined);
 

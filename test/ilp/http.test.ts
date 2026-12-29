@@ -172,6 +172,26 @@ describe("postPrepare (ILP over HTTP, RFC 35)", () => {
   });
 });
 
+describe("postPrepare with a fetch that ignores its signal", () => {
+  it("still fails with reason timeout, and releases the response that arrives too late", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const cancelled = vi.fn();
+
+    const error = await failure(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+      { timeoutMs: 20 },
+    );
+
+    expect(error.reason).toBe("timeout");
+
+    answer(new Response(new ReadableStream({ cancel: cancelled })));
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce());
+  });
+});
+
 describe("postPrepare options", () => {
   const never = async (): Promise<Response> => {
     throw new Error("fetch must not be called");
