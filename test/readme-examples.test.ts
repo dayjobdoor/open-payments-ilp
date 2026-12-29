@@ -85,10 +85,13 @@ const freshDatabase = async (): Promise<undefined> => undefined;
 
 const createMyStore = (_database: undefined) => memoryGnapStore();
 
+// README begin
 storeContract({ describe, it }, "my database", async () => createMyStore(await freshDatabase()));
+// README end
 
 describe("README examples", () => {
   it("ilp", () => {
+    // README begin
     const wire = serializePrepare({
       amount: 100n,
       expiresAt: new Date("2030-01-01T00:00:00Z"),
@@ -99,6 +102,7 @@ describe("README examples", () => {
 
     if (Result.isFailure(wire)) throw wire.failure;
     const prepare = deserializePrepare(wire.success);
+    // README end
 
     expect(Result.isSuccess(prepare) && prepare.success.amount).toBe(100n);
   });
@@ -124,8 +128,10 @@ describe("README examples", () => {
       );
 
     try {
+      // README begin
       const reply = await Effect.runPromise(postPrepare(wire.success, { url: "https://peer.example/ilp", token }));
       const packet = deserializeReply(reply);
+      // README end
 
       expect(Result.isSuccess(packet) && "code" in packet.success && packet.success.code).toBe("F99");
     } finally {
@@ -134,6 +140,7 @@ describe("README examples", () => {
   });
 
   it("ildcp", () => {
+    // README begin
     const request = Result.getOrThrow(serializeIldcpRequest({ expiresAt: new Date(Date.now() + 30_000) }));
 
     const reply = serveIldcp({
@@ -144,6 +151,7 @@ describe("README examples", () => {
     });
 
     const config = deserializeIldcpResponse(Result.getOrThrow(serializeReply(reply)));
+    // README end
 
     expect(Result.getOrThrow(config)).toEqual({
       clientAddress: "g.example.client",
@@ -153,6 +161,7 @@ describe("README examples", () => {
   });
 
   it("stream", async () => {
+    // README begin
     const server = {
       serverSecret: crypto.getRandomValues(new Uint8Array(32)),
       serverAddress: "g.example.receiver",
@@ -178,11 +187,13 @@ describe("README examples", () => {
     // Receiver: authenticate the Prepare, then decide.
     const reply = await Effect.runPromise(createStreamReply(server, prepare));
     const fulfill = reply.type === "pending" ? await Effect.runPromise(reply.accept()) : undefined;
+    // README end
 
     expect(fulfill?.fulfillment).toHaveLength(32);
   });
 
   it("http-signatures", async () => {
+    // README begin
     const { privateKey, publicJwk } = await Effect.runPromise(generateEd25519KeyPair());
 
     const signed = await Effect.runPromise(
@@ -193,11 +204,13 @@ describe("README examples", () => {
     );
 
     const verified = await Effect.runPromise(verifyRequest(signed, { resolveKey: () => Effect.succeed(publicJwk) }));
+    // README end
 
     expect(verified.keyId).toBe("key-1");
   });
 
   it("open-payments", async () => {
+    // README begin
     const total = addAmounts(
       { value: "100", assetCode: "USD", assetScale: 2 },
       { value: "250", assetCode: "USD", assetScale: 2 },
@@ -215,6 +228,7 @@ describe("README examples", () => {
     });
 
     const wallet = await Effect.runPromise(client.walletAddress.get({ url: "https://wallet.example/alice" }));
+    // README end
 
     expect(Result.getOrThrow(total).value).toBe("350");
     expect(Result.getOrThrow(parseAmountValue("350"))).toBe(350n);
@@ -225,6 +239,7 @@ describe("README examples", () => {
     const network = await createPaymentNetwork(["https://wallet.example/alice", "https://wallet.example/bob"]);
     const { client } = network;
 
+    // README begin
     const usd = (value: string) => ({ value, assetCode: "USD", assetScale: 2 });
 
     // On checkout: store `pending` server-side (it holds a credential) and send the user to `redirect`.
@@ -237,9 +252,11 @@ describe("README examples", () => {
         limits: { debitAmount: usd("2000"), interval: "R/2026-12-01T00:00:00Z/P1M" },
       }),
     );
+    // README end
 
     const { interactRef, hash } = await network.consent(redirect);
 
+    // README begin
     // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
     const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
@@ -255,6 +272,7 @@ describe("README examples", () => {
         amount: { debitAmount: usd("500") },
       }),
     );
+    // README end
 
     expect(payment.walletAddress).toBe("https://wallet.example/alice");
     expect(before.spentDebitAmount).toEqual(usd("500"));
@@ -262,6 +280,7 @@ describe("README examples", () => {
   });
 
   it("gnap", async () => {
+    // README begin
     const input = {
       clientNonce: "client-nonce",
       serverNonce: "server-nonce",
@@ -272,12 +291,14 @@ describe("README examples", () => {
     const hash = await Effect.runPromise(computeInteractionHash(input));
     const ok = await Effect.runPromise(verifyInteractionHash({ ...input, hash }));
     const token = extractGnapToken("GNAP abc123");
+    // README end
 
     expect(ok).toBe(true);
     expect(token).toBe("abc123");
   });
 
   it("gnap server", async () => {
+    // README begin
     const server = createGnapServer({
       baseUrl: "https://auth.example/gnap",
       store: memoryGnapStore(),
@@ -288,11 +309,13 @@ describe("README examples", () => {
     const response = await Effect.runPromise(
       server.route(new Request("https://auth.example/gnap/continue/unknown", { method: "POST" })),
     );
+    // README end
 
     expect(response.status).toBe(401);
   });
 
   it("gnap server, observing failures", async () => {
+    // README begin
     const fetchKeys = fetchClientKeys(globalThis.fetch);
 
     const observed = createGnapServer({
@@ -304,6 +327,7 @@ describe("README examples", () => {
           Effect.tapError((error) => Effect.sync(() => console.warn("gnap keys", walletAddress, error.cause))),
         ),
     });
+    // README end
 
     const response = await Effect.runPromise(
       observed.route(new Request("https://auth.example/gnap/nowhere", { method: "POST" })),
@@ -313,6 +337,7 @@ describe("README examples", () => {
   });
 
   it("better-auth server", async () => {
+    // README begin
     // Yours: whether the user owns the wallet address.
     const owns = (userId: string, walletAddress?: string): boolean => walletAddress?.endsWith(`/${userId}`) === true;
 
@@ -347,19 +372,23 @@ describe("README examples", () => {
         }),
       ],
     });
+    // README end
 
     expect(await auth.api.gnapIntrospect({ body: { access_token: "unknown" } })).toEqual({ active: false });
   });
 
   it("better-auth client", () => {
+    // README begin
     // On the consent page, after sign-in: await authClient.gnap.acceptInteraction(interactId, nonce)
     const authClient = createAuthClient({ baseURL: "https://auth.example", plugins: [gnapClient()] });
+    // README end
 
     expect(authClient.gnap.acceptInteraction).toBeInstanceOf(Function);
   });
 
   it("hono, Open Payments / Rafiki", async () => {
     const { privateKeyPem } = await createPrivateKeys();
+    // README begin
     const app = new Hono();
 
     app.use(
@@ -388,6 +417,7 @@ describe("README examples", () => {
 
       return c.text(`Access token: ${auth?.accessToken}`);
     });
+    // README end
 
     expect(await (await app.request("https://app.example/logout", { method: "POST" })).text()).toBe(
       "You have been logged out",
@@ -396,6 +426,7 @@ describe("README examples", () => {
 
   it("hono, RFC 9635", async () => {
     const { privateJwk } = await createPrivateKeys();
+    // README begin
     const app = new Hono();
 
     app.use(
@@ -411,12 +442,14 @@ describe("README examples", () => {
     );
 
     app.use("*", gnapAuthMiddleware());
+    // README end
 
     // No request is made: the key is used when the middleware talks to the server (covered by test/hono).
     expect((await app.request("https://app.example/", { method: "POST" })).status).toBe(401);
   });
 
   it("hono, refresh error hook", async () => {
+    // README begin
     const app = new Hono();
 
     const gnapAuthRefreshErrorHook: GnapAuthRefreshErrorHook = (error) => {
@@ -427,19 +460,72 @@ describe("README examples", () => {
       c.set("gnapAuthRefreshErrorHook", gnapAuthRefreshErrorHook);
       await next();
     });
+    // README end
 
     // Runs the middleware chain: it only stores the hook for the refresh code, so a request reaches the 404.
     expect((await app.request("https://app.example/")).status).toBe(404);
   });
 
   it("webhooks", async () => {
+    // README begin
     const config = { secret: "shared-secret" };
     const event = { id: "evt-1", type: "incoming_payment.completed", data: { id: "ip-1" } };
     const header = await Effect.runPromise(signWebhook(event, config));
 
     await Effect.runPromise(verifyWebhookSignature(event, header, config));
+    // README end
 
     expect(header).toMatch(/^t=\d+, v1=[0-9a-f]{64}$/);
+  });
+
+  it("plain", async () => {
+    // README begin
+    const wire = serializeIlpPrepare({
+      amount: 100n,
+      expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+      executionCondition: new Uint8Array(32),
+      destination: "g.alice",
+      data: new Uint8Array(0),
+    });
+    const prepare = deserializeIlpPrepare(wire); // throws IlpCodecError on malformed bytes
+    // README end
+
+    expect(prepare).toMatchObject({ amount: 100n, destination: "g.alice" });
+
+    const { privateKey } = await Effect.runPromise(generateEd25519KeyPair());
+    const accessToken = "TOKEN-123";
+    const original = globalThis.fetch;
+
+    globalThis.fetch = async () =>
+      Response.json(
+        {
+          id: "https://wallet.example/rs/incoming-payments/1",
+          walletAddress: "https://wallet.example/alice",
+          completed: false,
+          receivedAmount: { value: "0", assetCode: "USD", assetScale: 2 },
+          createdAt: "2022-03-12T23:20:50.52Z",
+          methods: [],
+        },
+        { status: 201 },
+      );
+
+    try {
+      // README begin
+      const client = await createAuthenticatedClient({
+        walletAddressUrl: "https://wallet.example/alice",
+        keyId: "my-key",
+        privateKey, // CryptoKey, private JWK or PKCS#8 PEM string
+      });
+      const incomingPayment = await client.incomingPayment.create(
+        { url: "https://wallet.example/rs", accessToken },
+        { walletAddress: "https://wallet.example/alice" },
+      );
+      // README end
+
+      expect(incomingPayment.completed).toBe(false);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
 
@@ -462,6 +548,11 @@ describe("README is in sync with this file", () => {
   const source = readFileSync(new URL(import.meta.url), "utf8");
 
   const blocks = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1]!);
+
+  // The code between the `README begin` and `README end` comments of this file: one region per block.
+  const regions = [...source.matchAll(/^ *\/\/ README begin\n([\s\S]*?)^ *\/\/ README end$/gm)].map((match) =>
+    tokens(match[1]!),
+  );
 
   const manifest: { exports: object; peerDependencies: Record<string, string> } = JSON.parse(
     readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -601,6 +692,7 @@ describe("README is in sync with this file", () => {
   it("shows the GnapStore interface that the server declares", () => {
     type Effect<A> = Effect.Effect<A>;
 
+    // README begin
     interface GnapStore {
       createGrant(grant: GrantRecord): Effect<void>; // `id`, `continueId`, `interactId` unique
       findGrant(by: "id" | "continueId" | "interactId", value: string): Effect<GrantRecord | null>;
@@ -623,60 +715,21 @@ describe("README is in sync with this file", () => {
       /** Set to `true` by a store that persists `GrantRecord.clientDisplay` (see **Client display**). */
       clientDisplay?: true;
     }
+    // README end
 
     // Assignable both ways: a method added, dropped or retyped on either side no longer compiles.
     expectTypeOf<ServerGnapStore>().toExtend<GnapStore>();
     expectTypeOf<GnapStore>().toExtend<ServerGnapStore>();
   });
 
-  it("plain", async () => {
-    const wire = serializeIlpPrepare({
-      amount: 100n,
-      expiresAt: new Date("2030-01-01T00:00:00.000Z"),
-      executionCondition: new Uint8Array(32),
-      destination: "g.alice",
-      data: new Uint8Array(0),
-    });
-    const prepare = deserializeIlpPrepare(wire); // throws IlpCodecError on malformed bytes
+  it("has one marked region of this file for every code block, and no block in a spelling the checks would miss", () => {
+    const languages = [...readme.matchAll(/^ *(?:`{3,}|~{3,})(.*)\n[\s\S]*?^ *(?:`{3,}|~{3,})$/gm)].map(
+      (match) => match[1],
+    );
 
-    expect(prepare).toMatchObject({ amount: 100n, destination: "g.alice" });
-
-    const { privateKey } = await Effect.runPromise(generateEd25519KeyPair());
-    const accessToken = "TOKEN-123";
-    const original = globalThis.fetch;
-
-    globalThis.fetch = async () =>
-      Response.json(
-        {
-          id: "https://wallet.example/rs/incoming-payments/1",
-          walletAddress: "https://wallet.example/alice",
-          completed: false,
-          receivedAmount: { value: "0", assetCode: "USD", assetScale: 2 },
-          createdAt: "2022-03-12T23:20:50.52Z",
-          methods: [],
-        },
-        { status: 201 },
-      );
-
-    try {
-      const client = await createAuthenticatedClient({
-        walletAddressUrl: "https://wallet.example/alice",
-        keyId: "my-key",
-        privateKey, // CryptoKey, private JWK or PKCS#8 PEM string
-      });
-      const incomingPayment = await client.incomingPayment.create(
-        { url: "https://wallet.example/rs", accessToken },
-        { walletAddress: "https://wallet.example/alice" },
-      );
-
-      expect(incomingPayment.completed).toBe(false);
-    } finally {
-      globalThis.fetch = original;
-    }
-  });
-
-  it("has ts blocks", () => {
     expect(blocks.length).toBeGreaterThan(0);
+    expect(regions).toHaveLength(blocks.length);
+    expect(languages.filter((language) => language !== "sh")).toEqual(blocks.map(() => "ts"));
   });
 
   it.each(blocks.map((block, index) => [index, block] as const))("block %i", (_, block) => {
@@ -714,6 +767,7 @@ describe("README is in sync with this file", () => {
       }
     }
 
-    expect(contains(tokens(source), tokens(body)), "this README block is not written out in this file").toBe(true);
+    // Equal, not contained: a block that lost its first or last lines must not pass.
+    expect(regions, "this README block is not a marked region of this file").toContainEqual(tokens(body));
   });
 });

@@ -385,6 +385,33 @@ describe("consent by the signed-in user", () => {
     expect(seen).toEqual([WALLET]);
   });
 
+  it.each(["ok", 1, {}, undefined])(
+    "shows nothing when `interaction.authorize` answers %j instead of true",
+    async (answer) => {
+      const h = await createHarness({
+        interaction: {
+          consentUrl: "https://app.test/consent",
+          // SAFETY: what an untyped hook may answer.
+          authorize: () => Effect.succeed(answer as never),
+        },
+      });
+
+      expect((await h.asUser(consentPath(await startGrant(h)))).status).toBe(403);
+    },
+  );
+
+  it("asks the database for the session: one that only the cookie cache still knows neither reads nor decides", async () => {
+    const h = await createHarness({ auth: { session: { cookieCache: { enabled: true, maxAge: 300 } } } });
+    const pending = await startGrant(h);
+
+    // Signed out elsewhere: the row is gone, the signed cache cookie of this browser is still fresh.
+    h.db["session"]?.splice(0);
+
+    expect(await h.userId()).not.toBe("");
+    expect((await h.asUser(consentPath(pending))).status).toBe(401);
+    expect((await h.asUser(consentPath(pending, "/accept"), { method: "POST" })).status).toBe(401);
+  });
+
   it("refuses to show the interaction while no authorize hook is configured, like the decision", async () => {
     const h = await createHarness({ withoutConsentHook: true });
     const pending = await startGrant(h);
