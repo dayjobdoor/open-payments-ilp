@@ -33,7 +33,7 @@ export const deserializeIldcpResponse: Sync<typeof ildcp.deserializeIldcpRespons
  * connector and returns (or resolves with) the serialized reply; if it throws or rejects, so does `fetchIldcp`.
  *
  * Options: `clock` supplies "now" (default `new Date()`), `ttlMs` is how long the request stays valid, in
- * milliseconds (default 30000).
+ * milliseconds (default 30000; at least 1, else it rejects with `invalid-timestamp`).
  *
  * Rejects with `IlpCodecError` when the reply is not an IL-DCP response. A connector Reject is such a case: the
  * error has reason `invalid-type` and its message names the Reject's `code` and `message`.

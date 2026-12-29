@@ -94,6 +94,25 @@ describe("STREAM receipts (RFC 39) interoperate with ilp-protocol-stream", () =>
       totalReceived: "12",
     });
 
+    it("cannot change what is authenticated by the time it answers: the receipt is read once", async () => {
+      const buffer = Uint8Array.from(receipt);
+
+      // A forged total under the genuine HMAC, in a buffer the caller reuses while the lookup runs.
+      new DataView(buffer.buffer).setBigUint64(18, 1_000_000n);
+
+      const failed = await run(
+        Effect.flip(
+          verifyStreamReceipt(buffer, async () => {
+            buffer.set(receipt);
+
+            return secret;
+          }),
+        ),
+      );
+
+      expect(failed.reason).toBe("receipt-hmac-mismatch");
+    });
+
     it("may return a promise, as a database lookup does", async () => {
       const verified = await run(verifyStreamReceipt(receipt, async () => secret));
 

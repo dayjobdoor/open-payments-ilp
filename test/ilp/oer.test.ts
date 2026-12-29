@@ -124,13 +124,13 @@ describe("fixed integers", () => {
   ])("rejects an out-of-range %s", (_type, write) => {
     const result = writeOer(write);
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("out-of-range");
+    expect(reasonOf(result)).toBe("out-of-range");
   });
 
   it("reports truncation with the truncated reason", () => {
     const result = readOer(Buffer.from("0102", "hex"), (r) => r.readUInt64());
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("truncated");
+    expect(reasonOf(result)).toBe("truncated");
   });
 });
 
@@ -284,7 +284,7 @@ describe("VarOctetString", () => {
   it("rejects a length that exceeds the remaining input", () => {
     const result = readOer(Buffer.from("05aabb", "hex"), (r) => r.readVarOctetString());
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("truncated");
+    expect(reasonOf(result)).toBe("truncated");
   });
 });
 
@@ -335,10 +335,6 @@ describe("ILP timestamp (YYYYMMDDhhmmssfff)", () => {
     expect(Buffer.from(first).toString("ascii")).toBe("00000101000000000");
     expect(Buffer.from(last).toString("ascii")).toBe("99991231235959999");
   });
-});
-
-describe("ILP timestamp calendar rules", () => {
-  const read = (text: string) => readOer(Buffer.from(text, "ascii"), (r) => r.readTimestamp());
 
   it.each([
     ["a leap day in a year divisible by 4", "20240229235959999"],
@@ -467,12 +463,12 @@ describe("nested VarOctetStrings", () => {
       return nested.readUInt8();
     });
 
-    expect(Result.isFailure(overrun) && overrun.failure.reason).toBe("truncated");
+    expect(reasonOf(overrun)).toBe("truncated");
   });
 
   it("surfaces an error thrown while writing nested content as a codec failure", () => {
     const result = writeOer((w) => w.writeNested((inner) => inner.writeUInt8(256)));
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("out-of-range");
+    expect(reasonOf(result)).toBe("out-of-range");
   });
 });

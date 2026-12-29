@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 import { isValidIlpAddress } from "../../src/ilp";
 import {
@@ -12,6 +11,7 @@ import {
 import { decodeBase64Url } from "../../src/internal/bytes";
 import { byteSource } from "../support/prng";
 import { referencePrepare, StreamServer } from "../support/stream-oracle";
+import { reasonOf } from "../support/result";
 
 const bytes = byteSource(0xc4ed);
 
@@ -23,11 +23,8 @@ const config = { serverSecret, serverAddress };
 
 const run = (options?: StreamCredentialOptions) => Effect.runPromise(generateStreamCredentials(config, options));
 
-const reason = async (cfg: typeof config, options?: StreamCredentialOptions) => {
-  const result = await Effect.runPromise(Effect.result(generateStreamCredentials(cfg, options)));
-
-  return Result.isFailure(result) ? result.failure.reason : "ok";
-};
+const reason = async (cfg: typeof config, options?: StreamCredentialOptions) =>
+  reasonOf(await Effect.runPromise(Effect.result(generateStreamCredentials(cfg, options))));
 
 const theirServer = new StreamServer({ serverSecret: Buffer.from(serverSecret), serverAddress });
 
@@ -187,6 +184,7 @@ describe("decodeStreamPaymentTag matches stream-receiver's decodePaymentTag", ()
       untagged.ilpAddress,
       "test.other.abc",
       serverAddress,
+      `${serverAddress}x${tagged.ilpAddress.slice(serverAddress.length + 1)}`,
       `${serverAddress}.`,
       `${serverAddress}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`,
       `${serverAddress}.!!!`,
@@ -214,6 +212,6 @@ describe("decodeStreamPaymentTag matches stream-receiver's decodePaymentTag", ()
       Effect.result(decodeStreamPaymentTag({ serverSecret: new Uint8Array(8), serverAddress }, "test.receiver.x")),
     );
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("invalid-key");
+    expect(reasonOf(result)).toBe("invalid-key");
   });
 });

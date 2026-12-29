@@ -306,7 +306,7 @@ describe("fetchIldcp", () => {
     expect(result).toEqual(Result.fail("link down"));
   });
 
-  it.each([0, -60_000, NaN])("sends nothing and fails with invalid-timestamp for a ttlMs of %s", async (ttlMs) => {
+  it.each([0, 0.5, -60_000, NaN])("sends nothing and fails with invalid-timestamp for a ttlMs of %s", async (ttlMs) => {
     const result = await run(fetchIldcp(() => Effect.fail("sent" as const), { clock, ttlMs }));
 
     expect(result).toMatchObject({ failure: { _tag: "IlpCodecError", reason: "invalid-timestamp" } });

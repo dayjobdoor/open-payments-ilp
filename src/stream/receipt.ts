@@ -78,6 +78,8 @@ export function verifyStreamReceipt(
   }
 
   const found = decoded.success;
+  // Taken now, like `found`: the caller may reuse its buffer while `secret` is looked up.
+  const signed = receipt.slice(0, SIGNED_LENGTH);
 
   const lookup =
     secret instanceof Uint8Array
@@ -98,7 +100,7 @@ export function verifyStreamReceipt(
     }
 
     return Effect.flatMap(
-      Effect.promise(() => hmac(key, receipt.subarray(0, SIGNED_LENGTH))),
+      Effect.promise(() => hmac(key, signed)),
       (expected) =>
         constantTimeEqual(expected, found.hmac)
           ? Effect.succeed(found)

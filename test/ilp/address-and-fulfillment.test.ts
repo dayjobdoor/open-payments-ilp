@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import { isValidIlpAddress as theirsIsValid } from "ilp-packet";
 import { describe, expect, it } from "vite-plus/test";
 import { conditionFromFulfillment, fulfillmentMatchesCondition, isValidIlpAddress } from "../../src/ilp";
+import { reasonOf } from "../support/result";
 
 const valid = [
   "g.a",
@@ -80,7 +80,7 @@ describe("fulfillment / condition", () => {
   it("refuses to derive a condition from a fulfillment that is not 32 bytes", async () => {
     const result = await Effect.runPromise(Effect.result(conditionFromFulfillment(new Uint8Array(31))));
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("invalid-field");
+    expect(reasonOf(result)).toBe("invalid-field");
   });
 
   it("accepts a Node Buffer and a SharedArrayBuffer-backed view", async () => {

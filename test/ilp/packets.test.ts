@@ -182,7 +182,7 @@ describe("ILP packet dispatch", () => {
 
     const result = deserializeReply(ours(serializePrepare(prepares[0]!)));
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("invalid-type");
+    expect(reasonOf(result)).toBe("invalid-type");
   });
 
   it("serializeReply picks the codec by reply shape", () => {

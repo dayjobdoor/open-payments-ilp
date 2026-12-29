@@ -72,6 +72,13 @@ describe("exportPublicJwk", () => {
 
     expect(await run(Effect.flip(exportPublicJwk(publicKey, { keyId: "k" })))).toMatchObject({ reason: "malformed" });
   });
+
+  it("fails with malformed, not a TypeError, for what is no CryptoKey: a Node KeyObject", async () => {
+    // SAFETY: what an untyped caller coming from the reference package passes.
+    const key = generateKeyPairSync("ed25519").privateKey as unknown as CryptoKey;
+
+    expect(await run(Effect.flip(exportPublicJwk(key)))).toMatchObject({ reason: "malformed" });
+  });
 });
 
 const hex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));

@@ -162,7 +162,7 @@ const DEFAULT_REQUEST_TTL_MS = 30_000;
  *
  * `sendData` carries one serialized Prepare to the connector and succeeds with the serialized reply; its own
  * failures `E` pass through. Options: `clock` supplies "now" (default `new Date()`), `ttlMs` is how long the
- * request stays valid, in milliseconds (default 30000; above 0, else `invalid-timestamp`).
+ * request stays valid, in milliseconds (default 30000; at least 1, else `invalid-timestamp`).
  *
  * Fails with `IlpCodecError` when the reply cannot be decoded or is not an IL-DCP response. A connector Reject
  * (reason `invalid-type`) names the Reject's `code` and `message`: `IL-DCP request rejected: F00 ...`.
@@ -174,9 +174,10 @@ export function fetchIldcp<E = never>(
   return Effect.gen(function* () {
     const ttlMs = options.ttlMs ?? DEFAULT_REQUEST_TTL_MS;
 
-    if (!(ttlMs > 0)) {
+    // An expiry has whole milliseconds: a fraction of one would already have passed when it is sent.
+    if (!(ttlMs >= 1)) {
       return yield* Effect.fail(
-        new IlpCodecError({ reason: "invalid-timestamp", message: `ttlMs must be above 0, got ${ttlMs}` }),
+        new IlpCodecError({ reason: "invalid-timestamp", message: `ttlMs must be at least 1, got ${ttlMs}` }),
       );
     }
 

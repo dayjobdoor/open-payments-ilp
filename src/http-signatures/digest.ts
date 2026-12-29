@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { constantTimeEqual, encodeBase64 } from "../internal/bytes";
+import { owned } from "../internal/web-bytes";
 import { HttpSignatureError } from "./errors";
 import { parseDictionary } from "./structured-fields";
 
@@ -11,8 +12,7 @@ const WEBCRYPTO_NAME = { "sha-256": "SHA-256", "sha-512": "SHA-512" } as const s
 >;
 
 async function digest(algorithm: DigestAlgorithm, body: Uint8Array): Promise<Uint8Array> {
-  // Copy: WebCrypto rejects views over shared or oversized buffers on some runtimes.
-  return new Uint8Array(await crypto.subtle.digest(WEBCRYPTO_NAME[algorithm], new Uint8Array(body)));
+  return new Uint8Array(await crypto.subtle.digest(WEBCRYPTO_NAME[algorithm], owned(body)));
 }
 
 /**

@@ -32,6 +32,7 @@ import {
 } from "../../src/stream";
 import { byteSource } from "../support/prng";
 import { IlpPacket, referencePrepare, referenceRequest, StreamServer } from "../support/stream-oracle";
+import { reasonOf } from "../support/result";
 
 const bytes = byteSource(0x5ec2);
 
@@ -132,7 +133,7 @@ const scenarios: Scenario[] = [
     final: "F05",
     amount: 10n,
     packet: { prepareAmount: 1n, frames: [money(10n)] },
-    tamper: (prepare) => ({ ...prepare, executionCondition: new Uint8Array(32).fill(9) }),
+    tamper: wrongCondition,
   },
   {
     name: "closes on a ConnectionClose frame with F99",
@@ -180,6 +181,17 @@ const scenarios: Scenario[] = [
     amount: 10n,
     packet: { prepareAmount: 1n, frames: [money(10n)] },
     tamper: (prepare) => ({ ...prepare, destination: "test.other.abc" }),
+  },
+  {
+    name: "rejects a sibling address that only starts like the server address with F02",
+    final: "F02",
+    amount: 10n,
+    packet: { prepareAmount: 1n, frames: [money(10n)] },
+    // Another address, one character longer, with the genuine token where the server would look for it.
+    tamper: (prepare) => ({
+      ...prepare,
+      destination: `${SERVER_ADDRESS}x${prepare.destination.slice(SERVER_ADDRESS.length + 1)}`,
+    }),
   },
   {
     name: "rejects a token that does not authenticate with F06",
@@ -434,8 +446,8 @@ describe("createStreamReply decides like @interledger/stream-receiver's createRe
       Effect.result(createStreamReply({ ...config, serverAddress: "nope" }, prepare)),
     );
 
-    expect(Result.isFailure(short) && short.failure.reason).toBe("invalid-key");
-    expect(Result.isFailure(badAddress) && badAddress.failure.reason).toBe("invalid-address");
+    expect(reasonOf(short)).toBe("invalid-key");
+    expect(reasonOf(badAddress)).toBe("invalid-address");
   });
 });
 

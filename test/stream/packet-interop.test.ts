@@ -194,14 +194,14 @@ describe("STREAM packet codec matches ilp-protocol-stream", () => {
     const huge = Uint8Array.from([1, 12, 1, 1, 1, 0, 8, ...Array.from({ length: 8 }, () => 0xff), 17, 2, 1, 1]);
     const result = decodeStreamPacket(huge);
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("truncated");
+    expect(reasonOf(result)).toBe("truncated");
     expect(referenceDecodes(huge)).toBeUndefined();
 
     // A count of 1000 with a few bytes of frames left.
     const many = Uint8Array.from([1, 12, 1, 1, 1, 0, 2, 0x03, 0xe8, 17, 2, 1, 1]);
     const tooMany = decodeStreamPacket(many);
 
-    expect(Result.isFailure(tooMany) && tooMany.failure.reason).toBe("truncated");
+    expect(reasonOf(tooMany)).toBe("truncated");
     expect(referenceDecodes(many)).toBeUndefined();
   });
 

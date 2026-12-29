@@ -209,7 +209,10 @@ export const exportPublicJwk: (
   key: CryptoKey,
   options?: { readonly keyId?: string },
 ) => Effect.Effect<JsonWebKey, HttpSignatureError> = (key, options) => {
-  if (key.algorithm.name !== "Ed25519") {
+  // What is no `CryptoKey` (a Node `KeyObject`) has no `algorithm`.
+  const algorithm: KeyAlgorithm | undefined = key?.algorithm;
+
+  if (algorithm?.name !== "Ed25519") {
     return Effect.fail(new HttpSignatureError({ reason: "malformed", message: "Key is not an Ed25519 key" }));
   }
 

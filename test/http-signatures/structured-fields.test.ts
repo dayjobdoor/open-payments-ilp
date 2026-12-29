@@ -61,7 +61,7 @@ describe("parseDictionary", () => {
   ])("rejects %s", (_name, input) => {
     const result = parseDictionary(input);
 
-    expect(Result.isFailure(result) && result.failure.reason).toBe("malformed");
+    expect(reasonOf(result)).toBe("malformed");
   });
 });
 

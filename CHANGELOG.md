@@ -46,9 +46,13 @@ releases may contain breaking changes.
   reported to `onError` also when the browser is sent back to the client. An interaction ends at its `expiresAt`, as
   tokens do, not a millisecond later.
 - `/ilp`: `postPrepare` refuses a `url` that is not an absolute http(s) URL, or that has credentials, with `invalid-option`.
-  It failed with `network` and a message that, on Node, quoted the whole URL, account secret included.
+  It failed with `network` and a message that, on Node, quoted the whole URL, account secret included. The `cause` of a
+  `network` or `timeout` failure is now a copy of the runtime's error without the URL: on Bun every failed connection carried it.
+- `/stream`: `verifyStreamReceipt` authenticates the receipt as it was when the call was made. A caller that reused the buffer while
+  `secret` was looked up could be handed a total nobody had signed.
+- On Bun, a view of a resizable `ArrayBuffer` is accepted where bytes are hashed or encrypted; it was a defect.
 - Options that could not work are refused at once: `/hono` `cookiePath` without a leading `/` (`500` at start-up; an empty
-  `GNAP_COOKIE_PATH` on the first request), `/ildcp` `ttlMs` of 0 or less (`invalid-timestamp`), `/http-signatures` `exportPublicJwk` of a key
+  `GNAP_COOKIE_PATH` on the first request), `/ildcp` `ttlMs` below 1 (`invalid-timestamp`), `/http-signatures` `exportPublicJwk` of a key
   that is not Ed25519 (`malformed`; it was labelled `EdDSA`), and `/stream` `planStreamChunks` with a `maxChunks` that is not
   finite (`RangeError`; `Infinity` lifted the cap, `NaN` planned nothing).
 - `/hono`: a `500` for a configuration read from the environment is `Cache-Control: no-store`, like the other errors.

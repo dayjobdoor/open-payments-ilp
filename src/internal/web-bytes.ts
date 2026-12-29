@@ -4,12 +4,13 @@
  */
 
 /**
- * Narrowing `bytes.buffer` does not narrow the type argument of `bytes` itself, so the check is a predicate on `bytes`.
+ * Whether every runtime's WebCrypto takes `bytes`: none takes a view of a `SharedArrayBuffer`, Bun none of a resizable
+ * `ArrayBuffer`. Narrowing `bytes.buffer` does not narrow the type argument of `bytes` itself, hence the predicate.
  */
-const isArrayBufferBacked = (bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> =>
-  bytes.buffer instanceof ArrayBuffer;
+const isUsable = (bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> =>
+  bytes.buffer instanceof ArrayBuffer && !("resizable" in bytes.buffer && bytes.buffer.resizable === true);
 
-/** Returns `bytes` itself when it is `ArrayBuffer`-backed, otherwise a copy (e.g. `SharedArrayBuffer` views). */
+/** Returns `bytes` itself when WebCrypto takes it as it is, otherwise a copy. */
 export function owned(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  return isArrayBufferBacked(bytes) ? bytes : new Uint8Array(bytes);
+  return isUsable(bytes) ? bytes : new Uint8Array(bytes);
 }

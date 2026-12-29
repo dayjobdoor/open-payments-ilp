@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -239,6 +240,8 @@ describe("postPrepare options", () => {
 
   it.each([
     ["with credentials", "https://user:secret@peer.example/ilp"],
+    ["with a password only", "https://:secret@peer.example/ilp"],
+    ["with a user only", "https://secret@peer.example/ilp"],
     ["without a scheme", "peer.example/accounts/secret/ilp"],
     ["that is not http(s)", "wss://peer.example/secret"],
   ])("refuses a URL %s as invalid-option, sends nothing and never quotes it", async (_name, url) => {
@@ -418,10 +421,33 @@ describe("postPrepare timer", () => {
 
 describe("postPrepare failures", () => {
   it("fails with reason network and the cause when fetch rejects", async () => {
-    const cause = new TypeError("connection reset");
-    const error = await failure(async () => Promise.reject(cause));
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+    const error = await failure(async () => Promise.reject(new TypeError("fetch failed", { cause: reset })));
 
-    expect(error).toMatchObject({ reason: "network", message: "connection reset" });
-    expect(error.cause).toBe(cause);
+    expect(error).toMatchObject({
+      reason: "network",
+      message: "fetch failed",
+      cause: { name: "TypeError", message: "fetch failed", cause: { code: "ECONNRESET", message: "read ECONNRESET" } },
+    });
+  });
+
+  it("keeps the URL, which may hold an account secret, out of the error whatever the runtime puts there", async () => {
+    const secretUrl = "https://PEER.example/accounts/secret/ilp";
+    // Bun adds the URL as `path`; Deno quotes it in the message.
+    const error = await failure(
+      async () =>
+        Promise.reject(
+          Object.assign(new Error(`error sending request for url (${new URL(secretUrl).href}): ${secretUrl}`), {
+            code: "ConnectionRefused",
+            path: secretUrl,
+          }),
+        ),
+      { url: secretUrl },
+    );
+
+    expect(error).toMatchObject({ reason: "network", cause: { code: "ConnectionRefused" } });
+    expect(
+      `${error.message} ${inspect(error, { depth: null, showHidden: true })} ${JSON.stringify(error)}`,
+    ).not.toContain("secret");
   });
 });

@@ -35,6 +35,7 @@ interface IlpHttpErrorFields {
   readonly reason: IlpHttpErrorReason;
   readonly message: string;
   readonly status?: number | undefined;
+  /** For `network` and `timeout`: an `Error` with the name, message, `code` and `cause` of the original, without the URL. */
   readonly cause?: unknown;
 }
 
@@ -87,6 +88,26 @@ const isSendableUrl = (url: string): boolean => {
   const { protocol, username, password } = new URL(url);
 
   return /^https?:$/.test(protocol) && username === "" && password === "";
+};
+
+/**
+ * The name, message and `code` of what `fetch` failed with, and of its direct `cause`; nothing else, and not `url`. Bun
+ * keeps the whole URL as a property of the error and Deno quotes it in the message, where a log would find the secret.
+ */
+const withoutUrl = (cause: unknown, url: string, nested = true): Error => {
+  const { href, host } = new URL(url);
+  const text = cause instanceof Error ? cause.message : String(cause);
+  const inner = nested && cause instanceof Error && cause.cause !== undefined;
+
+  const copy = new Error(
+    text.replaceAll(url, host).replaceAll(href, host),
+    inner ? { cause: withoutUrl(cause.cause, url, false) } : undefined,
+  );
+
+  if (!(cause instanceof Error)) return copy;
+  copy.name = cause.name;
+
+  return "code" in cause ? Object.assign(copy, { code: cause.code }) : copy;
 };
 
 const invalidOption = (message: string): Effect.Effect<never, IlpHttpError> =>
@@ -180,14 +201,12 @@ export function postPrepare(
         clearTimeout(timer);
       }
     },
-    catch: (cause) =>
-      cause instanceof IlpHttpError
-        ? cause
-        : new IlpHttpError({
-            reason: isTimeout(cause) ? "timeout" : "network",
-            message: cause instanceof Error ? cause.message : String(cause),
-            cause,
-          }),
+    catch: (error) => {
+      if (error instanceof IlpHttpError) return error;
+      const cause = withoutUrl(error, url);
+
+      return new IlpHttpError({ reason: isTimeout(error) ? "timeout" : "network", message: cause.message, cause });
+    },
   }).pipe(
     // The host only: a connector URL may carry an account secret in its path.
     Effect.withSpan("ilp-over-http POST", {

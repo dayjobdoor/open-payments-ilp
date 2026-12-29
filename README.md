@@ -160,8 +160,8 @@ RFC 27 packets (Prepare, Fulfill, Reject: `serializePrepare` / `deserializePrepa
 the guards `isFulfill` and `isReject`, `IlpPacketType`, `IlpErrorCode` and `MAX_ILP_DATA_LENGTH`, 32767; the codecs fail with `IlpCodecError`), the OER subset of RFC 30 (`OerReader`, `OerWriter`, `readOer`,
 `writeOer`), ILP addresses (`isValidIlpAddress`), fulfillment/condition helpers (`conditionFromFulfillment`, and
 `fulfillmentMatchesCondition`, which compares in constant time), and a synchronous ILP-over-HTTP client for the peer-to-peer profile of RFC 35 (the reply is the response body; the
-asynchronous `Request-Id` / `Callback-Url` mode is not implemented). `postPrepare` checks `timeoutMs` (finite, from 0 to 2^31-1
-ms; `0` disables the timeout), `maxReplyBytes` (finite, above 0) and `token` (no control characters, nothing above Latin-1); a bad value is `invalid-option` and nothing is sent. A Reject `message` over 8191 bytes cannot be serialized.
+asynchronous `Request-Id` / `Callback-Url` mode is not implemented). `postPrepare` checks `url` (absolute http(s), without credentials), `timeoutMs` (finite, from 0 to 2^31-1
+ms; `0` disables the timeout), `maxReplyBytes` (finite, above 0) and `token` (no control characters, nothing above Latin-1); a bad value is `invalid-option` and nothing is sent. The `cause` of a `network` or `timeout` failure is a copy of the runtime's error (name, message, `code`, `cause`) without the URL, which may hold an account secret. A Reject `message` over 8191 bytes cannot be serialized.
 
 ```ts
 import * as Result from "effect/Result";
@@ -191,7 +191,7 @@ const packet = deserializeReply(reply);
 
 ### `open-payments-ilp/ildcp`
 
-IL-DCP request/response codecs (`serializeIldcpRequest`, `deserializeIldcpRequest`, `serializeIldcpResponse`, `deserializeIldcpResponse`; the request goes to `ILDCP_DESTINATION`, `peer.config`), `serveIldcp`, which answers a request with a Fulfill or an `F00` Reject (it never fails: an invalid, foreign or expired request, or a `response` that cannot be encoded, is an `F00` too, and so is an Invalid Date `now`), and `fetchIldcp(sendData, { clock, ttlMs })`, which asks an upstream connector for this node's address and asset through your `sendData` function (`ttlMs`, how long the request stays valid, defaults to 30 000 ms).
+IL-DCP request/response codecs (`serializeIldcpRequest`, `deserializeIldcpRequest`, `serializeIldcpResponse`, `deserializeIldcpResponse`; the request goes to `ILDCP_DESTINATION`, `peer.config`), `serveIldcp`, which answers a request with a Fulfill or an `F00` Reject (it never fails: an invalid, foreign or expired request, or a `response` that cannot be encoded, is an `F00` too, and so is an Invalid Date `now`), and `fetchIldcp(sendData, { clock, ttlMs })`, which asks an upstream connector for this node's address and asset through your `sendData` function (`ttlMs`, how long the request stays valid, defaults to 30 000 ms; below 1 it is `invalid-timestamp`).
 
 ```ts
 import * as Result from "effect/Result";
@@ -216,7 +216,7 @@ RFC 29 STREAM: packet and frame codecs (`encodeStreamPacket` / `decodeStreamPack
 `StreamFrameType`, `StreamErrorCode`), AES-256-GCM packet encryption (`encryptStreamData` / `decryptStreamData`, with
 `STREAM_ENCRYPTION_OVERHEAD` of 28 bytes, `deriveStreamKeys`, `generateStreamFulfillment` / `generateStreamCondition`), SPSP-style
 credentials (`generateStreamCredentials`; no stored state: the connection is re-derived from the destination address), a receiver
-(`createStreamReply`) and sender helpers (`planStreamChunks`, `buildStreamPrepare`); crypto, credentials, receipts and reply reading fail with `StreamError`, the codecs with `IlpCodecError`. `generateStreamCredentials(server, options)`
+(`createStreamReply`) and sender helpers (`planStreamChunks`, which throws a `RangeError` for a `maxChunks` that is not finite, and `buildStreamPrepare`); crypto, credentials, receipts and reply reading fail with `StreamError`, the codecs with `IlpCodecError`. `generateStreamCredentials(server, options)`
 takes `asset` (announced to senders in a `ConnectionAssetDetails` frame), `paymentTag` (ASCII, returned with every accepted packet) and
 `receipt` (`{ nonce, secret }` of 16 and 32 bytes, which enables RFC 39 receipts). `buildStreamPrepare` takes
 `minDestinationAmount` (default `amount`), `additionalData` (an application payload, sent as a `StreamData` frame on stream 1) and
@@ -278,7 +278,7 @@ covered by a matching `Content-Digest`) and `forbidAlg` (default `false`: refuse
 `importPrivateKey(key)` takes any of a private `CryptoKey`, a private JWK or a PEM string (`PrivateKeyInput`) and returns the signing key;
 `exportPublicJwk(key, { keyId })` returns the publishable
 Open Payments JWK (`kid`, `alg: "EdDSA"`, `kty`, `crv`, `x`) of a public key or of an extractable private key (from `generateEd25519KeyPair`): the two
-private imports are not extractable, so it fails with `malformed` on them, and the JWK of a PEM key has to come from elsewhere. A server that enforces once-only `nonce`s must remember
+private imports are not extractable, so it fails with `malformed` on them, as on a key that is not Ed25519, and the JWK of a PEM key has to come from elsewhere. A server that enforces once-only `nonce`s must remember
 each one for `SIGNATURE_REPLAY_WINDOW_SECONDS` (331 s, exported), the longest a signature can still verify with the
 default `maxAgeSeconds`; `VerifiedSignature.replayWindowSeconds` is the window of the options actually used. The body is
 read, capped at `maxBodyBytes` (64 KiB by default), only when a `content-digest` is covered (otherwise it is not read beyond finding out whether it is empty). A verifier option that is not
