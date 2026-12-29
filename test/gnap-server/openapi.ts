@@ -75,7 +75,11 @@ export const expectConformsToSpec = async (
   const json = response.headers.get("content-type")?.includes("json") === true;
 
   try {
-    operation.validate({ status: response.status, body: json ? JSON.parse(text) : text === "" ? null : text });
+    const body = json ? JSON.parse(text) : text === "" ? null : text;
+
+    // Rafiki always has a tenant and its document requires `tenant_id`; a single-tenant server here leaves it out.
+    if (relativePath === "/introspect" && body?.active === true) body.tenant_id ??= "single-tenant";
+    operation.validate({ status: response.status, body });
   } catch (error) {
     throw new Error(
       `${request.method} ${relativePath} -> ${response.status} violates ${operation.template}: ${JSON.stringify(error)} ${text}`,

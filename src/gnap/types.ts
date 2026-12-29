@@ -32,12 +32,15 @@ export type AuthServerError =
 /** Body of `POST /` on the token introspection endpoint. */
 export type TokenIntrospectionRequest = TIOperations["post-introspect"]["requestBody"]["content"]["application/json"];
 
-/** Introspection result for an active token. */
-export type TokenInfo = TIComponents["schemas"]["token-info"];
+type WireTokenInfo = TIComponents["schemas"]["token-info"];
+
+/** Introspection result for an active token. `tenant_id` is optional: a single-tenant server has none to name. */
+export type TokenInfo = Omit<WireTokenInfo, "tenant_id"> & Partial<Pick<WireTokenInfo, "tenant_id">>;
 
 /** Body of the introspection response: `{ active: false }` or the token info. */
 export type TokenIntrospectionResponse =
-  TIOperations["post-introspect"]["responses"]["200"]["content"]["application/json"];
+  | Exclude<TIOperations["post-introspect"]["responses"]["200"]["content"]["application/json"], WireTokenInfo>
+  | TokenInfo;
 
 /** The `client` of an introspected token: a wallet address or an inline JWK. */
 export type TokenInfoClient = TokenInfo["client"];

@@ -1,11 +1,12 @@
 /**
- * Regenerates src/open-payments/generated/* from the OpenAPI documents in openapi/: auth-server,
- * resource-server and wallet-address-server are byte-identical to the specs shipped in @interledger/open-payments;
- * token-introspection and webhooks are byte-identical to Rafiki's. Run after bumping the reference specs:
- * `bun run generate:types`. `bun run generate:types --check` generates into a temporary directory instead and exits
+ * Regenerates src/open-payments/generated/* from the OpenAPI documents in openapi/, copied unchanged from:
+ * - auth-server, resource-server, wallet-address-server: interledger/open-payments-specifications, tag v1.5.1 (openapi/);
+ * - token-introspection, webhooks: interledger/rafiki 414ae41f (packages/token-introspection, packages/backend). Rhyza
+ *   has no introspection over HTTP, and its webhooks are other events, unsigned.
+ * Update this list with the files, then run `bun run generate:types`. `bun run generate:types --check` generates into a temporary directory instead and exits
  * non-zero when src/open-payments/generated/ differs from the specs, so a stale file cannot pass unnoticed.
  *
- * openapi/id-provider.yaml (Rafiki's) is vendored as a fixture of test/gnap-server and has no generated types.
+ * openapi/id-provider.yaml (the same Rafiki commit, packages/auth) is vendored as a fixture of test/gnap-server and has no generated types.
  *
  * openapi-typescript drives the TypeScript 5 compiler API, which the native TypeScript this package is built with
  * (7.x) does not have: run from node_modules it fails with `Cannot read properties of undefined (reading
