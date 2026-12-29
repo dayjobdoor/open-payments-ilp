@@ -990,6 +990,11 @@ Security notes:
 - Cookie names may carry the `__Secure-` or `__Host-` prefix (`__Host-` needs path `/` and no domain, and then the login state cookie is scoped to `/` too); the middleware
   deletes a cookie with the attributes it set it with. The login state cookie that does not fit in 4096 bytes keeps the
   return URL without its query string.
+- What the middleware answers itself (redirects, `202`, errors) is `Cache-Control: no-store`; a handler's response without
+  the header gets `private, no-cache`.
+- Mount `cors()` before the middleware: a preflight carries no cookie, so behind it every call that needs one fails,
+  and a `401` cannot be read by the calling script. The session cookie is `SameSite=Lax`: scripts can send it from another origin of the same site
+  (`www.example.com` to `api.example.com`, with `credentials: "include"`), not from another site.
 - Concurrent requests with the same expired session merge into one rotation per process: a page load that still loses
   the race to another instance is redirected once to the same URL, an API call gets `401`. On Cloudflare Workers pass the
   execution context on (`export default app` does; with your own handler, `app.fetch(request, env, ctx)`): it lets a
