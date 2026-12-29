@@ -371,7 +371,7 @@ nobody holds then expires on its own, after ten minutes by default.)
 
 **Do not start over, or call `payWithGrant` again, on `payment-outcome-unknown`: that can pay twice.** Both functions fail
 with it when the request that creates the payment was sent but its answer was lost (a broken connection, a timeout, a `408`
-or 5xx, an unreadable `201`, or any failure after a retried attempt). The error is then a
+or 5xx, or an unreadable `201`). They send that request once, also when the client's `retry` has `retryNonIdempotent`. The error is then a
 `PaymentOutcomeUnknownError` (an `OpenPaymentsError`; narrow with `instanceof`) with the `quoteId`; from `finishPayment` also
 `grant` (`{ accessToken, continue }`), which is not cancelled. `grant` holds credentials: `console.log` and
 `JSON.stringify` leave it out, so read it explicitly.

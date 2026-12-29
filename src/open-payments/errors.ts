@@ -49,8 +49,9 @@ export type OpenPaymentsErrorReason =
   | "grant-not-approved"
   /**
    * `finishPayment`, `payWithGrant`: the request that creates the outgoing payment was sent, but its answer was lost, was
-   * a `408` or 5xx, could not be read, or followed an attempt that may have paid (`retry`). The payment may exist:
-   * check what the grant has spent (`outgoingPayment.getGrantSpentAmounts`) before paying again. The error is a {@link PaymentOutcomeUnknownError}, which holds what that takes.
+   * a `408` or 5xx, or could not be read. The payment may exist: check what the grant has spent
+   * (`outgoingPayment.getGrantSpentAmounts`) before paying again. The error is a {@link PaymentOutcomeUnknownError},
+   * which holds what that takes.
    */
   | "payment-outcome-unknown";
 

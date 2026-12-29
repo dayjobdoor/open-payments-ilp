@@ -6,12 +6,15 @@ releases may contain breaking changes.
 ## Unreleased
 
 - **Double payment (`/open-payments`, `/plain/open-payments`)**: when the request that creates the outgoing payment was sent
-  but its outcome is unknown (connection lost, timeout, `408`, 5xx, unreadable `201`, or a failure after a retried attempt),
+  but its outcome is unknown (connection lost, timeout, `408`, 5xx or unreadable `201`),
   `finishPayment` and `payWithGrant` fail with the new reason `payment-outcome-unknown` instead of `transport`, `http` or
   `validation`. `finishPayment` used to cancel the grant and the README said to start over, which paid a second time. The
   error, a `PaymentOutcomeUnknownError` (still an `OpenPaymentsError`), names the `quoteId`, its `cause` is the former error, and `finishPayment` keeps the grant and hands it over as
   `error.grant` (credentials, left out of logs). Read what the grant has spent before paying again; the README says how. If you match on
   those reasons around these two functions, add the new one.
+- **Double payment (`/open-payments`, `/plain/open-payments`)**: `finishPayment` and `payWithGrant` no longer repeat the
+  request that creates the payment on a client with `retry.retryNonIdempotent`. When the answer to the first attempt was
+  lost, the second one could pay again, and the call succeeded without a word about the first payment.
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
   now holds for an injected `fetch` that ignores its `signal` too, as it already did in `/open-payments`. Such a `fetch` that never answered left the call pending for ever. A response that arrives after the
   timeout is cancelled.

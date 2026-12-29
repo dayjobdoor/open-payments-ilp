@@ -191,13 +191,9 @@ const createQuote = (
  * Whether a request that failed with `error` may still have been carried out by the server. Any reason not known to rule
  * that out counts as "may have": a wrong "no" pays twice, a wrong "maybe" costs a lookup.
  */
-const mayHaveHappened = ({ reason, status = 500, attempts = 1 }: OpenPaymentsError): boolean => {
-  // An earlier attempt was lost: this refusal may be the server's answer to a payment that one already made.
-  if (attempts > 1) return true;
-
+const mayHaveHappened = ({ reason, status = 500 }: OpenPaymentsError): boolean =>
   // A 4xx is a refusal, except `408`: a proxy may send it for a request it had passed on.
-  return reason === "http" ? status === 408 || status >= 500 : reason !== "invalid-request" && reason !== "signing";
-};
+  reason === "http" ? status === 408 || status >= 500 : reason !== "invalid-request" && reason !== "signing";
 
 /** The last step of {@link finishPayment} and all of {@link payWithGrant}: quote unless given one, then pay it. */
 const pay = (
@@ -217,7 +213,9 @@ const pay = (
 
     return yield* client.outgoingPayment
       .create(
-        { url: payer.resourceServer, accessToken: payer.accessToken },
+        // Never repeated, whatever the client's `retry` says: when the lost attempt had paid, a second one that succeeds
+        // would pay again and report nothing.
+        { url: payer.resourceServer, accessToken: payer.accessToken, retryNonIdempotent: false },
         { walletAddress: payer.walletAddress, quoteId: quote.id },
       )
       .pipe(

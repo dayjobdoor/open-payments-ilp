@@ -9,6 +9,7 @@ import {
   payWithGrant,
   startPayment,
   type PendingPayment,
+  type StartPaymentInput,
 } from "../../src/open-payments/index";
 import * as plain from "../../src/plain/open-payments";
 import { BASE_URL, WALLET } from "../gnap-server/support";
@@ -371,13 +372,14 @@ describe("a payment whose outcome is unknown", () => {
       request.method === "POST" && request.url === `${RS}/outgoing-payments` ? handle(request) : network.fetch(request),
     );
 
-  const consented = async (network: Network) => {
+  const consented = async (network: Network, limits?: StartPaymentInput["limits"]) => {
     const { redirect, pending } = await run(
       startPayment(network.client, {
         walletAddress: ALICE,
         receiver: { walletAddress: BOB },
         amount: { debitAmount: usd("500") },
         finishUri: FINISH,
+        ...(limits !== undefined && { limits }),
       }),
     );
 
@@ -405,6 +407,7 @@ describe("a payment whose outcome is unknown", () => {
         throw new TypeError("socket hang up");
       },
     ],
+    ["the server answers 500", () => new Response("", { status: 500 })],
     ["a gateway answers 504", () => new Response("gateway timeout", { status: 504 })],
     ["a proxy answers 408", () => new Response("", { status: 408 })],
     ["the 201 cannot be read", () => Response.json({}, { status: 201 })],
@@ -470,9 +473,9 @@ describe("a payment whose outcome is unknown", () => {
     expect([...network.outgoing.values()]).toEqual([expect.objectContaining({ quoteId: error.quoteId })]);
   });
 
-  it("covers a refusal that follows a lost attempt: the retry may have been refused because the first one paid", async () => {
+  it("is not hidden by a client that repeats every POST: the payment is requested once, even with room for two", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
-    const input = await consented(network);
+    const input = await consented(network, { debitAmount: usd("2000") });
     let sent = 0;
 
     const client = createAuthenticatedClient({
@@ -494,8 +497,8 @@ describe("a payment whose outcome is unknown", () => {
 
     const error = await unknownOutcome(finishPayment(client, input));
 
-    expect(sent).toBe(2);
-    expect(error).toMatchObject({ reason: "payment-outcome-unknown", cause: { status: 403, attempts: 2 } });
+    expect(sent).toBe(1);
+    expect(error).toMatchObject({ reason: "payment-outcome-unknown", cause: { reason: "transport", attempts: 1 } });
     expect(network.outgoing.size).toBe(1);
   });
 
