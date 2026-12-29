@@ -23,6 +23,8 @@ releases may contain breaking changes.
   instead of 51 kB (`bun build --minify`).
 - `finishPayment`: when the answer to the grant continuation is lost, the grant is cancelled (best effort). The
   authorisation server may have issued an outgoing-payment token that nobody would hold.
+- `finishPayment`: a stored quote with less than ten seconds left is made anew. It expired on the way, or on a server whose clock
+  was ahead, and the refused payment cancelled the grant: the user had to consent again.
 - `/gnap/server`, `/better-auth`: the finish `hash` of a tenant whose id has characters a URL path keeps (`:`, `@`, `+`, ...)
   is computed over the URL the client used. It was computed over the escaped form, so clients refused every finish. Such grants
   that are pending during the upgrade finish with the new hash.

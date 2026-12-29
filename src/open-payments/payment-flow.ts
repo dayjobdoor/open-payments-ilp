@@ -33,8 +33,9 @@ export type PaymentReceiver =
 
 /**
  * What {@link finishPayment} needs after the redirect, JSON-serializable: store it between {@link startPayment} and the
- * finish request (cookie, database, KV). It carries the grant's continue token, a credential that turns the user's
- * consent into an access token: keep it server-side, or in a sealed (encrypted and authenticated) cookie.
+ * finish request. It carries the grant's continue token, a credential that turns the user's
+ * consent into an access token: keep it server-side, or in a sealed (encrypted and authenticated) cookie. Use it once: a
+ * second {@link finishPayment} with it fails although the first one paid. A database can guarantee that, a cookie cannot.
  * {@link finishPayment} checks its shape and fails with `invalid-pending` on a value of another version or shape.
  */
 export interface PendingPayment {
@@ -46,7 +47,7 @@ export interface PendingPayment {
   readonly resourceServer: string;
   /** URL of the receiver's incoming payment. */
   readonly incomingPayment: string;
-  /** URL of the quote made at the start; re-made at the finish when it has expired. */
+  /** URL of the quote made at the start; re-made at the finish when it has expired or is about to. */
   readonly quoteId: string;
   /** `continue.uri` of the pending grant. */
   readonly continueUri: string;
@@ -133,6 +134,9 @@ const decodePendingPayment = Schema.decodeUnknownResult(
     ]),
   }),
 );
+
+/** How long a stored quote must still live to be paid: the request takes time, and the two clocks differ. */
+const QUOTE_MARGIN_MS = 10_000;
 
 const notApproved = (description: string): OpenPaymentsError =>
   new OpenPaymentsError({ reason: "grant-not-approved", message: "Grant not approved", description });
@@ -308,10 +312,11 @@ export function startPayment(
  * Second half of the flow, on the finish redirect: checks that `pending` is a {@link PendingPayment} of this version
  * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, continues the grant with
  * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
- * with the granted token when the stored quote's `expiresAt` has passed, and creates the outgoing payment. When the
+ * with the granted token when the stored quote's `expiresAt` is less than ten seconds away, and creates the outgoing payment. When the
  * continuation's answer is lost, or, with the token, reading the quote, the re-quote or the payment fails, the grant is
  * revoked (best effort) before the error is returned: `interactRef` is spent, so start over. Do not start over on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with
  * the {@link PaymentOutcomeUnknownError}, next to the `quoteId`: what the grant has spent (`outgoingPayment.getGrantSpentAmounts`) tells.
+ * Call it once per `pending`: a repeat (a reloaded page) fails with `http`, like a refusal, although the first call paid.
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
  * `result=grant_rejected` (Rafiki) has nothing to finish; after a denial at Rhyza this fails with `http` `401`.
  */
@@ -379,7 +384,7 @@ export function finishPayment(
     const payment = yield* Effect.gen(function* () {
       const quote = yield* client.quote.get({ url: pending.quoteId, accessToken: payer.accessToken });
       // An Invalid Date from `clock` compares false: the quote is made anew rather than trusted.
-      const live = quote.expiresAt === undefined || Date.parse(quote.expiresAt) > clock().getTime();
+      const live = quote.expiresAt === undefined || Date.parse(quote.expiresAt) - clock().getTime() >= QUOTE_MARGIN_MS;
 
       return yield* pay(client, {
         payer,

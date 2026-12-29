@@ -35,6 +35,13 @@ const deletes = (requests: ReadonlyArray<string>): ReadonlyArray<string> =>
 
 const CANCEL = new RegExp(`^DELETE ${BASE_URL}/continue/[^/]+$`);
 
+/** Moves the clock to `seconds` before a quote made at `quotedAt` expires; the consent has moved it already. */
+const leaveOnQuote = (
+  { clock }: Awaited<ReturnType<typeof createPaymentNetwork>>,
+  quotedAt: Date,
+  seconds: number,
+): void => clock.advance(QUOTE_LIFETIME_SECONDS - seconds - (clock.now().getTime() - quotedAt.getTime()) / 1000);
+
 describe("payment flow", () => {
   it("start, consent and finish create the outgoing payment; the pending payment survives JSON", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
@@ -260,6 +267,74 @@ describe("payment flow", () => {
     expect(payment.quoteId).not.toBe(pending.quoteId);
     expect(payment.debitAmount).toEqual(usd("500"));
     expect(count(network.requests, `POST ${RS}/quotes`)).toBe(2);
+  });
+
+  it("re-quotes at the finish when the stored quote would expire while the payment is on its way", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const quotedAt = network.clock.now();
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    leaveOnQuote(network, quotedAt, 1);
+
+    const slow = network.clientWith((request) => {
+      if (request.method === "POST" && request.url === `${RS}/outgoing-payments`) network.clock.advance(2);
+
+      return network.fetch(request);
+    });
+
+    const { payment } = await run(finishPayment(slow, { pending, ...back, clock: network.clock.now }));
+
+    expect(payment.debitAmount).toEqual(usd("500"));
+    expect(count(network.requests, `POST ${RS}/quotes`)).toBe(2);
+  });
+
+  it("pays the stored quote at the finish while it has time left", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const quotedAt = network.clock.now();
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    leaveOnQuote(network, quotedAt, 30);
+
+    const { payment } = await run(finishPayment(network.client, { pending, ...back, clock: network.clock.now }));
+
+    expect(payment.quoteId).toBe(pending.quoteId);
+  });
+
+  it("refuses a second finish of the same pending payment: one payment, and the grant lives on", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+        limits: { debitAmount: usd("2000") },
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    await run(finishPayment(network.client, { pending, ...back }));
+    const error = await fail(finishPayment(network.client, { pending, ...back }));
+
+    expect(error).toMatchObject({ reason: "http", status: 401 });
+    expect(network.outgoing.size).toBe(1);
+    expect(deletes(network.requests)).toEqual([]);
   });
 
   it("re-quotes at the finish when the clock answers an Invalid Date, rather than trusting the stored quote", async () => {

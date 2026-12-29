@@ -362,8 +362,8 @@ back without an access token. It returns `{ redirect, pending }`: send the user 
 token**, a credential: keep it server-side or in a sealed cookie. `finishPayment(client, { pending, interactRef, hash, clock })`
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
 malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
-(`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` has passed by `clock`
-(default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. Any other
+(`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` is less than ten seconds
+away by `clock` (default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. Any other
 failure once the token is there (reading the quote, quoting anew, a refused payment) cancels the grant (best effort) before
 the error is returned, and so does a continuation whose answer was lost, because it may have issued a token: the `interactRef` is spent, so
 the user starts over. (Rhyza replaces the continue token when it continues a grant, so after a lost answer it refuses that cancellation; the token
