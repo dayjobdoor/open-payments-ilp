@@ -40,35 +40,47 @@ export { type DecryptStreamPacketOptions, type ExpectedStreamPacket, type Stream
 export { type StreamReceipt } from "../stream/receipt";
 export { planStreamChunks, type BuildStreamPrepareOptions, type StreamChunk } from "../stream/sender";
 
-export const generateStreamCredentials: Task<typeof credentials.generateStreamCredentials> = task(
+export const generateStreamCredentials: Task<typeof credentials.generateStreamCredentials> = /* @__PURE__ */ task(
   credentials.generateStreamCredentials,
 );
-export const deriveStreamKeys: Task<typeof crypto.deriveStreamKeys> = task(crypto.deriveStreamKeys);
-export const encryptStreamData: Task<typeof crypto.encryptStreamData> = task(crypto.encryptStreamData);
-export const decryptStreamData: Task<typeof crypto.decryptStreamData> = task(crypto.decryptStreamData);
-export const generateStreamFulfillment: Task<typeof crypto.generateStreamFulfillment> = task(
+export const deriveStreamKeys: Task<typeof crypto.deriveStreamKeys> = /* @__PURE__ */ task(crypto.deriveStreamKeys);
+export const encryptStreamData: Task<typeof crypto.encryptStreamData> = /* @__PURE__ */ task(crypto.encryptStreamData);
+export const decryptStreamData: Task<typeof crypto.decryptStreamData> = /* @__PURE__ */ task(crypto.decryptStreamData);
+export const generateStreamFulfillment: Task<typeof crypto.generateStreamFulfillment> = /* @__PURE__ */ task(
   crypto.generateStreamFulfillment,
 );
-export const generateStreamCondition: Task<typeof crypto.generateStreamCondition> = task(
+export const generateStreamCondition: Task<typeof crypto.generateStreamCondition> = /* @__PURE__ */ task(
   crypto.generateStreamCondition,
 );
-export const decryptStreamPacket: Task<typeof packet.decryptStreamPacket> = task(packet.decryptStreamPacket);
-export const verifyStreamReceipt: Task<typeof receipt.verifyStreamReceipt> = task(receipt.verifyStreamReceipt);
-export const decodeStreamPaymentTag: Task<typeof receiver.decodeStreamPaymentTag> = task(
+export const decryptStreamPacket: Task<typeof packet.decryptStreamPacket> = /* @__PURE__ */ task(
+  packet.decryptStreamPacket,
+);
+export const verifyStreamReceipt: Task<typeof receipt.verifyStreamReceipt> = /* @__PURE__ */ task(
+  receipt.verifyStreamReceipt,
+);
+export const decodeStreamPaymentTag: Task<typeof receiver.decodeStreamPaymentTag> = /* @__PURE__ */ task(
   receiver.decodeStreamPaymentTag,
 );
-export const buildStreamPrepare: Task<typeof sender.buildStreamPrepare> = task(sender.buildStreamPrepare);
+export const buildStreamPrepare: Task<typeof sender.buildStreamPrepare> = /* @__PURE__ */ task(
+  sender.buildStreamPrepare,
+);
 
 /** Encodes one STREAM frame; throws `IlpCodecError` for a value that does not fit its field. */
-export const encodeStreamFrame: Sync<typeof frames.encodeStreamFrame> = sync(frames.encodeStreamFrame);
+export const encodeStreamFrame: Sync<typeof frames.encodeStreamFrame> = /* @__PURE__ */ sync(frames.encodeStreamFrame);
 /** Decodes one STREAM frame; throws `IlpCodecError` for truncated or invalid bytes. */
-export const decodeStreamFrame: Sync<typeof frames.decodeStreamFrame> = sync(frames.decodeStreamFrame);
+export const decodeStreamFrame: Sync<typeof frames.decodeStreamFrame> = /* @__PURE__ */ sync(frames.decodeStreamFrame);
 /** Encodes a STREAM packet (clear text, before encryption); throws `IlpCodecError` for an unencodable frame or amount. */
-export const encodeStreamPacket: Sync<typeof packet.encodeStreamPacket> = sync(packet.encodeStreamPacket);
+export const encodeStreamPacket: Sync<typeof packet.encodeStreamPacket> = /* @__PURE__ */ sync(
+  packet.encodeStreamPacket,
+);
 /** Decodes a clear-text STREAM packet; throws `IlpCodecError` for truncated or invalid bytes. */
-export const decodeStreamPacket: Sync<typeof packet.decodeStreamPacket> = sync(packet.decodeStreamPacket);
+export const decodeStreamPacket: Sync<typeof packet.decodeStreamPacket> = /* @__PURE__ */ sync(
+  packet.decodeStreamPacket,
+);
 /** Decodes a STREAM receipt; throws `IlpCodecError` when it is not a valid receipt. */
-export const decodeStreamReceipt: Sync<typeof receipt.decodeStreamReceipt> = sync(receipt.decodeStreamReceipt);
+export const decodeStreamReceipt: Sync<typeof receipt.decodeStreamReceipt> = /* @__PURE__ */ sync(
+  receipt.decodeStreamReceipt,
+);
 
 type DecisionMethods = "accept" | "temporaryDecline" | "finalDecline";
 

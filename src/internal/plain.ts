@@ -4,7 +4,8 @@ import { HttpSignatureError } from "../http-signatures/errors";
 
 /**
  * Adapters behind the `open-payments-ilp/plain/*` entry points: an `Effect` becomes a `Promise` that rejects with the
- * original tagged error, and a `Result` becomes a plain return value that throws that same error.
+ * original tagged error, and a `Result` becomes a plain return value that throws that same error. A module-level call is
+ * annotated `@__PURE__`, or a bundler keeps it in an app that never uses the export (`scripts/smoke-dist.mjs` checks).
  */
 
 /** An object whose `Effect`-returning methods return a `Promise` instead; other members are kept. */

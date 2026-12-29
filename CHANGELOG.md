@@ -8,6 +8,9 @@ releases may contain breaking changes.
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
   now holds for an injected `fetch` that ignores its `signal` too, as it already did in `/open-payments`. Such a `fetch` that never answered left the call pending for ever. A response that arrives after the
   timeout is cancelled.
+- `/plain/*`: a bundler now drops the functions an app does not import. Importing only `serializeIlpPrepare` from
+  `/plain/ilp` takes 19 kB minified with `effect` instead of 58 kB, only `decodeStreamReceipt` from `/plain/stream` 19 kB
+  instead of 51 kB (`bun build --minify`).
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.
 
 ## 0.1.0-beta.5 (2026-12-24)

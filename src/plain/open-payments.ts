@@ -129,11 +129,11 @@ export interface AuthenticatedClientOptions extends Omit<client.AuthenticatedCli
 }
 
 /** Parses a decimal amount string; throws `OpenPaymentsError` when it is not one or exceeds `max` (default `UINT64_MAX`). */
-export const parseAmountValue: Sync<typeof amount.parseAmountValue> = sync(amount.parseAmountValue);
+export const parseAmountValue: Sync<typeof amount.parseAmountValue> = /* @__PURE__ */ sync(amount.parseAmountValue);
 /** Compares two amounts (`-1`, `0`, `1`); throws `OpenPaymentsError` when they differ in asset or either value is invalid. */
-export const compareAmounts: Sync<typeof amount.compareAmounts> = sync(amount.compareAmounts);
+export const compareAmounts: Sync<typeof amount.compareAmounts> = /* @__PURE__ */ sync(amount.compareAmounts);
 /** Adds two amounts of the same asset; throws `OpenPaymentsError` when assets differ or the sum exceeds `max`. */
-export const addAmounts: Sync<typeof amount.addAmounts> = sync(amount.addAmounts);
+export const addAmounts: Sync<typeof amount.addAmounts> = /* @__PURE__ */ sync(amount.addAmounts);
 
 /**
  * Turns every `Effect`-returning route of one group into a `Promise`-returning one.

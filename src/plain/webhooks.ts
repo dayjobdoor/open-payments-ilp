@@ -22,14 +22,14 @@ export type { JsonValue } from "../webhooks/jcs";
 export type { WebhookClock, WebhookSignatureConfig } from "../webhooks/signature";
 
 /** RFC 8785 canonical JSON; throws `WebhookError` for a value JSON cannot represent. */
-export const canonicalizeJson: Sync<typeof jcs.canonicalizeJson> = sync(jcs.canonicalizeJson);
+export const canonicalizeJson: Sync<typeof jcs.canonicalizeJson> = /* @__PURE__ */ sync(jcs.canonicalizeJson);
 /** Signs a webhook body (`Rafiki-Signature` header value); rejects with `WebhookError` (`unsupported-value`) for a body JSON cannot represent. */
-export const signWebhook: Task<typeof signature.signWebhook> = task(signature.signWebhook);
+export const signWebhook: Task<typeof signature.signWebhook> = /* @__PURE__ */ task(signature.signWebhook);
 /** Verifies a `Rafiki-Signature` header; resolves with nothing, or rejects with `WebhookError` (`missing`, `malformed`, `expired`, `mismatch`, ...). */
-export const verifyWebhookSignature: Task<typeof signature.verifyWebhookSignature> = task(
+export const verifyWebhookSignature: Task<typeof signature.verifyWebhookSignature> = /* @__PURE__ */ task(
   signature.verifyWebhookSignature,
 );
 /** Resolves `true` when the signature verifies and `false` for any failure; never rejects. */
-export const isValidWebhookSignature: Task<typeof signature.isValidWebhookSignature> = task(
+export const isValidWebhookSignature: Task<typeof signature.isValidWebhookSignature> = /* @__PURE__ */ task(
   signature.isValidWebhookSignature,
 );

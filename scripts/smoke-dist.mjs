@@ -1,4 +1,4 @@
-// Smoke test of the built package (run `vp pack` first; plain Node ESM, no dependencies):
+// Smoke test of the built package (run `vp pack` first; plain Node ESM):
 //   node scripts/smoke-dist.mjs
 //
 // 1. Installs dist + package.json next to a symlink to `effect` only and imports every `exports` entry in a fresh
@@ -11,6 +11,8 @@
 //    `declare module "hono"` augmentation must survive declaration bundling, and one typed call per plain entry must
 //    resolve to a plain value, not a Result, an Effect or `never`). Any tsc error line outside the peers' own
 //    declarations fails.
+// 4. Bundles each plain entry with nothing imported from it: a `task(...)` or `sync(...)` call without
+//    `/* @__PURE__ */` stays in every consumer's bundle, along with the code it wraps.
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
@@ -26,6 +28,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -378,6 +381,33 @@ try {
 
     if (unexpected.length > 0) failures.push(`consumer type check:\n${unexpected.join("\n")}`);
     else console.log("ok   consumer type-checks against dist (hono augmentation, plain calls, every entry)");
+  }
+
+  // 4. Tree shaking. The copy has no package.json: its `sideEffects: false` would drop the unused import as a whole and
+  //    hide the calls. `runPromise` and `getOrThrow` are what `task` and `sync` (src/internal/plain.ts) run.
+  const shaken = join(root, "shaken");
+
+  cpSync(join(packageDir, "dist"), shaken, { recursive: true });
+
+  for (const entry of entries.filter((key) => key.startsWith("./plain/"))) {
+    const { outputFiles } = await build({
+      stdin: {
+        contents: `import ${JSON.stringify(manifest.exports[entry].default.replace("./dist/", "./"))};`,
+        resolveDir: shaken,
+      },
+      bundle: true,
+      format: "esm",
+      packages: "external",
+      write: false,
+    });
+
+    if (/\b(?:runPromise|getOrThrow)\(/.test(outputFiles[0].text)) {
+      failures.push(
+        `${entry}: a wrapper stays in a bundle that does not use it; annotate the call with /* @__PURE__ */`,
+      );
+    } else {
+      console.log(`ok   ${entry}: unused wrappers are dropped from a bundle`);
+    }
   }
 } finally {
   rmSync(root, { recursive: true, force: true });

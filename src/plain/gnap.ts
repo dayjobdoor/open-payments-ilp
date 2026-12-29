@@ -61,15 +61,17 @@ export {
 } from "../open-payments/types";
 
 /** Parses a grant request's `client` field; throws `GnapClientFieldError` unless it is a wallet address string, `{ walletAddress }` or `{ jwk }` alone. */
-export const parseClientField: Sync<typeof clientField.parseClientField> = sync(clientField.parseClientField);
+export const parseClientField: Sync<typeof clientField.parseClientField> = /* @__PURE__ */ sync(
+  clientField.parseClientField,
+);
 /** The client identity of a persisted grant (its inline JWK, else its wallet address); throws `GnapClientFieldError` (`client-missing-identity`) when it has neither. */
-export const getGrantClientIdentity: Sync<typeof clientField.getGrantClientIdentity> = sync(
+export const getGrantClientIdentity: Sync<typeof clientField.getGrantClientIdentity> = /* @__PURE__ */ sync(
   clientField.getGrantClientIdentity,
 );
-export const computeInteractionHash: Task<typeof interaction.computeInteractionHash> = task(
+export const computeInteractionHash: Task<typeof interaction.computeInteractionHash> = /* @__PURE__ */ task(
   interaction.computeInteractionHash,
 );
-export const verifyInteractionHash: Task<typeof interaction.verifyInteractionHash> = task(
+export const verifyInteractionHash: Task<typeof interaction.verifyInteractionHash> = /* @__PURE__ */ task(
   interaction.verifyInteractionHash,
 );
-export const hashToken: Task<typeof token.hashToken> = task(token.hashToken);
+export const hashToken: Task<typeof token.hashToken> = /* @__PURE__ */ task(token.hashToken);

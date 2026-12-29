@@ -12,13 +12,19 @@ export { IlpCodecError, type IlpCodecErrorReason } from "../ilp/errors";
 export { ILDCP_DESTINATION, serveIldcp, type IldcpRequest, type IldcpResponse } from "../ildcp";
 
 /** Serializes an IL-DCP request; throws `IlpCodecError` for an unrepresentable `expiresAt` or oversized `data`. */
-export const serializeIldcpRequest: Sync<typeof ildcp.serializeIldcpRequest> = sync(ildcp.serializeIldcpRequest);
+export const serializeIldcpRequest: Sync<typeof ildcp.serializeIldcpRequest> = /* @__PURE__ */ sync(
+  ildcp.serializeIldcpRequest,
+);
 /** Parses an IL-DCP request; throws `IlpCodecError` when it is not a valid IL-DCP Prepare. */
-export const deserializeIldcpRequest: Sync<typeof ildcp.deserializeIldcpRequest> = sync(ildcp.deserializeIldcpRequest);
+export const deserializeIldcpRequest: Sync<typeof ildcp.deserializeIldcpRequest> = /* @__PURE__ */ sync(
+  ildcp.deserializeIldcpRequest,
+);
 /** Serializes an IL-DCP response; throws `IlpCodecError` for an invalid address or scale. */
-export const serializeIldcpResponse: Sync<typeof ildcp.serializeIldcpResponse> = sync(ildcp.serializeIldcpResponse);
+export const serializeIldcpResponse: Sync<typeof ildcp.serializeIldcpResponse> = /* @__PURE__ */ sync(
+  ildcp.serializeIldcpResponse,
+);
 /** Parses an IL-DCP response; throws `IlpCodecError` when it is not a valid IL-DCP Fulfill. */
-export const deserializeIldcpResponse: Sync<typeof ildcp.deserializeIldcpResponse> = sync(
+export const deserializeIldcpResponse: Sync<typeof ildcp.deserializeIldcpResponse> = /* @__PURE__ */ sync(
   ildcp.deserializeIldcpResponse,
 );
 

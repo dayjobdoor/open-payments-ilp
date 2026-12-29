@@ -28,34 +28,48 @@ export { type SignOptions, type SigningKey } from "../http-signatures/sign";
 export { type PrivateKeyInput } from "../http-signatures/keys";
 
 /** Builds the RFC 9421 signature base; throws `HttpSignatureError` for a missing header or an invalid component. */
-export const createSignatureBase: Sync<typeof signatureBase.createSignatureBase> = sync(
+export const createSignatureBase: Sync<typeof signatureBase.createSignatureBase> = /* @__PURE__ */ sync(
   signatureBase.createSignatureBase,
 );
 /** Serializes the `@signature-params` value; throws `HttpSignatureError` for an invalid component or parameter. */
-export const serializeSignatureParams: Sync<typeof signatureBase.serializeSignatureParams> = sync(
+export const serializeSignatureParams: Sync<typeof signatureBase.serializeSignatureParams> = /* @__PURE__ */ sync(
   signatureBase.serializeSignatureParams,
 );
 /** Parses an RFC 8941 Dictionary Structured Field; throws `HttpSignatureError` (`malformed`) on invalid input. */
-export const parseDictionary: Sync<typeof structuredFields.parseDictionary> = sync(structuredFields.parseDictionary);
+export const parseDictionary: Sync<typeof structuredFields.parseDictionary> = /* @__PURE__ */ sync(
+  structuredFields.parseDictionary,
+);
 /** Serializes an RFC 8941 Item; throws `HttpSignatureError` (`malformed`) for an invalid value or parameter. */
-export const serializeItem: Sync<typeof structuredFields.serializeItem> = sync(structuredFields.serializeItem);
+export const serializeItem: Sync<typeof structuredFields.serializeItem> = /* @__PURE__ */ sync(
+  structuredFields.serializeItem,
+);
 /** Serializes an RFC 8941 Inner List; throws `HttpSignatureError` (`malformed`) for an invalid item or parameter. */
-export const serializeInnerList: Sync<typeof structuredFields.serializeInnerList> = sync(
+export const serializeInnerList: Sync<typeof structuredFields.serializeInnerList> = /* @__PURE__ */ sync(
   structuredFields.serializeInnerList,
 );
 
-export const generateEd25519KeyPair: Task<typeof keys.generateEd25519KeyPair> = task(keys.generateEd25519KeyPair);
-export const importEd25519PublicJwk: Task<typeof keys.importEd25519PublicJwk> = task(keys.importEd25519PublicJwk);
-export const importEd25519PrivateJwk: Task<typeof keys.importEd25519PrivateJwk> = task(keys.importEd25519PrivateJwk);
-export const importEd25519PrivateKeyPem: Task<typeof keys.importEd25519PrivateKeyPem> = task(
+export const generateEd25519KeyPair: Task<typeof keys.generateEd25519KeyPair> = /* @__PURE__ */ task(
+  keys.generateEd25519KeyPair,
+);
+export const importEd25519PublicJwk: Task<typeof keys.importEd25519PublicJwk> = /* @__PURE__ */ task(
+  keys.importEd25519PublicJwk,
+);
+export const importEd25519PrivateJwk: Task<typeof keys.importEd25519PrivateJwk> = /* @__PURE__ */ task(
+  keys.importEd25519PrivateJwk,
+);
+export const importEd25519PrivateKeyPem: Task<typeof keys.importEd25519PrivateKeyPem> = /* @__PURE__ */ task(
   keys.importEd25519PrivateKeyPem,
 );
-export const exportPublicJwk: Task<typeof keys.exportPublicJwk> = task(keys.exportPublicJwk);
+export const exportPublicJwk: Task<typeof keys.exportPublicJwk> = /* @__PURE__ */ task(keys.exportPublicJwk);
 /** Resolves a private `CryptoKey`, JWK or PKCS#8 PEM string to a signing key; rejects with `HttpSignatureError`. */
-export const importPrivateKey: Task<typeof keys.importPrivateKey> = task(keys.importPrivateKey);
-export const createContentDigest: Task<typeof digest.createContentDigest> = task(digest.createContentDigest);
-export const verifyContentDigest: Task<typeof digest.verifyContentDigest> = task(digest.verifyContentDigest);
-export const signRequest: Task<typeof signing.signRequest> = task(signing.signRequest);
+export const importPrivateKey: Task<typeof keys.importPrivateKey> = /* @__PURE__ */ task(keys.importPrivateKey);
+export const createContentDigest: Task<typeof digest.createContentDigest> = /* @__PURE__ */ task(
+  digest.createContentDigest,
+);
+export const verifyContentDigest: Task<typeof digest.verifyContentDigest> = /* @__PURE__ */ task(
+  digest.verifyContentDigest,
+);
+export const signRequest: Task<typeof signing.signRequest> = /* @__PURE__ */ task(signing.signRequest);
 
 type VerifyOptions = Parameters<typeof verification.verifyRequest>[1];
 
