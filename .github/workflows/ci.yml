@@ -50,3 +50,12 @@ jobs:
       - run: bunx vp pack
       - run: node scripts/smoke-dist.mjs
       - run: node scripts/smoke-workerd.mjs
+      # The packed build on the oldest Node versions with stable Ed25519 in WebCrypto, which the README names.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22.13.0
+      - run: node scripts/smoke-dist.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 20.19.3
+      - run: node scripts/smoke-dist.mjs

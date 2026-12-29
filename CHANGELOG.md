@@ -88,7 +88,8 @@ releases may contain breaking changes.
 - Rhyza, Rafiki's successor, is now the reference server. Nothing was removed: the README lists which parts are Rafiki's only.
 - README and `SECURITY.md` state that the package has not been independently audited.
 - README: handle each webhook event once, by its `id`; a valid signature does not mean the event is new.
-- CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.
+- CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged; CI
+  now also loads and calls the packed build on the oldest Node versions that meet it, 20.19.3 and 22.13.0.
 
 ## 0.1.0-beta.5 (2026-12-24)
 

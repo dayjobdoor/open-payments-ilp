@@ -49,8 +49,8 @@ Deno, Bun, browsers, and Node. CI runs the packed build on workerd without `node
 runs a `/hono` login against `/gnap/server` and a `/plain/ilp` round trip). React Native works only with a WebCrypto that has Ed25519 (untested).
 
 HTTP signatures need **Ed25519 in WebCrypto**. In Node it is stable since 20.19.3, 22.13.0 and 23.5.0 (experimental
-before that); Workers, Deno, Bun and current browsers support it. CI runs the test suite on Node 26; older Node versions
-are untested. `engines` is not set because the requirement is a runtime feature, not a Node version.
+before that); Workers, Deno, Bun and current browsers support it. CI runs the test suite on Node 26, and loads and calls the
+packed build on Node 20.19.3 and 22.13.0 too. `engines` is not set because the requirement is a runtime feature, not a Node version.
 
 ## Design
 
