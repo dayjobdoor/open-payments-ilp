@@ -154,6 +154,12 @@ export const requireGrantEndpoint = (uri: string): void => {
   }
 };
 
+/** A cookie name is an RFC 9110 token. */
+const COOKIE_NAME = /^[\w!#$%&'*+.^`|~-]+$/;
+
+/** Whether a cookie `name` has the `__Host-` prefix, which browsers match without regard to case (RFC 6265bis §4.1.3). */
+export const isHostPrefixed = (name: string): boolean => /^__host-/i.test(name);
+
 const isHttpUrl = (value: string): boolean => URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
 
 /** The signing key as the config or the environment gives it. */
@@ -244,8 +250,16 @@ export const validateConfig = (config: Checked): void => {
     requireGrantEndpoint(grantEndpoint);
   }
 
+  if (cookieName !== undefined && !COOKIE_NAME.test(cookieName)) {
+    throw httpError(500, "The GNAP cookie name has characters a cookie name cannot have");
+  }
+
   // RFC 6265bis §4.1.3: a `__Host-` cookie is `Secure`, has `Path=/` and no `Domain`; the browser drops it otherwise.
-  if (cookieName?.startsWith("__Host-") === true && ((cookiePath ?? "/") !== "/" || (cookieDomain ?? "") !== "")) {
+  if (
+    cookieName !== undefined &&
+    isHostPrefixed(cookieName) &&
+    ((cookiePath ?? "/") !== "/" || (cookieDomain ?? "") !== "")
+  ) {
     throw httpError(500, "A __Host- cookie name needs the cookie path / and no cookie domain");
   }
 

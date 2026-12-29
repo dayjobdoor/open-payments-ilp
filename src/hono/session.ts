@@ -10,7 +10,7 @@ import type { AccessItem, GrantRequestAccessItem } from "../gnap/index";
 import { encodeBase64Url, sha256, utf8Encode } from "../internal/bytes";
 import { isSecureUri } from "../internal/url";
 import { accessItem } from "../open-payments/schemas";
-import { getConfig, httpError, nowSeconds, resolveWire, type Resolved } from "./config";
+import { getConfig, httpError, isHostPrefixed, nowSeconds, resolveWire, type Resolved } from "./config";
 import { openCookie, sealCookie } from "./seal";
 import { GnapAuthError, revokeCredential, rotateToken, type Credential, type IssuedToken, type Wire } from "./wire";
 
@@ -148,6 +148,24 @@ const withoutQuery = (url: string): string => {
 };
 
 /**
+ * Fails because `what` does not fit in a cookie. Nobody would hold its `credentials`: they are ended first (best
+ * effort) rather than left live until they expire.
+ */
+const failUnstored = async (
+  config: Resolved,
+  what: string,
+  credentials: ReadonlyArray<Credential | undefined>,
+): Promise<never> => {
+  const wire = await resolveWire(config);
+
+  await Promise.allSettled(
+    credentials.flatMap((credential) => (credential === undefined ? [] : [revokeCredential(wire, credential)])),
+  );
+
+  throw httpError(500, `${what} does not fit in a cookie of ${MAX_COOKIE_BYTES} bytes`);
+};
+
+/**
  * Stores a session: seals it into the cookie, and remembers the value to re-set it after the handler ran. `previous`
  * is the session a rotated `token` replaces; `continue` the grant's credential, when the response carried one. A
  * session too large for a cookie is `500`, after the `token`'s `manage` and the `continue` credential are revoked.
@@ -192,16 +210,7 @@ export const saveSession = async (
   const cookie = await sealCookie(config, "session", session);
 
   if (!fitsInCookie(config.cookieName, cookie)) {
-    // Nobody would hold the credentials just issued: end them now (best effort) rather than leave them live until expiry.
-    const wire = await resolveWire(config);
-
-    await Promise.allSettled(
-      [token.manage, continueCredential].flatMap((credential) =>
-        credential === undefined ? [] : [revokeCredential(wire, credential)],
-      ),
-    );
-
-    throw httpError(500, `The GNAP session does not fit in a cookie of ${MAX_COOKIE_BYTES} bytes`);
+    return failUnstored(config, "The GNAP session", [token.manage, continueCredential]);
   }
 
   setCookie(c, config.cookieName, cookie, { ...cookieOptions(config), maxAge: Math.max(session.ssnexp - now, 1) });
@@ -216,7 +225,7 @@ export const saveSession = async (
  * (RFC 6265bis §4.1.3), so then it goes to every path.
  */
 const stateCookiePath = (config: Resolved, callbackPath: string): string =>
-  config.cookieName.startsWith("__Host-") ? "/" : callbackPath;
+  isHostPrefixed(config.cookieName) ? "/" : callbackPath;
 
 /**
  * Deletes cookie `name` at `path`, with the attributes it was set with: `Secure` (a `__Secure-` or `__Host-` name is
@@ -291,7 +300,7 @@ export const savePending = async (
     value = await sealCookie(config, "state", { ...state, rt: withoutQuery(state.rt) });
 
     if (!fitsInCookie(name, value)) {
-      throw httpError(500, `The pending GNAP login does not fit in a cookie of ${MAX_COOKIE_BYTES} bytes`);
+      return failUnstored(config, "The pending GNAP login", [{ uri: state.cu, token: state.ct }]);
     }
   }
 
@@ -322,7 +331,7 @@ export const savePolling = async (
   if ((await setPointer(c, config, pointer)) || (await setPointer(c, config, withoutRedirect))) return;
   dropCookie(c, config, pendingCookieName(config));
 
-  throw httpError(500, `The pending GNAP grant does not fit in a cookie of ${MAX_COOKIE_BYTES} bytes`);
+  return failUnstored(config, "The pending GNAP grant", [{ uri: pointer.poll.cu, token: pointer.poll.ct }]);
 };
 
 /**

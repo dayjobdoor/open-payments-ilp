@@ -23,6 +23,8 @@ releases may contain breaking changes.
   that are pending during the upgrade finish with the new hash.
 - `/gnap/server`, `/better-auth`: `onError` is no longer told about a `501` (a client asking for something the store does not
   support), only about a `500`, as documented.
+- `/hono`: a cookie name that no cookie can have, or a `__Host-` name in another case with a path or domain, is refused at
+  start-up; it failed every login with `500`. A pending grant that does not fit in a cookie is cancelled before the `500`.
 - README and `SECURITY.md` state that the package has not been independently audited.
 - README: handle each webhook event once, by its `id`; a valid signature does not mean the event is new.
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.

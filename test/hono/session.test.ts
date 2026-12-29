@@ -414,6 +414,8 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
       { cookieName: "__Host-gnap", cookiePath: "/app" },
       "__Host- cookie name needs",
     ],
+    ["a __Host- cookie name in another case", { cookieName: "__host-gnap", cookiePath: "/app" }, "cookie name needs"],
+    ["a cookie name with a space", { cookieName: "gnap auth" }, "cookie name has characters"],
     [
       "a __Host- cookie name with a domain",
       { cookieName: "__Host-gnap", cookieDomain: "app.test" },
@@ -456,7 +458,7 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
   });
 });
 
-describe("configuration", () => {
+describe("configuration read on the request", () => {
   const request = (config: GnapAuthConfig, env: Record<string, string> = {}) => {
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     const app = new Hono();
@@ -1111,19 +1113,6 @@ describe("a second tab while a login is pending", () => {
     expect((await h.browser.get(`${APP}/?tab=2`)).status).toBe(200);
   });
 
-  it("does not outlive the interaction the server announced", async () => {
-    const h = await createApp({}, { wrapFetch: expiringAfter(30) });
-    const first = await h.browser.get(`${APP}/`);
-
-    expect(attributesOf(cookieLine(first, "gnap-auth-state"))).toContain("max-age=30");
-    expect(attributesOf(cookieLine(first, "gnap-auth-pending"))).toContain("max-age=30");
-
-    h.clock.advance(31);
-    await h.browser.get(`${APP}/`);
-
-    expect(grantRequests(h)).toBe(2);
-  });
-
   it.each([
     ["sealed with another secret", ({ foreign }: Pointers) => foreign],
     ["tampered with", ({ own }: Pointers) => tamper(own)],
@@ -1268,7 +1257,7 @@ describe("the lifetime of a pending login (interact.expires_in)", () => {
 });
 
 describe("cookie name prefixes (RFC 6265bis §4.1.3)", () => {
-  it.each(["__Secure-gnap", "__Host-gnap"])("logs in with the cookie name %s", async (cookieName) => {
+  it.each(["__Secure-gnap", "__Host-gnap", "__host-gnap"])("logs in with the cookie name %s", async (cookieName) => {
     const h = await createApp({ cookieName });
     const { first, back } = await login(h);
 
@@ -1387,6 +1376,8 @@ describe("the login state in its cookie", () => {
 
     expect(response.status).toBe(500);
     expect(h.browser.cookies.has("gnap-auth-state")).toBe(false);
+    // Nobody can continue the grant that was just requested, so it is cancelled.
+    expect(h.calls.filter((call) => call.startsWith("DELETE /gnap/continue/"))).toHaveLength(1);
   });
 
   it("is left alone, with the pending interaction, by a callback request that has no state of its own", async () => {
