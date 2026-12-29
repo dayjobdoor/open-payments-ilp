@@ -5,7 +5,7 @@ import { hashToken } from "../token";
 import { constantTimeEqualText } from "../../internal/bytes";
 import type { ConsentUrlParams, InteractionDetails } from "./config";
 import { grantEndpoint, hasInteractionBinding, tenantConfig, updateGrant, type Core } from "./core";
-import { fail, redirect, report, respond, type GnapRouteError, type ParamHandler } from "./http";
+import { fail, redirect, report, respond, GnapRouteError, type ParamHandler } from "./http";
 import { postFinish } from "./push";
 import type { ClientDisplayRecord, GrantPatch, GrantRecord, GrantState } from "./store";
 
@@ -107,7 +107,7 @@ const redirectFinish = (interaction: Interaction): InteractionFinish | null =>
 const sameInteraction = (current: GrantRecord, seen: GrantRecord): boolean =>
   current.interactId === seen.interactId && current.interactNonce === seen.interactNonce;
 
-const isExpired = (core: Core, interaction: Interaction): boolean => core.now() > interaction.expiresAt;
+const isExpired = (core: Core, interaction: Interaction): boolean => core.now() >= interaction.expiresAt;
 
 /** What the owner decided (Rafiki's interaction state), whether or not `/finish` has recorded it on the grant yet. */
 const decisionOf = (state: GrantState): InteractionDetails["state"] =>
@@ -174,11 +174,7 @@ const pushFinish = (core: Core, found: Found, finish: InteractionFinish) =>
     const { interactRef, hash } = yield* finishPayload(core, found, finish);
     const failure = yield* postFinish(core.config.fetch, finish.uri, { hash, interact_ref: interactRef });
 
-    if (failure !== null) {
-      yield* Effect.suspend(
-        () => core.config.onError?.(Cause.die(new Error(`finish push failed: ${failure}`))) ?? Effect.void,
-      ).pipe(Effect.ignoreCause);
-    }
+    if (failure !== null) yield* report(core, Cause.die(new Error(`finish push failed: ${failure}`)));
   });
 
 /** Rafiki's interaction session cookie: set on the way to the consent page, required back at `/finish`. */
@@ -282,6 +278,14 @@ const startInteraction = (core: Core, request: Request, { id, nonce }: Interacti
     if (forwarded !== null) return forwarded;
 
     if (redirectTo === null) return yield* fail(500, "request_denied", "internal server error");
+
+    // The browser goes back to the client, so no `500` is answered that would tell the operator.
+    yield* report(
+      core,
+      Cause.die(
+        new GnapRouteError({ status: 500, code: "request_denied", description: "the grant has no consent URL" }),
+      ),
+    );
 
     return redirect(finishWith(redirectTo.uri, "request_denied", "internal server error"));
   });
@@ -578,7 +582,7 @@ const idpDecide = (
     return new Response(null, { status: 202 });
   });
 
-export interface InteractionHandlers {
+interface InteractionHandlers {
   readonly startInteraction: ParamHandler<InteractionParams>;
   readonly finishInteraction: ParamHandler<InteractionParams>;
   readonly idpGetGrant: ParamHandler<InteractionParams>;

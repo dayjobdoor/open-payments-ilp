@@ -8,6 +8,7 @@ import { fetchClientKeys, memoryGnapStore, type GnapServerConfig } from "../../s
 import { traced } from "../support/tracing";
 import {
   BASE_URL,
+  SEED,
   WALLET,
   clientJwk,
   createClientKey,
@@ -17,6 +18,7 @@ import {
   idp,
   incoming,
   json,
+  seedGrant,
   startGrant,
   walletFetch,
 } from "./support";
@@ -86,6 +88,21 @@ describe("onError", () => {
     expect(await errorOf(response)).toMatchObject({ status: 500, code: "request_denied" });
     expect(causes).toHaveLength(1);
     expect(Cause.squash(causes[0] as Cause.Cause<never>)).toMatchObject({ _tag: "GnapRouteError", status: 500 });
+  });
+
+  it("is told about a grant without a consent URL also when the browser is sent back to the client", async () => {
+    const { causes, onError } = recorder();
+    const h = await createServerHarness({ unvalidated: true, without: ["interaction"], onError });
+
+    await seedGrant(h);
+    const response = await h.call(
+      new Request(`${h.baseUrl}/interact/${SEED.interactId}/${SEED.nonce}`, { redirect: "manual" }),
+    );
+
+    expect(response.headers.get("location")).toContain("result=request_denied");
+    expect(causes.map(Cause.squash)).toMatchObject([
+      { _tag: "GnapRouteError", status: 500, description: expect.stringContaining("consent URL") },
+    ]);
   });
 
   it("treats a request body that cannot be read as a 400 of the client, not a crash", async () => {
