@@ -21,6 +21,8 @@ releases may contain breaking changes.
 - `/gnap/server`, `/better-auth`: the finish `hash` of a tenant whose id has characters a URL path keeps (`:`, `@`, `+`, ...)
   is computed over the URL the client used. It was computed over the escaped form, so clients refused every finish. Such grants
   that are pending during the upgrade finish with the new hash.
+- `/gnap/server`, `/better-auth`: `onError` is no longer told about a `501` (a client asking for something the store does not
+  support), only about a `500`, as documented.
 - README and `SECURITY.md` state that the package has not been independently audited.
 - README: handle each webhook event once, by its `id`; a valid signature does not mean the event is new.
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.

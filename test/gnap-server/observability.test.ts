@@ -64,6 +64,17 @@ describe("onError", () => {
     expect(cause && Cause.squash(cause)).toMatchObject({ message: expect.stringContaining("down") });
   });
 
+  it("is not told about a 501: a client asking for what the store cannot do is no failure of the host", async () => {
+    const { causes, onError } = recorder();
+    const { extendedRecords: _, ...store } = memoryGnapStore();
+    const h = await createServerHarness({ unvalidated: true, store, onError });
+    const several = { access_token: [{ access: [incoming], label: "a" }] };
+    const response = await h.signedCall(h.baseUrl, json("POST", { ...grantBody([incoming]), ...several }));
+
+    expect(response.status).toBe(501);
+    expect(causes).toEqual([]);
+  });
+
   it("is told about a 500 the server answers itself: the optimistic lock is lost three times", async () => {
     const { causes, onError } = recorder();
     const store = { ...memoryGnapStore(), updateGrant: () => Effect.succeed(false) };

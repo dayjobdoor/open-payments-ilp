@@ -39,7 +39,7 @@ export const report = (core: Core, cause: Cause.Cause<never>): Effect.Effect<voi
 export const respond = (core: Core, program: Effect.Effect<Response, GnapRouteError>): Effect.Effect<Response> =>
   program.pipe(
     Effect.catch((error) =>
-      (error.status >= 500 ? report(core, Cause.die(error)) : Effect.void).pipe(Effect.as(errorResponse(error))),
+      (error.status === 500 ? report(core, Cause.die(error)) : Effect.void).pipe(Effect.as(errorResponse(error))),
     ),
     Effect.catchCauseIf(Cause.hasDies, (cause) =>
       report(core, cause).pipe(
