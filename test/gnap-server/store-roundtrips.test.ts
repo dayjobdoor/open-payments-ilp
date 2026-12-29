@@ -16,6 +16,7 @@ import {
   seedToken,
   withToken,
   type ServerHarness,
+  CONSENT_URL,
 } from "./support";
 
 /** Runs `run` without its store calls being counted: the setup of an `act` that needs more than the seeded grant. */
@@ -157,6 +158,8 @@ describe("store round trips per request", () => {
     );
 
     expect(result.status).toBe(302);
+    // An error redirect is a 302 too: only a start that worked goes to the consent page.
+    expect(result.location).toContain(CONSENT_URL);
     expect(result.calls).toBeLessThanOrEqual(calls);
   });
 

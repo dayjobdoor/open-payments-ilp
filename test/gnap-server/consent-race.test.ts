@@ -21,6 +21,7 @@ import {
   withToken,
   type Pending,
   type ServerHarness,
+  continueIdOf,
 } from "./support";
 
 const WIDER = { ...outgoing, limits: { debitAmount: { value: "99999999", assetCode: "USD", assetScale: 2 } } };
@@ -94,7 +95,7 @@ describe("an owner's decision races with a replaced request", () => {
     );
 
     expect(wasReplaced()).toBe(true);
-    expect(outcome._tag).toBe("Failure");
+    expect(outcome).toMatchObject({ _tag: "Failure", failure: { status: 400, code: "invalid_interaction" } });
     expect(await newInteraction()).toMatchObject({ state: "PENDING", access: [WIDER] });
   });
 });
@@ -137,9 +138,7 @@ describe("two modifications of one grant race", () => {
     // A saw the grant before B changed it: it must not write its access over B's.
     expect(responseA.status).toBe(401);
 
-    const stored = await Effect.runPromise(
-      inner.findGrant("continueId", new URL(first.continueUri).pathname.split("/").at(-1) ?? ""),
-    );
+    const stored = await Effect.runPromise(inner.findGrant("continueId", continueIdOf(first.continueUri)));
 
     expect(stored?.access).toEqual([{ type: "quote", actions: ["create"] }]);
   });

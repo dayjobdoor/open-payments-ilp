@@ -18,25 +18,33 @@ import {
   jsonBody,
   startGrant,
   withToken,
+  interact,
+  outgoing,
 } from "./support";
 
 const EXTENDED_GRANT_FIELDS = ["finishMethod", "tokenRequests"];
 const EXTENDED_TOKEN_FIELDS = ["access", "label"];
 
 /**
- * A store without the extended columns (and without the binding one unless `binding`): a write that names a column it
+ * A store without the display column, the extended ones unless `extended` and the binding one unless `binding`: a write that names a column it
  * lacks is recorded, as an `UPDATE` of a missing column would fail.
  */
-const strictStore = (binding: boolean): { readonly store: GnapStore; readonly refused: string[] } => {
+const strictStore = (binding: boolean, extended = false): { readonly store: GnapStore; readonly refused: string[] } => {
   const inner = memoryGnapStore();
   const refused: string[] = [];
-  const noGrantFields = binding ? EXTENDED_GRANT_FIELDS : [...EXTENDED_GRANT_FIELDS, "interactBinding"];
+
+  const noGrantFields = [
+    "clientDisplay",
+    ...(extended ? [] : EXTENDED_GRANT_FIELDS),
+    ...(binding ? [] : ["interactBinding"]),
+  ];
 
   const guard = (kind: string, record: object, fields: ReadonlyArray<string>) => {
     for (const field of fields) if (field in record) refused.push(`${kind}.${field}`);
   };
 
   const store: GnapStore = {
+    ...(extended && { extendedRecords: true as const }),
     ...(binding && { interactionBinding: true as const }),
     createGrant: (grant) => (guard("createGrant", grant, noGrantFields), inner.createGrant(grant)),
     findGrant: inner.findGrant,
@@ -44,7 +52,10 @@ const strictStore = (binding: boolean): { readonly store: GnapStore; readonly re
       guard("updateGrant", patch, noGrantFields),
       inner.updateGrant(id, version, patch)
     ),
-    createToken: (token) => (guard("createToken", token, EXTENDED_TOKEN_FIELDS), inner.createToken(token)),
+    createToken: (token) => (
+      guard("createToken", token, extended ? [] : EXTENDED_TOKEN_FIELDS),
+      inner.createToken(token)
+    ),
     findTokenWithGrant: inner.findTokenWithGrant,
     revokeTokens: inner.revokeTokens,
     claimNonce: inner.claimNonce,
@@ -95,6 +106,24 @@ describe("a store without the extended record fields", () => {
       expect(refused).toEqual([]);
     },
   );
+
+  it("is never handed the client's display with extendedRecords only, when a modification asks for interaction", async () => {
+    const { store, refused } = strictStore(false, true);
+    const h = await createServerHarness({ unvalidated: true, store });
+
+    const granted = await jsonBody<{ continue: { access_token: { value: string }; uri: string } }>(
+      await h.signedCall(h.baseUrl, json("POST", grantBody([incoming]))),
+    );
+    h.clock.advance(60);
+
+    const modified = await h.signedCall(
+      granted.continue.uri,
+      withToken(json("PATCH", { access_token: { access: [outgoing] }, interact }), granted.continue.access_token.value),
+    );
+
+    expect(await jsonBody(modified)).toMatchObject({ interact: { redirect: expect.any(String) } });
+    expect(refused).toEqual([]);
+  });
 
   it("is a check that can fail: a write that names a column the store lacks is recorded", async () => {
     const { store, refused } = strictStore(false);

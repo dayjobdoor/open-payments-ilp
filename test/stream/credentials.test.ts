@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { isValidIlpAddress } from "../../src/ilp";
 import {
   buildStreamPrepare,
+  createStreamReply,
   decodeStreamPaymentTag,
   generateStreamCredentials,
   type StreamCredentialOptions,
@@ -148,7 +149,6 @@ describe("SPSP credentials", () => {
 
 describe("their credentials against our receiver", () => {
   it("are recognised: a packet built with their shared secret is accepted by createStreamReply", async () => {
-    const { buildStreamPrepare, createStreamReply } = await import("../../src/stream");
     const theirs = theirServer.generateCredentials();
 
     const prepare = await Effect.runPromise(

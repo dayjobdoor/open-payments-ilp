@@ -1,9 +1,9 @@
 /** What the consent page may read about an interaction (`getInteraction`): only for the id and nonce of a live one. */
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
-import { SEED, createServerHarness, seedGrant } from "./support";
+import { SEED, createServerHarness, seedGrant, type ServerHarness } from "./support";
 
-const details = (h: Awaited<ReturnType<typeof createServerHarness>>, nonce: string = SEED.nonce) =>
+const details = (h: ServerHarness, nonce: string = SEED.nonce) =>
   Effect.runPromise(Effect.result(h.server.getInteraction({ interactId: SEED.interactId, nonce })));
 
 describe("getInteraction", () => {

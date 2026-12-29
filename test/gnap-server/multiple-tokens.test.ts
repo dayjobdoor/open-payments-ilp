@@ -3,7 +3,6 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  IDP_SECRET,
   WALLET,
   approve,
   continueWith,
@@ -18,6 +17,7 @@ import {
   startGrant,
   withToken,
   type ServerHarness,
+  idpDetails,
 } from "./support";
 
 const quote = { type: "quote", actions: ["create", "read"] };
@@ -130,11 +130,7 @@ describe("multiple access tokens (RFC 9635 §2.1.2, §3.2.2)", () => {
       ],
     });
 
-    const details = await h.call(
-      new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}`, {
-        headers: { "x-idp-secret": IDP_SECRET },
-      }),
-    );
+    const details = await idpDetails(h, pending);
 
     expect((await jsonBody<{ access: unknown[] }>(details)).access).toEqual([outgoing, incoming]);
 

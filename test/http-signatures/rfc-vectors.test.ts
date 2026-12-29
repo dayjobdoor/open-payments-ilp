@@ -199,4 +199,13 @@ describe("RFC 9530 Content-Digest vectors", () => {
 
     expect(error.reason).toBe("unsupported");
   });
+
+  it.each(["sha-256=?1", 'sha-256=("x")', "sha-256"])(
+    "refuses a digest that is not a byte sequence (%s)",
+    async (header) => {
+      expect(await Effect.runPromise(Effect.flip(verifyContentDigest(header, bytes)))).toMatchObject({
+        reason: "malformed",
+      });
+    },
+  );
 });

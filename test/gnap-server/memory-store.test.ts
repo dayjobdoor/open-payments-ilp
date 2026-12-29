@@ -6,8 +6,8 @@ import { storeContract } from "../../src/gnap/server/testing/index";
 storeContract({ describe, it }, "memoryGnapStore", () => memoryGnapStore());
 
 describe("memoryGnapStore", () => {
-  it("declares the two optional capabilities, since it keeps its records as they are", () => {
-    expect(memoryGnapStore()).toMatchObject({ extendedRecords: true, interactionBinding: true });
+  it("declares the optional capabilities, since it keeps its records as they are", () => {
+    expect(memoryGnapStore()).toMatchObject({ extendedRecords: true, interactionBinding: true, clientDisplay: true });
   });
 
   it("keeps every live claim when it drops the expired ones, and frees a key whose claim expired", async () => {

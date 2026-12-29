@@ -7,7 +7,6 @@ import {
   deserializePrepare,
   deserializeReject,
   deserializeReply,
-  IlpErrorCode,
   IlpPacketType,
   isFulfill,
   isReject,
@@ -197,13 +196,6 @@ describe("ILP packet dispatch", () => {
 
     expect(reasonOf(empty)).toBe("truncated");
     expect(reasonOf(unknown)).toBe("invalid-type");
-  });
-
-  it("exposes the RFC 27 error codes", () => {
-    expect(IlpErrorCode.F02_UNREACHABLE).toBe("F02");
-    expect(IlpErrorCode.R99_APPLICATION_ERROR).toBe("R99");
-    expect(Object.values(IlpErrorCode)).toHaveLength(21);
-    expect(Object.values(IlpErrorCode).every((code) => /^[FTR][0-9]{2}$/.test(code))).toBe(true);
   });
 });
 

@@ -50,7 +50,7 @@ describe("base64url", () => {
     expect(decodeBase64Url("")).toEqual(new Uint8Array());
   });
 
-  it("lenient decoding gives one byte string several spellings: QQ, QR and QW all decode to [65]", () => {
+  it("lenient decoding gives one byte string several spellings: QQ, QR, QW and QX all decode to [65]", () => {
     for (const text of ["QQ", "QR", "QW", "QX"]) expect(decodeBase64Url(text)).toEqual(Uint8Array.of(65));
   });
 });

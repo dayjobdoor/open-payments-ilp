@@ -134,6 +134,48 @@ describe("fixed integers", () => {
   });
 });
 
+describe("OER numbers across their width boundaries", () => {
+  it.each([
+    0n,
+    0xffn,
+    0x100n,
+    0xffffn,
+    0x1_0000n,
+    0xff_ffffn,
+    0x100_0000n,
+    0xffff_ffffn,
+    0x1_0000_0000n,
+    0xff_ffff_ffffn,
+    0xffff_ffff_ffffn,
+    0x1_0000_0000_0000n,
+    2n ** 53n - 1n,
+    2n ** 53n,
+    2n ** 53n + 1n,
+    0xff_ffff_ffff_ffffn,
+    0x100_0000_0000_0000n,
+    (1n << 64n) - 1n,
+  ])("VarUInt and UInt64 round-trip %s with the minimal VarUInt width", (value) => {
+    const varUInt = Result.getOrThrow(writeOer((w) => w.writeVarUInt(value)));
+    const width = Math.max(1, Math.ceil(value.toString(2).length / 8));
+
+    expect(varUInt).toHaveLength(1 + width);
+    expect(varUInt[0]).toBe(width);
+    expect(Result.getOrThrow(readOer(varUInt, (r) => r.readVarUInt()))).toBe(value);
+
+    const fixed = Result.getOrThrow(writeOer((w) => w.writeUInt64(value)));
+
+    expect(Buffer.from(fixed).readBigUInt64BE()).toBe(value);
+    expect(Result.getOrThrow(readOer(fixed, (r) => r.readUInt64()))).toBe(value);
+  });
+
+  it.each([0, 1, 255, 256, 65_535, 65_536, 0xff_ffff, 0x100_0000, 0xffff_ffff])("UInt32 round-trips %i", (value) => {
+    const encoded = Result.getOrThrow(writeOer((w) => w.writeUInt32(value)));
+
+    expect(Buffer.from(encoded).readUInt32BE()).toBe(value);
+    expect(Result.getOrThrow(readOer(encoded, (r) => r.readUInt32()))).toBe(value);
+  });
+});
+
 describe("OerReader.readOctets", () => {
   it("reads exactly the requested number of octets and advances", () => {
     const result = readOer(Uint8Array.of(1, 2, 3, 4), (r) => ({
@@ -295,6 +337,51 @@ describe("ILP timestamp (YYYYMMDDhhmmssfff)", () => {
   });
 });
 
+describe("ILP timestamp calendar rules", () => {
+  const read = (text: string) => readOer(Buffer.from(text, "ascii"), (r) => r.readTimestamp());
+
+  it.each([
+    ["a leap day in a year divisible by 4", "20240229235959999"],
+    ["a leap day in a year divisible by 400", "20000229000000000"],
+    ["the last day of January", "20260131000000000"],
+    ["a leap day in year 0000, which is divisible by 400", "00000229000000000"],
+    ["the largest year", "99991231235959999"],
+  ])("accepts %s", (_name, text) => {
+    expect(Result.isSuccess(read(text))).toBe(true);
+    expect(
+      Buffer.from(Result.getOrThrow(writeOer((w) => w.writeTimestamp(Result.getOrThrow(read(text)))))).toString(),
+    ).toBe(text);
+  });
+
+  it.each([
+    ["Feb 29 in a common year", "20230229000000000"],
+    ["Feb 29 in a year divisible by 100 but not 400", "19000229000000000"],
+    ["April 31", "20260431000000000"],
+    ["day 00", "20260100000000000"],
+    ["month 00", "20260001000000000"],
+    ["a non-digit in the milliseconds", "2026101113050900a"],
+    ["a byte just below the digits", "2026101113050900/"],
+    ["a byte just above the digits", "2026101113050900:"],
+    ["a non-ASCII byte", "2026101113050900\u00e9"],
+  ])("rejects %s", (_name, text) => {
+    expect(reasonOf(read(text))).toBe("invalid-timestamp");
+  });
+
+  it("is exact over every day of a leap year and its neighbours", () => {
+    for (const year of [1999, 2000, 2023, 2024, 2100]) {
+      for (let month = 1; month <= 12; month++) {
+        const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+        const at = (day: number) =>
+          `${String(year).padStart(4, "0")}${String(month).padStart(2, "0")}${String(day).padStart(2, "0")}000000000`;
+
+        expect(reasonOf(read(at(days)))).toBe("success");
+        expect(reasonOf(read(at(days + 1)))).toBe("invalid-timestamp");
+      }
+    }
+  });
+});
+
 describe("nested VarOctetStrings", () => {
   const payload = (length: number): Uint8Array => Uint8Array.from({ length }, (_, i) => (i * 7) & 0xff);
 
@@ -387,92 +474,5 @@ describe("nested VarOctetStrings", () => {
     const result = writeOer((w) => w.writeNested((inner) => inner.writeUInt8(256)));
 
     expect(Result.isFailure(result) && result.failure.reason).toBe("out-of-range");
-  });
-});
-
-describe("OER numbers across their width boundaries", () => {
-  it.each([
-    0n,
-    0xffn,
-    0x100n,
-    0xffffn,
-    0x1_0000n,
-    0xff_ffffn,
-    0x100_0000n,
-    0xffff_ffffn,
-    0x1_0000_0000n,
-    0xff_ffff_ffffn,
-    0xffff_ffff_ffffn,
-    0x1_0000_0000_0000n,
-    2n ** 53n - 1n,
-    2n ** 53n,
-    2n ** 53n + 1n,
-    0xff_ffff_ffff_ffffn,
-    0x100_0000_0000_0000n,
-    (1n << 64n) - 1n,
-  ])("VarUInt and UInt64 round-trip %s with the minimal VarUInt width", (value) => {
-    const varUInt = Result.getOrThrow(writeOer((w) => w.writeVarUInt(value)));
-    const width = Math.max(1, Math.ceil(value.toString(2).length / 8));
-
-    expect(varUInt).toHaveLength(1 + width);
-    expect(varUInt[0]).toBe(width);
-    expect(Result.getOrThrow(readOer(varUInt, (r) => r.readVarUInt()))).toBe(value);
-
-    const fixed = Result.getOrThrow(writeOer((w) => w.writeUInt64(value)));
-
-    expect(Buffer.from(fixed).readBigUInt64BE()).toBe(value);
-    expect(Result.getOrThrow(readOer(fixed, (r) => r.readUInt64()))).toBe(value);
-  });
-
-  it.each([0, 1, 255, 256, 65_535, 65_536, 0xff_ffff, 0x100_0000, 0xffff_ffff])("UInt32 round-trips %i", (value) => {
-    const encoded = Result.getOrThrow(writeOer((w) => w.writeUInt32(value)));
-
-    expect(Buffer.from(encoded).readUInt32BE()).toBe(value);
-    expect(Result.getOrThrow(readOer(encoded, (r) => r.readUInt32()))).toBe(value);
-  });
-});
-
-describe("ILP timestamp calendar rules", () => {
-  const read = (text: string) => readOer(Buffer.from(text, "ascii"), (r) => r.readTimestamp());
-
-  it.each([
-    ["a leap day in a year divisible by 4", "20240229235959999"],
-    ["a leap day in a year divisible by 400", "20000229000000000"],
-    ["the last day of January", "20260131000000000"],
-    ["a leap day in year 0000, which is divisible by 400", "00000229000000000"],
-    ["the largest year", "99991231235959999"],
-  ])("accepts %s", (_name, text) => {
-    expect(Result.isSuccess(read(text))).toBe(true);
-    expect(
-      Buffer.from(Result.getOrThrow(writeOer((w) => w.writeTimestamp(Result.getOrThrow(read(text)))))).toString(),
-    ).toBe(text);
-  });
-
-  it.each([
-    ["Feb 29 in a common year", "20230229000000000"],
-    ["Feb 29 in a year divisible by 100 but not 400", "19000229000000000"],
-    ["April 31", "20260431000000000"],
-    ["day 00", "20260100000000000"],
-    ["month 00", "20260001000000000"],
-    ["a non-digit in the milliseconds", "2026101113050900a"],
-    ["a byte just below the digits", "2026101113050900/"],
-    ["a byte just above the digits", "2026101113050900:"],
-    ["a non-ASCII byte", "2026101113050900\u00e9"],
-  ])("rejects %s", (_name, text) => {
-    expect(reasonOf(read(text))).toBe("invalid-timestamp");
-  });
-
-  it("is exact over every day of a leap year and its neighbours", () => {
-    for (const year of [1999, 2000, 2023, 2024, 2100]) {
-      for (let month = 1; month <= 12; month++) {
-        const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
-
-        const at = (day: number) =>
-          `${String(year).padStart(4, "0")}${String(month).padStart(2, "0")}${String(day).padStart(2, "0")}000000000`;
-
-        expect(reasonOf(read(at(days)))).toBe("success");
-        expect(reasonOf(read(at(days + 1)))).toBe("invalid-timestamp");
-      }
-    }
   });
 });

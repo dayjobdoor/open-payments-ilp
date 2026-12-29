@@ -5,9 +5,9 @@ import {
   serializeInnerList,
   serializeItem,
   type SfBareItem,
+  type SfInnerList,
   type SfParams,
 } from "../../src/http-signatures";
-import type { SfInnerList } from "../../src/http-signatures";
 import { reasonOf } from "../support/result";
 
 describe("parseDictionary", () => {
@@ -87,9 +87,6 @@ const decimal = (value: number) => item({ type: "decimal", value });
 
 const serialized = (result: ReturnType<typeof item>): string => Result.getOrThrow(result);
 
-const failureReason = (result: ReturnType<typeof item>): string | undefined =>
-  Result.isFailure(result) ? result.failure.reason : undefined;
-
 describe("serializeItem", () => {
   it.each([
     [0, "0.0"],
@@ -132,7 +129,7 @@ describe("serializeItem", () => {
     ["a value that rounds up into 13 integer digits", 999_999_999_999.9996],
     ["1e21", 1e21],
   ])("refuses the decimal %s", (_name, value) => {
-    expect(failureReason(decimal(value))).toBe("malformed");
+    expect(reasonOf(decimal(value))).toBe("malformed");
   });
 
   it("serialises integers up to 15 digits and refuses the rest", () => {
@@ -141,7 +138,7 @@ describe("serializeItem", () => {
     expect(serialized(item({ type: "integer", value: -0 }))).toBe("0");
 
     for (const value of [1e15, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2 ** 53]) {
-      expect(failureReason(item({ type: "integer", value }))).toBe("malformed");
+      expect(reasonOf(item({ type: "integer", value }))).toBe("malformed");
     }
   });
 
@@ -156,7 +153,7 @@ describe("serializeItem", () => {
   });
 
   it.each(["", "1abc", "has space", '"quoted"', "é", ":x"])("refuses the token %j", (value) => {
-    expect(failureReason(item({ type: "token", value }))).toBe("malformed");
+    expect(reasonOf(item({ type: "token", value }))).toBe("malformed");
   });
 
   it("serialises parameters in order, leaving out the value of a true boolean", () => {
@@ -178,13 +175,13 @@ describe("serializeItem", () => {
       ["created", { type: "integer", value: 2 }],
     ];
 
-    expect(failureReason(item({ type: "integer", value: 1 }, twice))).toBe("malformed");
+    expect(reasonOf(item({ type: "integer", value: 1 }, twice))).toBe("malformed");
     expect(reasonOf(serializeInnerList({ items: [], params: twice }))).toBe("malformed");
   });
 
   it("refuses an invalid parameter key", () => {
     for (const key of ["", "Upper", "1a", "a b"]) {
-      expect(failureReason(item({ type: "integer", value: 1 }, [[key, { type: "boolean", value: true }]]))).toBe(
+      expect(reasonOf(item({ type: "integer", value: 1 }, [[key, { type: "boolean", value: true }]]))).toBe(
         "malformed",
       );
     }

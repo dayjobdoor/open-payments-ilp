@@ -1,5 +1,5 @@
 /**
- * What the adapter adds to the core: the two-table schema, the Better Auth session as the consent principal, the
+ * What the adapter adds to the core: the schema, the Better Auth session as the consent principal, the
  * rate limits and `auth.api.gnapIntrospect`. The protocol itself is the core's (see test/gnap-server).
  */
 import { createAuthClient } from "better-auth/client";

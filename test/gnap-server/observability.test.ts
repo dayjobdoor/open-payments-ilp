@@ -21,6 +21,8 @@ import {
   seedGrant,
   startGrant,
   walletFetch,
+  legacyStore,
+  type ServerHarness,
 } from "./support";
 
 type OnError = NonNullable<GnapServerConfig["onError"]>;
@@ -43,7 +45,7 @@ const brokenStore = () => ({
   createGrant: () => Effect.die(new Error("database is down: INSERT … VALUES ('secret-param')")),
 });
 
-const signedGrantRequest = async (h: Awaited<ReturnType<typeof createServerHarness>>) =>
+const signedGrantRequest = async (h: ServerHarness) =>
   Effect.runPromise(
     signRequest(new Request(h.baseUrl, json("POST", grantBody([incoming]))), h.clientKey.signingKey, {
       created: h.clock.now(),
@@ -68,8 +70,7 @@ describe("onError", () => {
 
   it("is not told about a 501: a client asking for what the store cannot do is no failure of the host", async () => {
     const { causes, onError } = recorder();
-    const { extendedRecords: _, ...store } = memoryGnapStore();
-    const h = await createServerHarness({ unvalidated: true, store, onError });
+    const h = await createServerHarness({ unvalidated: true, store: legacyStore(), onError });
     const several = { access_token: [{ access: [incoming], label: "a" }] };
     const response = await h.signedCall(h.baseUrl, json("POST", { ...grantBody([incoming]), ...several }));
 

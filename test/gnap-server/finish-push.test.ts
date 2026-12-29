@@ -20,6 +20,7 @@ import {
   unboundStore,
   type HarnessOptions,
   type ServerHarness,
+  type Pending,
 } from "./support";
 
 const PUSH_URI = "https://client.test/push/554321";
@@ -51,11 +52,7 @@ const pushingClient = (
 };
 
 /** The grant is decided by the owner and the browser comes back to `/finish`: returns that last response. */
-const decideAndFinish = async (
-  h: ServerHarness,
-  pending: Awaited<ReturnType<typeof startGrant>>,
-  choice = "accept",
-) => {
+const decideAndFinish = async (h: ServerHarness, pending: Pending, choice = "accept") => {
   const { cookie } = await browserStart(h, pending);
 
   expect((await idp(h, pending, choice)).status).toBe(202);

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Tracer from "effect/Tracer";
 
-export interface RecordedSpan {
+interface RecordedSpan {
   readonly name: string;
   readonly kind: Tracer.SpanKind;
   readonly attributes: ReadonlyMap<string, unknown>;

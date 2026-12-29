@@ -101,22 +101,6 @@ export interface HarnessOptions extends Partial<GnapServerConfig> {
   readonly walletDocument?: () => Response | Promise<Response>;
 }
 
-/** The in-memory store of a deployment that does not persist the browser binding (Rafiki's weaker interaction check). */
-export const unboundStore = (): GnapStore => {
-  const store = memoryGnapStore();
-
-  return {
-    extendedRecords: true,
-    createGrant: store.createGrant,
-    findGrant: store.findGrant,
-    updateGrant: store.updateGrant,
-    createToken: store.createToken,
-    findTokenWithGrant: store.findTokenWithGrant,
-    revokeTokens: store.revokeTokens,
-    claimNonce: store.claimNonce,
-  };
-};
-
 /** A store as the ones written before the optional record fields: the same behaviour, without `extendedRecords`. */
 export const legacyStore = (): GnapStore => {
   const store = memoryGnapStore();
@@ -131,6 +115,9 @@ export const legacyStore = (): GnapStore => {
     claimNonce: store.claimNonce,
   };
 };
+
+/** The in-memory store of a deployment that does not persist the browser binding (Rafiki's weaker interaction check). */
+export const unboundStore = (): GnapStore => ({ ...legacyStore(), extendedRecords: true });
 
 /**
  * The server on an in-memory store with a controllable clock, the wallet's JWKS served from memory, and every
@@ -270,6 +257,21 @@ export const startGrant = async (
     continueToken: pending.continue.access_token.value,
   };
 };
+
+/** The id a store finds a grant by as `continueId`, from the continuation URI (`…/continue/{continueId}`). */
+export const continueIdOf = (uri: string): string => new URL(uri).pathname.split("/").at(-1) ?? "";
+
+/** What the identity provider reads about an interaction (`GET /grant/:id/:nonce`). */
+export const idpDetails = (
+  h: ServerHarness,
+  pending: Pick<Pending, "interactId" | "nonce">,
+  secret: string | null = IDP_SECRET,
+) =>
+  h.call(
+    new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}`, {
+      headers: secret === null ? {} : { "x-idp-secret": secret },
+    }),
+  );
 
 /** `x-idp-secret` back channel call. */
 export const idp = (

@@ -571,14 +571,28 @@ describe("a grant continuation whose answer is lost", () => {
     );
     const back = await network.consent(redirect);
 
+    let lost = "";
+
     const lossy = network.clientWith(async (request) => {
       const response = await network.fetch(request);
 
-      return request.method === "POST" && request.url === pending.continueUri ? answer() : response;
+      if (request.method !== "POST" || request.url !== pending.continueUri) return response;
+      lost = (await response.json()).access_token.value;
+
+      return answer();
     });
 
     expect((await fail(finishPayment(lossy, { pending, ...back }))).reason).toBe(reason);
     expect(network.requests.filter((sent) => sent === `DELETE ${pending.continueUri}`)).toHaveLength(cancelled);
     expect(network.outgoing.size).toBe(0);
+
+    // The token of the lost answer: dead when the grant was cancelled.
+    const spent = await Effect.runPromise(
+      Effect.result(network.client.outgoingPayment.getGrantSpentAmounts({ url: RS, accessToken: lost })),
+    );
+
+    expect(spent).toMatchObject(
+      cancelled === 1 ? { _tag: "Failure", failure: { reason: "http", status: 401 } } : { _tag: "Success" },
+    );
   });
 });

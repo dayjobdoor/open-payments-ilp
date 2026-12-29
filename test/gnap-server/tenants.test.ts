@@ -26,6 +26,7 @@ import {
   startGrant,
   type Pending,
   type ServerHarness,
+  continueWith,
 } from "./support";
 
 const TENANTS = new Map<string, TenantConfig>([
@@ -230,11 +231,7 @@ describe("multi-tenant interaction", () => {
     const back = new URL((await browserFinish(h, pending, cookie)).headers.get("location") ?? "");
     h.clock.advance(6);
 
-    const continued = await h.signedCall(pending.continueUri, {
-      method: "POST",
-      body: JSON.stringify({ interact_ref: back.searchParams.get("interact_ref") }),
-      headers: { authorization: `GNAP ${pending.continueToken}`, "content-type": "application/json" },
-    });
+    const continued = await continueWith(h, pending, { interact_ref: back.searchParams.get("interact_ref") });
 
     expect(pending.continueUri.startsWith(`${h.baseUrl}/continue/`)).toBe(true);
     expect(await jsonBody(continued)).toMatchObject({

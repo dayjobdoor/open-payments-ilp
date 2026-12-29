@@ -13,7 +13,6 @@ import {
   createServerHarness,
   errorOf,
   grantBody,
-  IDP_SECRET,
   idp,
   incoming,
   interact,
@@ -22,6 +21,8 @@ import {
   outgoing,
   startGrant,
   withToken,
+  continueIdOf,
+  idpDetails,
 } from "./support";
 
 describe("interactive flow with the identity provider back channel", () => {
@@ -36,11 +37,7 @@ describe("interactive flow with the identity provider back channel", () => {
     expect(consent.searchParams.get("interactId")).toBe(pending.interactId);
     expect(consent.searchParams.get("nonce")).toBe(pending.nonce);
 
-    const details = await h.call(
-      new Request(`${BASE_URL}/grant/${pending.interactId}/${pending.nonce}`, {
-        headers: { "x-idp-secret": IDP_SECRET },
-      }),
-    );
+    const details = await idpDetails(h, pending);
 
     expect(await jsonBody(details)).toEqual({
       grantId: expect.any(String),
@@ -245,7 +242,7 @@ describe("interactive flow with the identity provider back channel", () => {
       continue: { access_token: { value: string }; uri: string };
     }>(response);
 
-    const grant = await Effect.runPromise(h.store.findGrant("continueId", body.continue.uri.split("/").at(-1) ?? ""));
+    const grant = await Effect.runPromise(h.store.findGrant("continueId", continueIdOf(body.continue.uri)));
 
     const stored = await Effect.runPromise(
       h.store.findTokenWithGrant("valueHash", await Effect.runPromise(hashToken(body.access_token.value))),

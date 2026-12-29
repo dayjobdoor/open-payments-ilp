@@ -298,10 +298,6 @@ describe("validateOutgoingPaymentAmounts without a matching access item", () => 
   });
 });
 
-const allowed = "https://merchant.example/op/shop/w1/incoming-payments/INVOICE-1";
-
-const access = [{ type: "outgoing-payment", actions: ["create"], identifier: "x", limits: { receiver: allowed } }];
-
 describe("validateOutgoingPaymentReceiver", () => {
   it("returns false when matched access is empty", () => {
     expect(validateOutgoingPaymentReceiver([], "https://receiver.example/incoming")).toBe(false);
@@ -390,9 +386,15 @@ describe("validateOutgoingPaymentReceiver", () => {
   });
 
   describe("canonical form", () => {
+    const allowed = "https://merchant.example/op/shop/w1/incoming-payments/INVOICE-1";
+
+    const limitedToInvoice = [
+      { type: "outgoing-payment", actions: ["create"], identifier: "x", limits: { receiver: allowed } },
+    ];
+
     it("accepts the exact URL and a child path", () => {
-      expect(validateOutgoingPaymentReceiver(access, allowed)).toBe(true);
-      expect(validateOutgoingPaymentReceiver(access, `${allowed}/child`)).toBe(true);
+      expect(validateOutgoingPaymentReceiver(limitedToInvoice, allowed)).toBe(true);
+      expect(validateOutgoingPaymentReceiver(limitedToInvoice, `${allowed}/child`)).toBe(true);
     });
 
     it.each([
@@ -409,7 +411,7 @@ describe("validateOutgoingPaymentReceiver", () => {
       ["backslash", `${allowed}\\..\\ATTACKER-IP`],
       ["not a URL", "not a url"],
     ])("rejects %s", (_name, receiver) => {
-      expect(validateOutgoingPaymentReceiver(access, receiver)).toBe(false);
+      expect(validateOutgoingPaymentReceiver(limitedToInvoice, receiver)).toBe(false);
     });
   });
 

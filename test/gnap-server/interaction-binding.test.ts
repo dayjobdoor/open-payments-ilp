@@ -159,7 +159,7 @@ describe("interaction binding", () => {
     // The victim opens the consent URL (id and nonce are in it) in another browser and approves there.
     const victimDecision = await decide(h, pending);
 
-    expect(victimDecision._tag).toBe("Failure");
+    expect(victimDecision).toMatchObject({ _tag: "Failure", failure: { status: 403, code: "request_denied" } });
 
     // Nothing was approved by the victim, so the attacker has nothing to collect.
     const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
@@ -176,7 +176,10 @@ describe("interaction binding", () => {
     const start = await browserStart(h, pending);
     const binding = bindingOf(start.cookie, pending.interactId);
 
-    expect((await decide(h, pending, "wrong-secret"))._tag).toBe("Failure");
+    expect(await decide(h, pending, "wrong-secret")).toMatchObject({
+      _tag: "Failure",
+      failure: { status: 403, code: "request_denied" },
+    });
     expect((await decide(h, pending, binding))._tag).toBe("Success");
     expect((await browserFinish(h, pending, start.cookie)).status).toBe(302);
   });
@@ -205,7 +208,7 @@ describe("interaction binding", () => {
     const stored = await Effect.runPromise(h.store.findGrant("interactId", pending.interactId));
 
     expect(bindingOf(attacker?.cookie ?? "", pending.interactId)).toEqual(expect.any(String));
-    expect(decision._tag).toBe("Failure");
+    expect(decision).toMatchObject({ _tag: "Failure", failure: { status: 403, code: "request_denied" } });
     expect(stored).toMatchObject({ state: "PENDING", userId: null });
 
     // Nothing was approved, so the browser that bound it is sent back without an `interact_ref`.
@@ -229,7 +232,10 @@ describe("interaction binding", () => {
     const pending = await startGrant(h);
     const start = await browserStart(h, pending);
 
-    expect((await decide(h, pending, "wrong-secret"))._tag).toBe("Failure");
+    expect(await decide(h, pending, "wrong-secret")).toMatchObject({
+      _tag: "Failure",
+      failure: { status: 403, code: "request_denied" },
+    });
     expect(asked).toEqual([]);
     expect((await decide(h, pending, bindingOf(start.cookie, pending.interactId)))._tag).toBe("Success");
     expect(asked).toEqual(["victim"]);

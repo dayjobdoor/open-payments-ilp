@@ -13,7 +13,7 @@ import { cookiesOf } from "../support/cookies";
 import { FINISH_URI, interactionOf, KEY_ID, WALLET, type ClientKey } from "./support";
 
 /** What the flows need from the server under test. */
-export interface ReferenceTarget {
+interface ReferenceTarget {
   /** The grant endpoint, e.g. `http://127.0.0.1:1234/gnap`. */
   readonly authServer: string;
   /** Where grant requests are POSTed when that is not `authServer` (multi-tenant: `authServer/{tenantId}`). */

@@ -51,6 +51,8 @@ import {
   type HarnessOptions,
   type Pending,
   type ServerHarness,
+  continueIdOf,
+  idpDetails,
 } from "./support";
 
 interface ExpectedError {
@@ -171,7 +173,7 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
           : async (response, h) => {
               const access = build(listAll);
               const body = await jsonBody<{ continue: { access_token: { value: string }; uri: string } }>(response);
-              const continueId = body.continue.uri.split("/").at(-1) ?? "";
+              const continueId = continueIdOf(body.continue.uri);
               const stored = await Effect.runPromise(h.store.findGrant("continueId", continueId));
 
               expect(response.status).toBe(200);
@@ -205,9 +207,7 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
       expected: async (response, h) => {
         const body = await jsonBody<{ continue: { uri: string } }>(response);
 
-        const stored = await Effect.runPromise(
-          h.store.findGrant("continueId", body.continue.uri.split("/").at(-1) ?? ""),
-        );
+        const stored = await Effect.runPromise(h.store.findGrant("continueId", continueIdOf(body.continue.uri)));
 
         expect(response.status).toBe(200);
         expect(stored?.client).toBeNull();
@@ -352,9 +352,7 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
       expected: async (response, h) => {
         const body = await jsonBody<{ continue: { uri: string } }>(response);
 
-        const stored = await Effect.runPromise(
-          h.store.findGrant("continueId", body.continue.uri.split("/").at(-1) ?? ""),
-        );
+        const stored = await Effect.runPromise(h.store.findGrant("continueId", continueIdOf(body.continue.uri)));
 
         expect(response.status).toBe(200);
         expect(stored).toMatchObject({ client: WALLET, jwk: null });
@@ -400,9 +398,7 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
           response,
         );
 
-        const stored = await Effect.runPromise(
-          h.store.findGrant("continueId", body.continue.uri.split("/").at(-1) ?? ""),
-        );
+        const stored = await Effect.runPromise(h.store.findGrant("continueId", continueIdOf(body.continue.uri)));
 
         expect(response.status).toBe(200);
         expect(body.continue.wait).toBe(5);
@@ -666,19 +662,7 @@ describe("grant routes — continue (grant/routes.test.ts › /continue)", () =>
       name: "DELETE revokes an issued grant and its tokens",
       act: async (h) => {
         const s = await seedGrant(h, { state: "FINALIZED" });
-        const value = "issued-token";
-
-        await Effect.runPromise(
-          h.store.createToken({
-            id: crypto.randomUUID(),
-            grantId: s.grant.id,
-            valueHash: await Effect.runPromise(hashToken(value)),
-            managementId: "m1",
-            expiresAt: h.clock.now().getTime() + 600_000,
-            revokedAt: null,
-            createdAt: h.clock.now().getTime(),
-          }),
-        );
+        const { value } = await seedToken(h, s.grant);
 
         const response = await continueRequest(h, s.continueUri, { method: "DELETE", token: s.continueToken });
 
@@ -829,16 +813,9 @@ describe("grant routes — continue (grant/routes.test.ts › /continue)", () =>
   ]);
 });
 
-const outgoingItem: AccessItem = {
-  type: "outgoing-payment",
-  actions: ["create", "read"],
-  identifier: WALLET,
-  limits: { debitAmount: { value: "1000", assetCode: "USD", assetScale: 2 } },
-};
-
 describe("token routes (accessToken/routes.test.ts)", () => {
   const issued = async (h: ServerHarness, grant: Partial<GrantRecord> = {}, token: Partial<TokenRecord> = {}) => {
-    const s = await seedGrant(h, { state: "FINALIZED", access: [outgoingItem], ...grant });
+    const s = await seedGrant(h, { state: "FINALIZED", access: [outgoing], ...grant });
 
     return { ...s, token: await seedToken(h, s.grant, token) };
   };
@@ -891,9 +868,9 @@ describe("token routes (accessToken/routes.test.ts)", () => {
         mirrors: "accessToken/routes.test.ts › Introspect › Successfully introspects token with correct access",
         name: "requested access that the grant covers",
         options: allowIntrospection,
-        act: async (h) => introspectCall(h, { access_token: (await issued(h)).token.value, access: [outgoingItem] }),
+        act: async (h) => introspectCall(h, { access_token: (await issued(h)).token.value, access: [outgoing] }),
         expected: async (response) =>
-          expect(await jsonBody(response)).toMatchObject({ active: true, access: [outgoingItem] }),
+          expect(await jsonBody(response)).toMatchObject({ active: true, access: [outgoing] }),
       },
       {
         mirrors: "accessToken/routes.test.ts › Introspect › Successfully introspects token with partial access",
@@ -902,10 +879,10 @@ describe("token routes (accessToken/routes.test.ts)", () => {
         act: async (h) =>
           introspectCall(h, {
             access_token: (await issued(h)).token.value,
-            access: [{ ...outgoingItem, actions: ["read"] }],
+            access: [{ ...outgoing, actions: ["read"] }],
           }),
         expected: async (response) =>
-          expect(await jsonBody(response)).toMatchObject({ active: true, access: [outgoingItem] }),
+          expect(await jsonBody(response)).toMatchObject({ active: true, access: [outgoing] }),
       },
       {
         mirrors:
@@ -913,7 +890,7 @@ describe("token routes (accessToken/routes.test.ts)", () => {
         name: "only the requested item of several",
         options: allowIntrospection,
         act: async (h) => {
-          const { token } = await issued(h, { access: [outgoingItem, { type: "quote", actions: ["create", "read"] }] });
+          const { token } = await issued(h, { access: [outgoing, { type: "quote", actions: ["create", "read"] }] });
 
           return introspectCall(h, {
             access_token: token.value,
@@ -1094,7 +1071,7 @@ describe("token routes (accessToken/routes.test.ts)", () => {
             access_token: {
               value: expect.any(String),
               manage: expect.stringMatching(`^${BASE_URL}/token/`),
-              access: [outgoingItem],
+              access: [outgoing],
               expires_in: 600,
             },
           });
@@ -1123,12 +1100,11 @@ describe("token routes (accessToken/routes.test.ts)", () => {
           const rotate = () => h.signedCall(token.manage, withToken({ method: "POST" }, token.value));
           const responses = await Promise.all([rotate(), rotate()]);
 
-          // The loser either lost the claim (404 invalid_rotation) or was already refused (401).
           const losers = await Promise.all(responses.filter((r) => r.status !== 200).map(errorOf));
 
           expect(responses.filter((r) => r.status === 200)).toHaveLength(1);
-          expect(losers).toHaveLength(1);
-          expect(losers[0]?.code === "invalid_rotation" || losers[0]?.code === "invalid_client").toBe(true);
+          // The loser lost the claim of the old token.
+          expect(losers).toMatchObject([{ status: 404, code: "invalid_rotation" }]);
 
           return responses.find((r) => r.status === 200) ?? responses[0] ?? new Response(null, { status: 500 });
         },
@@ -1665,12 +1641,7 @@ describe("interaction routes", () => {
   });
 
   describe("IDP - Grant details (interaction/routes.test.ts)", () => {
-    const details = (h: ServerHarness, s: Pending, secret: string | null = IDP_SECRET) =>
-      h.call(
-        new Request(`${BASE_URL}/grant/${s.interactId}/${s.nonce}`, {
-          headers: secret === null ? {} : { "x-idp-secret": secret },
-        }),
-      );
+    const details = idpDetails;
 
     runCases([
       {

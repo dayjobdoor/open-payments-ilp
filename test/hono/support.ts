@@ -1,7 +1,12 @@
 import type { Hono } from "hono";
-import { vi } from "vite-plus/test";
+import { beforeEach, vi } from "vite-plus/test";
 import { encodeBase64 } from "../../src/internal/bytes";
 import type { ClientKey } from "../gnap-server/support";
+
+/** The middleware reads `process.env` on Node: a variable of the developer's own shell must not decide a test. */
+beforeEach(() => {
+  for (const name of Object.keys(process.env)) if (name.startsWith("GNAP_")) vi.stubEnv(name, undefined);
+});
 
 export const APP = "https://app.test";
 

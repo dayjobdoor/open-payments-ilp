@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { IncomingMoney } from "@interledger/stream-receiver";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import { verifyReceipt } from "ilp-protocol-stream/dist/src/util/receipt";
 import { describe, expect, it } from "vite-plus/test";
 import {
   fulfillmentMatchesCondition,
@@ -390,8 +391,6 @@ describe("createStreamReply decides like @interledger/stream-receiver's createRe
 
     expect(mineReply).toEqual(theirsReply);
     expect(receiptFrame).toBeDefined();
-
-    const { verifyReceipt } = await import("ilp-protocol-stream/dist/src/util/receipt");
 
     const verified = verifyReceipt(
       Buffer.from(receiptFrame?.type === "StreamReceipt" ? receiptFrame.receipt : []),

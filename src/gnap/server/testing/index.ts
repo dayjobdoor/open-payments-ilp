@@ -154,7 +154,7 @@ export function storeContract(
         equal(await run(store.findGrant("id", "g2")), jwkGrant);
       });
 
-      it("returns null for unknown values, and never matches a null interactId", async () => {
+      it("returns null for unknown values", async () => {
         const store = await makeStore();
 
         await run(store.createGrant(grant("g1", { interactId: null })));

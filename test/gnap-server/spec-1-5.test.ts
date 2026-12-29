@@ -7,7 +7,6 @@ import {
   createServerHarness,
   errorOf,
   grantBody,
-  IDP_SECRET,
   incoming,
   interact,
   interactionOf,
@@ -21,6 +20,7 @@ import {
   type HarnessOptions,
   type Pending,
   type ServerHarness,
+  idpDetails,
 } from "./support";
 
 const display = {
@@ -65,11 +65,7 @@ const shown = async (h: ServerHarness, pending: Pending) => {
   const advertised = new URL(pending.interactUrl).searchParams;
 
   const idp = await jsonBody<{ clientName?: string; clientUri?: string; clientDisplayUri?: string }>(
-    await h.call(
-      new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}`, {
-        headers: { "x-idp-secret": IDP_SECRET },
-      }),
-    ),
+    await idpDetails(h, pending),
   );
 
   return {
