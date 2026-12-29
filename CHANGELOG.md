@@ -18,6 +18,9 @@ releases may contain breaking changes.
 - `/plain/*`: a bundler now drops the functions an app does not import. Importing only `serializeIlpPrepare` from
   `/plain/ilp` takes 19 kB minified with `effect` instead of 58 kB, only `decodeStreamReceipt` from `/plain/stream` 19 kB
   instead of 51 kB (`bun build --minify`).
+- `/gnap/server`, `/better-auth`: the finish `hash` of a tenant whose id has characters a URL path keeps (`:`, `@`, `+`, ...)
+  is computed over the URL the client used. It was computed over the escaped form, so clients refused every finish. Such grants
+  that are pending during the upgrade finish with the new hash.
 - README and `SECURITY.md` state that the package has not been independently audited.
 - README: handle each webhook event once, by its `id`; a valid signature does not mean the event is new.
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.

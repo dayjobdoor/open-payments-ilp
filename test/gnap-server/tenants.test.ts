@@ -23,6 +23,7 @@ import {
   json,
   jsonBody,
   outgoing,
+  startGrant,
   type Pending,
   type ServerHarness,
 } from "./support";
@@ -31,6 +32,8 @@ const TENANTS = new Map<string, TenantConfig>([
   ["alpha", { consentUrl: "https://alpha.test/consent", idpSecret: "alpha-secret" }],
   ["beta", { consentUrl: "https://beta.test/consent", idpSecret: "beta-secret" }],
   ["bare", {}],
+  ["org:acme@eu", { consentUrl: "https://acme.test/consent", idpSecret: "acme-secret" }],
+  ["a/b c%?é", { consentUrl: "https://odd.test/consent", idpSecret: "odd-secret" }],
 ]);
 
 const tenants = (id: string): Effect.Effect<TenantConfig | null> => Effect.succeed(TENANTS.get(id) ?? null);
@@ -41,26 +44,8 @@ const requestGrant = (h: ServerHarness, tenant: string, body: unknown = grantBod
   h.signedCall(`${h.baseUrl}/${tenant}`, json("POST", body));
 
 /** A pending interactive grant of `tenant`, as the pieces the browser and the identity provider need. */
-const pendingOf = async (h: ServerHarness, tenant: string): Promise<Pending> => {
-  const response = await requestGrant(h, tenant);
-
-  expect(response.status).toBe(200);
-
-  const body = await jsonBody<{
-    interact: { redirect: string };
-    continue: { uri: string; access_token: { value: string } };
-  }>(response);
-
-  const [interactId = "", nonce = ""] = new URL(body.interact.redirect).pathname.split("/").slice(-2);
-
-  return {
-    interactUrl: body.interact.redirect,
-    interactId,
-    nonce,
-    continueUri: body.continue.uri,
-    continueToken: body.continue.access_token.value,
-  };
-};
+const pendingOf = (h: ServerHarness, tenant: string): Promise<Pending> =>
+  startGrant(h, undefined, `${h.baseUrl}/${tenant}`);
 
 describe("multi-tenant grant requests", () => {
   it("serve POST /:tenantId; POST / is not a route", async () => {
@@ -204,29 +189,37 @@ describe("multi-tenant interaction", () => {
     });
   });
 
-  it("computes the finish hash over the URL the grant was requested at, tenant segment included", async () => {
-    const h = await harness();
-    const pending = await pendingOf(h, "alpha");
-    const { cookie } = await browserStart(h, pending);
+  it.each([
+    ["alpha", "alpha-secret"],
+    // Characters a URL path keeps as they are, then ones it escapes.
+    ["org:acme@eu", "acme-secret"],
+    ["a%2Fb%20c%25%3F%C3%A9", "odd-secret"],
+  ])(
+    "computes the finish hash over the URL the grant was requested at, tenant segment %s included",
+    async (segment, secret) => {
+      const h = await harness();
+      const pending = await pendingOf(h, segment);
+      const { cookie } = await browserStart(h, pending);
 
-    expect((await idp(h, pending, "accept", "alpha-secret")).status).toBe(202);
-    const back = new URL((await browserFinish(h, pending, cookie)).headers.get("location") ?? "");
-    const interactRef = back.searchParams.get("interact_ref") ?? "";
+      expect((await idp(h, pending, "accept", secret)).status).toBe(202);
+      const back = new URL((await browserFinish(h, pending, cookie)).headers.get("location") ?? "");
+      const interactRef = back.searchParams.get("interact_ref") ?? "";
 
-    const expected = (grantEndpoint: string) =>
-      Effect.runPromise(
-        computeInteractionHash({
-          clientNonce: "client-nonce",
-          serverNonce: pending.nonce,
-          interactRef,
-          grantEndpoint,
-          encoding: "base64",
-        }),
-      );
+      const expected = (grantEndpoint: string) =>
+        Effect.runPromise(
+          computeInteractionHash({
+            clientNonce: "client-nonce",
+            serverNonce: pending.nonce,
+            interactRef,
+            grantEndpoint,
+            encoding: "base64",
+          }),
+        );
 
-    expect(back.searchParams.get("hash")).toBe(await expected(`${h.baseUrl}/alpha`));
-    expect(back.searchParams.get("hash")).not.toBe(await expected(h.baseUrl));
-  });
+      expect(back.searchParams.get("hash")).toBe(await expected(`${h.baseUrl}/${segment}`));
+      expect(back.searchParams.get("hash")).not.toBe(await expected(h.baseUrl));
+    },
+  );
 
   it("continues without a tenant segment", async () => {
     const h = await harness();
