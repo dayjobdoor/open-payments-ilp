@@ -259,6 +259,10 @@ export const validateConfig = (config: Checked): void => {
     throw httpError(500, "The GNAP cookie path must start with / and have no semicolon or control character");
   }
 
+  if (cookieDomain !== undefined && /[;\p{Cc}]/u.test(cookieDomain)) {
+    throw httpError(500, "The GNAP cookie domain must have no semicolon or control character");
+  }
+
   // RFC 6265bis §4.1.3: a `__Host-` cookie is `Secure`, has `Path=/` and no `Domain`; the browser drops it otherwise.
   if (
     cookieName !== undefined &&

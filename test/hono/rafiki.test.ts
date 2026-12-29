@@ -132,7 +132,7 @@ describe("Rafiki / Open Payments authorisation server", () => {
     const response = await h.browser.get(`${APP}/`);
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.getSetCookie().join()).toContain("gnap-auth=");
     expect(h.calls).toEqual(["POST /gnap"]);
   });

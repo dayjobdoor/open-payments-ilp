@@ -48,10 +48,17 @@ releases may contain breaking changes.
 - `/ilp`: `postPrepare` refuses a `url` that is not an absolute http(s) URL, or that has credentials, with `invalid-option`.
   It failed with `network` and a message that, on Node, quoted the whole URL, account secret included.
 - Options that could not work are refused at once: `/hono` `cookiePath` without a leading `/` (`500` at start-up; an empty
-  `GNAP_COOKIE_PATH` too), `/ildcp` `ttlMs` of 0 or less (`invalid-timestamp`), `/http-signatures` `exportPublicJwk` of a key
+  `GNAP_COOKIE_PATH` on the first request), `/ildcp` `ttlMs` of 0 or less (`invalid-timestamp`), `/http-signatures` `exportPublicJwk` of a key
   that is not Ed25519 (`malformed`; it was labelled `EdDSA`), and `/stream` `planStreamChunks` with a `maxChunks` that is not
   finite (`RangeError`; `Infinity` lifted the cap, `NaN` planned nothing).
 - `/hono`: a `500` for a configuration read from the environment is `Cache-Control: no-store`, like the other errors.
+- **Security, `/hono`:** a response that sets or deletes a session cookie is `Cache-Control: private, no-store`, whatever the handler
+  said. A page or asset marked `public` carried the rotated session, and a shared cache that stores such a response could
+  hand it to other visitors.
+- `/hono`: two navigations that poll the same pending grant at the same moment share the poll. A server that replaces the continue
+  token (Rhyza) refused the second, which started another grant and asked the user for consent again.
+- `/hono`: a `cookieDomain` with a semicolon or control character is refused at start-up. The undocumented `gnapAuthCookie` context
+  variable is gone.
 - `/hono`: a failed login deletes its cookies also when `app.onError` returns `error.getResponse()`. The next visits were
   sent back to the finished login until it expired (up to 10 minutes).
 - `/hono`: what the middleware answers itself (redirects, `202`, errors) has `Cache-Control: no-store`. A shared cache that

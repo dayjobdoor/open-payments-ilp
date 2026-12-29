@@ -7,7 +7,7 @@
  * middleware boundary does.
  *
  * ```ts
- * app.use("*", initGnapAuthMiddleware({ secret, grantEndpoint, access, client, keyId, privateKey }));
+ * app.use("*", initGnapAuthMiddleware({ secret, externalUrl, grantEndpoint, access, client, keyId, privateKey }));
  * app.use("*", gnapAuthMiddleware());
  * app.get("/", async (c) => c.text((await getGnapAuth(c))?.accessToken ?? ""));
  * ```
@@ -45,6 +45,7 @@ import {
   lostRotationRace,
   markRetry,
   pendingCookieName,
+  pollOnce,
   readPending,
   readPendingPointer,
   restoreCookies,
@@ -61,7 +62,7 @@ import {
   type PendingState,
 } from "./session";
 import { isCallbackRequest, publicRedirectUri, publicRequestUrl, statePath } from "./urls";
-import { continueGrant, GnapAuthError, pollGrant, requestGrant, type GrantResponse, type Wire } from "./wire";
+import { continueGrant, GnapAuthError, requestGrant, type GrantResponse, type Wire } from "./wire";
 
 export { GnapAuthError } from "./wire";
 
@@ -74,7 +75,6 @@ export type { GnapAuth, GnapAuthRefreshErrorHook } from "./session";
 declare module "hono" {
   interface ContextVariableMap {
     gnapAuth: GnapAuth | null;
-    gnapAuthCookie: string;
     gnapAuthRefreshErrorHook?: GnapAuthRefreshErrorHook;
   }
 }
@@ -134,7 +134,7 @@ const pollPending = async (
   let answer: GrantResponse;
 
   try {
-    answer = await pollGrant(wire, { uri: poll.cu, token: poll.ct });
+    answer = await pollOnce(c, wire, { uri: poll.cu, token: poll.ct });
   } catch (error) {
     if (!(error instanceof GnapAuthError)) throw error;
 

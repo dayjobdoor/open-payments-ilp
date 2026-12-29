@@ -33,17 +33,26 @@ const KEY_LABEL = `open-payments-ilp/hono cookie v${VERSION}`;
 
 type Protection = Pick<Resolved, "secret" | "encryptCookies">;
 
+/** The latest derived key: every cookie read or written needs it, and an app has one secret. */
+let derived: { readonly secret: string; readonly key: CryptoKey } | undefined;
+
 /** HKDF-SHA-256 of the secret: the AES key is not the secret, and no other use of the secret yields it. */
 const deriveKey = async (secret: string): Promise<CryptoKey> => {
+  if (derived?.secret === secret) return derived.key;
   const material = await crypto.subtle.importKey("raw", utf8Encode(secret), "HKDF", false, ["deriveKey"]);
 
-  return crypto.subtle.deriveKey(
+  const key = await crypto.subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: utf8Encode(KEY_LABEL), info: utf8Encode("aes-256-gcm") },
     material,
     { name: "AES-GCM", length: 256 },
     false,
     ["encrypt", "decrypt"],
   );
+
+  // Not the promise: on Workers one that belongs to a request that has ended may never settle.
+  derived = { secret, key };
+
+  return key;
 };
 
 const aad = (kind: CookieKind): Uint8Array<ArrayBuffer> => utf8Encode(`${VERSION}:${kind}`);

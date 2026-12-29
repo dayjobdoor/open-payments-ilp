@@ -14,7 +14,16 @@ import { isSecureUri } from "../internal/url";
 import { accessItem } from "../open-payments/schemas";
 import { getConfig, httpError, isHostPrefixed, nowSeconds, resolveWire, type Resolved } from "./config";
 import { openCookie, sealCookie } from "./seal";
-import { GnapAuthError, revokeCredential, rotateToken, type Credential, type IssuedToken, type Wire } from "./wire";
+import {
+  GnapAuthError,
+  pollGrant,
+  revokeCredential,
+  rotateToken,
+  type Credential,
+  type GrantResponse,
+  type IssuedToken,
+  type Wire,
+} from "./wire";
 
 /**
  * The session in the cookie. Times are epoch seconds. The cookie is encrypted unless `encryptCookies` is `false`: then
@@ -123,7 +132,7 @@ const MAX_COOKIE_BYTES = 4096;
 /** Seconds before the access token expires at which the session rotates it. */
 const ROTATION_MARGIN_SECONDS = 30;
 
-export const cookieOptions = (config: Resolved, path: string = config.cookiePath): CookieOptions => ({
+const cookieOptions = (config: Resolved, path: string = config.cookiePath): CookieOptions => ({
   path,
   httpOnly: true,
   secure: true,
@@ -159,14 +168,18 @@ const writeCookie = (c: Context, name: string, value: string, options: CookieOpt
 
 /**
  * Puts the cookies written during the request on the response, once the handler ran: a response the handler built with
- * `c.*` carries them, one it built itself (`new Response()`, `fetch()`) or got from an error does not.
+ * `c.*` carries them, one it built itself (`new Response()`, `fetch()`) or got from an error does not. No cache may
+ * store such a response, whatever the handler allows: a shared one would hand the session to every visitor.
  */
 export const restoreCookies = (c: Context): void => {
+  const lines = written.get(c);
+
+  if (lines === undefined) return;
   const carried = c.res.headers.getSetCookie();
 
-  for (const line of written.get(c)?.values() ?? []) {
-    if (!carried.includes(line)) c.header("Set-Cookie", line, { append: true });
-  }
+  for (const line of lines.values()) if (!carried.includes(line)) c.header("Set-Cookie", line, { append: true });
+
+  if (!/\bno-store\b/i.test(c.res.headers.get("Cache-Control") ?? "")) c.header("Cache-Control", "private, no-store");
 };
 
 /** `url` without its query string and fragment. */
@@ -198,9 +211,9 @@ const failUnstored = async (
 };
 
 /**
- * Stores a session: seals it into the cookie. `previous`
- * is the session a rotated `token` replaces; `continue` the grant's credential, when the response carried one. A
- * session too large for a cookie is `500`, after the `token`'s `manage` and the `continue` credential are revoked.
+ * Stores a session: seals it into the cookie. `previous` is the session a rotated `token` replaces; `continue` the
+ * grant's credential, when the response carried one. A session too large for a cookie is `500`, after the `token`'s
+ * `manage` and the `continue` credential are revoked.
  */
 export const saveSession = async (
   c: Context,
@@ -246,7 +259,6 @@ export const saveSession = async (
   }
 
   writeCookie(c, config.cookieName, cookie, { ...cookieOptions(config), maxAge: Math.max(session.ssnexp - now, 1) });
-  c.set("gnapAuthCookie", cookie);
   c.set("gnapAuth", session);
 
   return session;
@@ -342,8 +354,8 @@ const setPointer = async (c: Context, config: Resolved, pointer: PendingPointer)
 };
 
 /**
- * Stores a grant waiting for the user's return. The state (continue credential and nonces) is scoped to the callback
- * `path`, the only place that needs it. Next to it goes a pointer to the interaction URL, scoped like the session, so
+ * Stores a grant waiting for the user's return: the state (continue credential and nonces), for the callback, the only
+ * place that needs it. Next to it goes a pointer to the interaction URL, scoped like the session, so
  * that another request of the browser (a second tab) is sent to the same interaction instead of requesting a second
  * grant, which would replace the state under the first one's feet. Neither outlives `state.stexp`. The state cookie
  * is scoped to `callbackPath` (to `/` with a `__Host-` name); a return URL whose query string does not fit the cookie
@@ -430,21 +442,14 @@ export const readPendingPointer = async (
 const refusesRotation = (error: GnapAuthError): boolean =>
   error.status >= 400 && error.status < 500 && ![401, 404, 408, 429].includes(error.status);
 
-/**
- * Rotations in flight in this process, by a hash of the management credential: requests that carry the same cookie
- * (a page with several calls after the tab was idle) share one rotation instead of racing it, so that none of them
- * loses its token to another (the server revokes the old one when it rotates).
- */
-const rotations = new Map<string, Promise<IssuedToken>>();
-
-/** A live rotation fails by its own timeout: whoever joined it gives up only after that. */
+/** A live call fails by its own timeout: whoever joined it gives up only after that. */
 const JOIN_GRACE_MS = 1_000;
 
 /**
- * The outcome of a rotation another request started, or `undefined` for the caller to rotate itself: no outcome came
+ * The outcome of a call another request started, or `undefined` for the caller to make it itself: no outcome came
  * although it must have timed out, or it failed with an error of that request (its key, say), not an answer of the server.
  */
-const joinRotation = (running: Promise<IssuedToken>, timeoutMs: number): Promise<IssuedToken | undefined> =>
+const join = <T>(running: Promise<T>, timeoutMs: number): Promise<T | undefined> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(undefined), Math.min(timeoutMs + JOIN_GRACE_MS, MAX_TIMER_MS));
 
@@ -453,8 +458,8 @@ const joinRotation = (running: Promise<IssuedToken>, timeoutMs: number): Promise
       .finally(() => clearTimeout(timer));
   });
 
-/** Keeps the rotation going when this request ends first (the browser left). Without an execution context: no-op. */
-const keepAlive = (c: Context, rotation: Promise<IssuedToken>): void => {
+/** Keeps the call going when this request ends first (the browser left). Without an execution context: no-op. */
+const keepAlive = (c: Context, call: Promise<unknown>): void => {
   let context: Context["executionCtx"];
 
   try {
@@ -463,31 +468,48 @@ const keepAlive = (c: Context, rotation: Promise<IssuedToken>): void => {
     return;
   }
 
-  context.waitUntil(rotation.catch(() => undefined));
+  context.waitUntil(call.catch(() => undefined));
 };
 
-const rotateOnce = async (c: Context, wire: Wire, manage: Credential): Promise<IssuedToken> => {
-  const key = encodeBase64Url(await sha256(utf8Encode(`${manage.uri}\n${manage.token}`)));
+type SharedCall<T> = (c: Context, wire: Wire, credential: Credential) => Promise<T>;
 
-  const forget = (rotation: Promise<IssuedToken>): void => {
-    if (rotations.get(key) === rotation) rotations.delete(key);
+/**
+ * Makes `call`, which uses its credential up, once per credential at a time in this process: requests that carry the
+ * same cookie (a page with several calls after the tab was idle, two tabs reloading) share it instead of racing it, so
+ * that none of them loses to another. The credential is kept as a hash.
+ */
+const shared = <T>(call: (wire: Wire, credential: Credential) => Promise<T>): SharedCall<T> => {
+  const inFlight = new Map<string, Promise<T>>();
+
+  return async (c, wire, credential) => {
+    const key = encodeBase64Url(await sha256(utf8Encode(`${credential.uri}\n${credential.token}`)));
+
+    const forget = (running: Promise<T>): void => {
+      if (inFlight.get(key) === running) inFlight.delete(key);
+    };
+
+    for (let running = inFlight.get(key); running !== undefined; running = inFlight.get(key)) {
+      const outcome = await join(running, wire.timeoutMs);
+
+      if (outcome !== undefined) return outcome;
+      // Workers abandon the I/O of a request that has ended: its call never settles, and would block the session.
+      forget(running);
+    }
+
+    const started: Promise<T> = call(wire, credential).finally(() => forget(started));
+
+    inFlight.set(key, started);
+    keepAlive(c, started);
+
+    return started;
   };
-
-  for (let running = rotations.get(key); running !== undefined; running = rotations.get(key)) {
-    const token = await joinRotation(running, wire.timeoutMs);
-
-    if (token !== undefined) return token;
-    // Workers abandon the I/O of a request that has ended: its rotation never settles, and would block the session.
-    forget(running);
-  }
-
-  const started: Promise<IssuedToken> = rotateToken(wire, manage).finally(() => forget(started));
-
-  rotations.set(key, started);
-  keepAlive(c, started);
-
-  return started;
 };
+
+/** The server revokes the old token when it rotates. */
+const rotateOnce = shared(rotateToken);
+
+/** A server that replaces the continue token on every answer refuses the second of two polls. */
+export const pollOnce: SharedCall<GrantResponse> = shared(pollGrant);
 
 /** Requests whose rotation was refused as if another request had rotated first (`401`/`404`). */
 const lostRaces = new WeakSet<Context>();

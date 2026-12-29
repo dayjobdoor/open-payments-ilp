@@ -161,6 +161,7 @@ const controlledTimeouts = () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -419,6 +420,7 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
     ["an empty cookie path", { cookiePath: "" }, "cookie path must start with /"],
     ["a relative cookie path", { cookiePath: "app" }, "cookie path must start with /"],
     ["a cookie path with an attribute in it", { cookiePath: "/app; Domain=x" }, "cookie path must start with /"],
+    ["a cookie domain with an attribute in it", { cookieDomain: "app.test; SameSite=None" }, "cookie domain must have"],
     [
       "a __Host- cookie name with a domain",
       { cookieName: "__Host-gnap", cookieDomain: "app.test" },
@@ -810,6 +812,53 @@ describe("rotating the access token", () => {
     expect((await h.browser.get(url)).headers.get("cache-control")).toBe("private, no-cache");
   });
 
+  it.each([
+    ["public, max-age=31536000, immutable", "private, no-store"],
+    [undefined, "private, no-store"],
+    ["no-store", "no-store"],
+  ])("lets no cache store a page (%s) that carries the rotated session", async (own, expected) => {
+    const page = () => new Response("page", { headers: own === undefined ? {} : { "Cache-Control": own } });
+    const h = await createApp(
+      {},
+      {
+        early: (app) =>
+          app.get("/early", async (c) => {
+            await getGnapAuth(c);
+
+            return page();
+          }),
+        routes: (app) => app.get("/page", page),
+      },
+    );
+
+    await login(h);
+
+    // Without a cookie to set, what the handler says stands.
+    expect((await h.browser.get(`${APP}/page`)).headers.get("cache-control")).toBe(own ?? "private, no-cache");
+    expect((await h.browser.get(`${APP}/early`)).headers.get("cache-control")).toBe(own ?? null);
+
+    for (const path of ["/page", "/early"]) {
+      h.clock.advance(61);
+      const rotated = await h.browser.get(`${APP}${path}`);
+
+      expect(cookieLine(rotated, "gnap-auth")).toMatch(/^gnap-auth=[^;]+/);
+      expect(rotated.headers.get("cache-control")).toBe(expected);
+    }
+  });
+
+  it("goes on without a request whose own failure ended the shared rotation", async () => {
+    const h = await createApp();
+
+    await login(h);
+    h.clock.advance(61);
+    vi.spyOn(crypto.subtle, "sign").mockRejectedValueOnce(new Error("no signature"));
+
+    const responses = await Promise.all([h.browser.get(`${APP}/`, XHR), h.browser.get(`${APP}/`, XHR)]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 500]);
+    expect(rotations(h)).toBe(1);
+  });
+
   it("rotates again once the rotation in flight is over (the merge is not a cache)", async () => {
     const h = await createApp();
 
@@ -881,6 +930,32 @@ describe("rotating the access token", () => {
       ).toContain("secure");
 
       expect(grantRequests(h)).toBe(2);
+    });
+
+    it("is recognised by a 404 too: the answer to the loser of two rotations at the same moment", async () => {
+      const hooked: Array<string> = [];
+      const h = await createApp(
+        {},
+        {
+          before: withHook(hooked),
+          wrapFetch: (inner) => async (input) => {
+            const request = new Request(input);
+
+            return rotation(request)
+              ? Response.json({ error: { code: "invalid_rotation" } }, { status: 404 })
+              : inner(request);
+          },
+        },
+      );
+
+      await login(h);
+      h.clock.advance(61);
+      const response = await h.browser.get(`${APP}/?tab=1`);
+
+      expect(response.headers.get("location")).toBe(`${APP}/?tab=1`);
+      expect(cookieLine(response, "gnap-auth-retry")).toBeDefined();
+      expect(deletes(response, "gnap-auth")).toBe(false);
+      expect(hooked).toEqual([]);
     });
 
     it("is no lost race when the server is down: the page goes to log in again, with no retry mark", async () => {
@@ -1056,7 +1131,7 @@ describe("a handler that returns an immutable response", () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("https://elsewhere.test/");
-    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(cookieLine(response, "gnap-auth")).toMatch(/^gnap-auth=[^;]+/);
   });
 
@@ -1116,6 +1191,49 @@ describe("a handler that returns an immutable response", () => {
     const response = await h.browser.get(`${APP}/no-store`);
 
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("an app configured by the environment alone", () => {
+  /** Without `initGnapAuthMiddleware`, `gnapAuthMiddleware` is all there is to put the cookies on a response. */
+  const fromEnvironment = (h: TestApp) => {
+    vi.stubEnv("GNAP_AUTH_SECRET", SECRET);
+    vi.stubEnv("GNAP_KEY_ID", KEY_ID);
+    vi.stubEnv("GNAP_PRIVATE_KEY", h.pem);
+    vi.stubGlobal("fetch", h.fetch);
+    const app = new Hono();
+
+    app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500)));
+    app.use("*", gnapAuthMiddleware());
+    app.get("/logout", async (c) => {
+      await revokeGnapSession(c);
+
+      return new Response("bye");
+    });
+
+    const cookie = [...h.browser.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+
+    return (path: string) => app.request(`${APP}${path}`, { headers: { ...PAGE, cookie } });
+  };
+
+  it("logs out also when the handler returns a Response of its own", async () => {
+    const h = await createApp();
+
+    await login(h);
+    const out = await fromEnvironment(h)("/logout");
+
+    expect(await out.text()).toBe("bye");
+    expect(deletes(out, "gnap-auth")).toBe(true);
+  });
+
+  it("forgets a used-up login also when app.onError answers with error.getResponse()", async () => {
+    const h = await createApp();
+
+    await h.browser.get(`${APP}/`);
+    const failed = await fromEnvironment(h)("/callback?interact_ref=x&hash=wrong");
+
+    expect(failed.status).toBe(401);
+    expect(deletes(failed, "gnap-auth-state")).toBe(true);
   });
 });
 

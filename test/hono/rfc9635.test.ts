@@ -958,6 +958,26 @@ describe("a grant the server does not finish with a callback (RFC 9635 §5.2, po
     expect(trace(h.as.calls.slice(-2))).toEqual(["DELETE /token/m1 GNAP mt1", "DELETE /continue/3 GNAP c3"]);
   });
 
+  it("polls once for two navigations that come together: the second does not start another grant", async () => {
+    const h = await createApp({ polling: "redirect" });
+
+    await h.visit(`${APP}/`);
+
+    for (const [decision, statuses] of [
+      [undefined, [302, 302]],
+      ["approve", [200, 200]],
+    ] as const) {
+      if (decision !== undefined) h.as.decide(decision);
+      seconds(6);
+      const both = await pump(Promise.all([h.browser.get(`${APP}/`), h.browser.get(`${APP}/`)]));
+
+      expect(both.map((response) => response.status)).toEqual(statuses);
+    }
+
+    expect(h.as.calls.map((call) => call.path)).toEqual(["/gnap", "/continue/1", "/continue/2"]);
+    expect(h.as.violations).toEqual([]);
+  });
+
   it.each(["object", "string"] as const)(
     "reports a denial (%s error) as 401 like the callback does, forgets the grant, and asks for a new one next time",
     async (errorForm) => {

@@ -920,7 +920,7 @@ pending-login cookies add `-state` and `-pending`, and a page load redirected af
 `GNAP_COOKIE_DOMAIN` (`cookieDomain`), `GNAP_AUTH_REFRESH_INTERVAL` (`refreshInterval`, seconds, 900), `GNAP_AUTH_EXPIRES` (`expires`, seconds, 86400, at most
 34 560 000) and `GNAP_AUTH_EXTERNAL_URL` (`externalUrl`, public origin of this app, may carry a path prefix; required on any host that is not
 loopback, also with an absolute `redirectUri`, because the post-login URL is built from it). An empty or blank
-`GNAP_AUTH_REFRESH_INTERVAL` or `GNAP_AUTH_EXPIRES` counts as unset. `access` and `grantEndpoint` may be
+`GNAP_AUTH_REFRESH_INTERVAL` or `GNAP_AUTH_EXPIRES` counts as unset (an empty `GNAP_COOKIE_PATH` does not: it is a `500`). `access` and `grantEndpoint` may be
 functions of the request context (`500` when the endpoint breaks the rules of a fixed one). A `clock` that returns an
 Invalid Date is a `500`. `fetch`, `clock` and `requestTimeoutMs` (default 10 000 ms: it aborts every call to
 the authorisation server and the read of its answer, which is capped at 64 KiB) are set in the config (tests, Workers).
@@ -930,10 +930,10 @@ What you pass to `initGnapAuthMiddleware` is checked when it is called, not on t
 fewer than 32 characters, a `refreshInterval` that is negative, not a finite number or exceeds 34 560 000, an `expires` that is not positive or exceeds 34 560 000, a
 `requestTimeoutMs` that is not a positive integer of at most 2 147 483 647, an `externalUrl` that is no URL, a `redirectUri` that is neither
 path nor URL (or that is known to be neither HTTPS/`localhost` nor free of a fragment), a `grantEndpoint` or `client`
-that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`, and none may carry credentials), a `cookieName` that is not an RFC 9110 token, a `cookiePath` that does not start with `/`, a `__Host-` `cookieName` (in any case) with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
+that is no http(s) URL (a non-loopback `grantEndpoint` must be `https:`, and none may carry credentials), a `cookieName` that is not an RFC 9110 token, a `cookiePath` that does not start with `/`, a `cookiePath` or `cookieDomain` with a semicolon or control character, a `__Host-` `cookieName` (in any case) with a `cookiePath` other than `/` or with a `cookieDomain`, a `privateKey` that does not look like an unencrypted PKCS #8 PEM and a `privateJwk` that is no Ed25519 key shape
 (`kty` `OKP`, `crv` `Ed25519`, `x` and `d`) throw an `HTTPException` (`500`) at once (the message names the option, never the key); a key of the right shape that does not import fails with a `500` when the first grant is signed. Values that come from the environment
 are checked by the same code on the first request they are seen in (`500`, same messages), as is a relative callback on a public request host without `externalUrl`. The private key is imported once and reused for every grant, rotation and revocation (an
-environment key again only when its text changes).
+environment key again only when its text changes). Mount it once per request: a second one, such as that of a nested app below the first, is a `500` (`GNAP auth is already configured`).
 
 The middleware serves the callback itself when mounted on the `redirectUri` path; behind a path-prefixing proxy mount
 `app.get("/callback", processGnapCallback)` yourself. With `externalUrl` the state cookie
@@ -991,16 +991,21 @@ Security notes:
   Log out with a `POST` (`SameSite=Lax` sends the cookie on a cross-site `GET` navigation, so a `GET` logout can be
   triggered by any page). `revokeGnapSession` uses the session of the current request, so it can be mounted before or
   after the middleware; it throws when the server refuses the revocation, but the cookie is deleted either way. (An app configured by the
-  environment alone, without `initGnapAuthMiddleware`, must answer a logout outside `gnapAuthMiddleware` with `c.text()`,
-  `c.redirect()`, ...: a `Response` of its own does not carry the deletion.)
+  environment alone, without `initGnapAuthMiddleware`, must answer every route outside `gnapAuthMiddleware` that uses the session,
+  a logout or one that calls `getGnapAuth`, with `c.text()`, `c.redirect()`, ...: a `Response` of its own does not carry the
+  deleted or rotated cookie. It must also set `Cache-Control: private, no-store` there itself.)
 - Cookie names may carry the `__Secure-` or `__Host-` prefix (`__Host-` needs path `/` and no domain, and then the login state cookie is scoped to `/` too); the middleware
   deletes a cookie with the attributes it set it with. The login state cookie that does not fit in 4096 bytes keeps the
   return URL without its query string.
 - What the middleware answers itself (redirects, `202`, errors) is `Cache-Control: no-store`; a handler's response without
-  the header gets `private, no-cache`.
+  the header gets `private, no-cache`. A response that sets or deletes one of the cookies, as after a rotation, is `private, no-store`
+  whatever the handler said, `public` included: a shared cache could hand the session to other visitors. Headers for one CDN only
+  (`CDN-Cache-Control`) are left alone, so do not use them behind the middleware.
 - Mount `cors()` before the middleware: a preflight carries no cookie, so behind it every call that needs one fails,
   and a `401` cannot be read by the calling script. The session cookie is `SameSite=Lax`: scripts can send it from another origin of the same site
   (`www.example.com` to `api.example.com`, with `credentials: "include"`), not from another site.
+- Navigations that poll the same pending grant at the same moment share one poll per process. Two that reach different processes
+  race at a server that replaces the continue token (Rhyza): the loser starts a new grant.
 - Concurrent requests with the same expired session merge into one rotation per process: a page load that still loses
   the race to another instance is redirected once to the same URL, an API call gets `401`. On Cloudflare Workers pass the
   execution context on (`export default app` does; with your own handler, `app.fetch(request, env, ctx)`): it lets a
