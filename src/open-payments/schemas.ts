@@ -1,5 +1,6 @@
 /**
- * Effect schemas for the responses the client validates. Each schema's decoded type is checked
+ * Effect schemas for the responses the client validates; `gnap/server`, `hono` and `better-auth` check access items,
+ * subjects, client displays and keys of requests with them too. Each schema's decoded type is checked
  * against the corresponding alias in ./types.ts by the `Schema.Codec<Alias>` annotation on the schema.
  * @internal Not exported from the public entry point.
  */

@@ -2,21 +2,17 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import {
-  getGrantClientIdentity,
-  MAX_CLIENT_NAME_LENGTH,
-  parseClientField,
-  type ParsedClientField,
-} from "../client-field";
+import { MAX_CLIENT_NAME_LENGTH, parseClientField } from "../client-field";
 import { extractGnapToken, hashToken } from "../token";
 import type { AccessItem, GrantContinue, GrantContinuation, PendingGrant } from "../index";
 import { constantTimeEqualText } from "../../internal/bytes";
-import { isLoopbackHost } from "../../internal/url";
+import { isCallbackUri } from "../../internal/url";
 import * as schemas from "../../open-payments/schemas";
 import type { ClientDisplay } from "../../open-payments/types";
 import { fetchClientPublicName, isPublicHttpsUrl } from "./client-keys";
 import type { GnapGrantRequest, GnapInteractRequest, TenantConfig } from "./config";
 import {
+  grantIdentity,
   hasClientDisplay,
   hasExtendedRecords,
   hasInteractionBinding,
@@ -92,21 +88,12 @@ const withoutPinMaterial = (item: AccessItem): AccessItem => {
   return { ...item, cardAuthorization: { tlvData, requestId } };
 };
 
-/** The finish redirect must be `https` (plain `http` only for loopback development). */
-const isFinishUri = (uri: string): boolean => {
-  if (!URL.canParse(uri)) return false;
-  const { protocol, hostname } = new URL(uri);
-
-  // RFC 9635 §2.5.2: absolute, and no fragment (`URL.hash` is `""` for a bare `#`, so the text is checked).
-  return !uri.includes("#") && (protocol === "https:" || (protocol === "http:" && isLoopbackHost(hostname)));
-};
-
 /** A usable `interact.finish`: a nonce, and a URI the method may reach (a push also has to pass the SSRF rule). */
 const isAcceptableFinish = (finish: {
   readonly method: "redirect" | "push";
   readonly uri: string;
   readonly nonce: string;
-}) => finish.nonce !== "" && (finish.method === "push" ? isPublicHttpsUrl(finish.uri) : isFinishUri(finish.uri));
+}) => finish.nonce !== "" && (finish.method === "push" ? isPublicHttpsUrl(finish.uri) : isCallbackUri(finish.uri));
 
 /** Rafiki's rule for one item: outgoing payments and `list-all` access need the owner's consent. */
 const itemNeedsInteraction = (item: AccessItem): boolean =>
@@ -282,14 +269,6 @@ const continueBlock = (core: Core, grant: GrantRecord, token: string, wait?: num
   uri: `${core.baseUrl}/continue/${grant.continueId}`,
   ...(wait !== undefined && { wait }),
 });
-
-/** The identity a stored grant's requests must be signed by. */
-export const grantIdentity = (grant: GrantRecord): Effect.Effect<ParsedClientField, never> => {
-  const identity = getGrantClientIdentity({ client: grant.client, jwk: grant.jwk });
-
-  // A stored grant always has one of the two: `parseClientField` refuses a request with neither.
-  return Result.isSuccess(identity) ? Effect.succeed(identity.success) : Effect.die("grant without client identity");
-};
 
 /**
  * The checks that decide whether a request is served and whether it needs the owner, for a new request and for a

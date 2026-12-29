@@ -90,7 +90,7 @@ export function planStreamChunks(
  * when `unfulfillable`).
  *
  * Fails with `StreamError` (`invalid-key`) for an empty shared secret, or `IlpCodecError` when `amount`,
- * `sequence` or `sourceAddress` cannot be encoded into the STREAM packet. `destination`, `expiresAt` and the size of
+ * `minDestinationAmount`, `sequence` or `sourceAddress` cannot be encoded into the STREAM packet. `destination`, `expiresAt` and the size of
  * the packet are checked by `serializePrepare` when the returned Prepare is encoded.
  */
 export function buildStreamPrepare(

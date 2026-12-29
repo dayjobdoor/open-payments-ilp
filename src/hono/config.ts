@@ -13,7 +13,7 @@ import { importEd25519PrivateJwk, importEd25519PrivateKeyPem } from "../http-sig
 import { PEM_PKCS8 } from "../http-signatures/keys";
 import type { JWK } from "../open-payments/types";
 import { MAX_SECONDS, MAX_TIMER_MS } from "../internal/limits";
-import { isLoopbackHost } from "../internal/url";
+import { isCallbackUri, isSecureUri } from "../internal/url";
 import type { Wire } from "./wire";
 
 /**
@@ -133,14 +133,6 @@ const parseJwkVariable = (text: string | undefined): JsonWebKey | undefined => {
   return decoded.success;
 };
 
-/** RFC 9635 §2.5.2.1, §4.1.1: front-channel URIs are HTTPS, or local to the user's browser. */
-export const isSecureUri = (uri: string): boolean => {
-  if (!URL.canParse(uri)) return false;
-  const { protocol, hostname } = new URL(uri);
-
-  return protocol === "https:" || (protocol === "http:" && isLoopbackHost(hostname));
-};
-
 /**
  * Whether signed requests may go to `uri`: a secure URI without userinfo, because the request carries its credential in
  * `Authorization`, which must not travel in the clear.
@@ -151,9 +143,6 @@ export const isSignedRequestUri = (uri: string): boolean => {
 
   return username === "" && password === "";
 };
-
-/** Whether `uri` may be the callback of a grant: RFC 9635 §2.5.2 (absolute, no fragment) and §2.5.2.1 (HTTPS or local). */
-export const isCallbackUri = (uri: string): boolean => isSecureUri(uri) && !uri.includes("#");
 
 /** Holds a fixed and a per-request grant endpoint (from a wallet address, say) to the same rule. */
 export const requireGrantEndpoint = (uri: string): void => {

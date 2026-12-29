@@ -6,7 +6,7 @@ import type { OpenPaymentsError } from "./errors";
  *
  * **What is retried.** A request is repeated only when the failure is transient *and* repeating it is safe:
  *
- * | Failure                                                                   | `GET` `HEAD` `PUT` `DELETE` | `POST` `PATCH`                                  |
+ * | Failure                                                                   | `GET` `DELETE` | `POST`                                  |
  * | ------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------- |
  * | `transport`: `fetch` rejected or timed out, or the body could not be read | retried                     | only with `retryNonIdempotent`                  |
  * | `http` `408` `429` `502` `503` `504`                                      | retried                     | only with `retryNonIdempotent`                  |
@@ -45,7 +45,7 @@ export interface RetryOptions {
   /** Which errors are worth another attempt, instead of the default transient set and "never" rows (see above). */
   readonly retryOn?: (error: OpenPaymentsError) => boolean;
   /**
-   * Also repeat `POST` (and `PATCH`) requests, except `token.rotate` and `grant.continue`. A request's own
+   * Also repeat `POST` requests, except `token.rotate` and `grant.continue`. A request's own
    * `retryNonIdempotent` overrides this. Defaults to `false`.
    */
   readonly retryNonIdempotent?: boolean;
@@ -61,13 +61,11 @@ const DEFAULT_MAX_DELAY_MS = 5000;
 
 const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([408, 429, 502, 503, 504]);
 
-const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "PUT", "DELETE"]);
-
 /** Whether an `http` response status is worth another attempt. */
 export const isTransientStatus = (status: number): boolean => TRANSIENT_STATUSES.has(status);
 
-/** Whether `method` may be repeated: idempotent methods always, the others only when the caller opted in. */
-export const mayRepeat = (method: string, optedIn: boolean): boolean => optedIn || IDEMPOTENT_METHODS.has(method);
+/** Whether `method` may be repeated: a `POST` only when the caller opted in, the client's `GET` and `DELETE` always. */
+export const mayRepeat = (method: string, optedIn: boolean): boolean => optedIn || method !== "POST";
 
 /** The attempt limit of `options`: at least 1. */
 export const attemptLimit = ({ maxAttempts }: RetryOptions): number =>

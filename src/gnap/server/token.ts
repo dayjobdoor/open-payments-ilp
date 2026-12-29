@@ -9,8 +9,7 @@ import { extractGnapToken, hashToken } from "../token";
 import type { AccessItem, AccessToken, TokenIntrospectionResponse } from "../index";
 import { constantTimeEqualText } from "../../internal/bytes";
 import * as schemas from "../../open-payments/schemas";
-import { issueToken, requireSignatureHeaders, verifyClient, type Core } from "./core";
-import { grantIdentity } from "./grant";
+import { grantIdentity, issueToken, requireSignatureHeaders, verifyClient, type Core } from "./core";
 import {
   decodeJson,
   fail,
@@ -153,9 +152,9 @@ export const introspect = (
     // Like Rafiki, only items the request asked about are reported (none when `access` is omitted or empty), in
     // request order, each as the first grant item that covers it.
     const matched = (access ?? []).flatMap((requested) => {
-      const found = tokenAccess.find((granted) => covers(granted, requested));
+      const covering = tokenAccess.find((granted) => covers(granted, requested));
 
-      return found === undefined ? [] : [found];
+      return covering === undefined ? [] : [covering];
     });
 
     return {

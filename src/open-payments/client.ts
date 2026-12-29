@@ -158,62 +158,68 @@ const decode = {
   accessTokenResponse: Schema.decodeUnknownEffect(schemas.accessTokenResponse),
 } as const;
 
-type Result_<A> = Effect.Effect<A, OpenPaymentsError>;
+type ClientEffect<A> = Effect.Effect<A, OpenPaymentsError>;
 
 /** Wallet address routes. */
 export interface WalletAddressRoutes {
   /** `GET {url}` */
-  readonly get: (args: UnauthenticatedResourceRequestArgs) => Result_<WalletAddress>;
+  readonly get: (args: UnauthenticatedResourceRequestArgs) => ClientEffect<WalletAddress>;
   /** `GET {url}/jwks.json` */
-  readonly getKeys: (args: UnauthenticatedResourceRequestArgs) => Result_<JWKS>;
+  readonly getKeys: (args: UnauthenticatedResourceRequestArgs) => ClientEffect<JWKS>;
   /** `GET {url}/did.json` */
-  readonly getDIDDocument: (args: UnauthenticatedResourceRequestArgs) => Result_<DIDDocument>;
+  readonly getDIDDocument: (args: UnauthenticatedResourceRequestArgs) => ClientEffect<DIDDocument>;
 }
 
 /** Incoming payment routes of the unauthenticated client. */
 export interface UnauthenticatedIncomingPaymentRoutes {
   /** `GET {url}` without credentials: the public view. */
-  readonly get: (args: UnauthenticatedResourceRequestArgs) => Result_<PublicIncomingPayment>;
+  readonly get: (args: UnauthenticatedResourceRequestArgs) => ClientEffect<PublicIncomingPayment>;
 }
 
 /** Incoming payment routes of the authenticated client. */
 export interface IncomingPaymentRoutes {
   /** `GET {url}` */
-  readonly get: (args: ResourceRequestArgs) => Result_<IncomingPaymentWithPaymentMethods>;
+  readonly get: (args: ResourceRequestArgs) => ClientEffect<IncomingPaymentWithPaymentMethods>;
   /** `GET {url}` without credentials: the public view. */
-  readonly getPublic: (args: UnauthenticatedResourceRequestArgs) => Result_<PublicIncomingPayment>;
+  readonly getPublic: (args: UnauthenticatedResourceRequestArgs) => ClientEffect<PublicIncomingPayment>;
   /** `POST {url}/incoming-payments` */
   readonly create: (
     args: ResourceRequestArgs,
     createArgs: CreateIncomingPaymentArgs,
-  ) => Result_<IncomingPaymentWithPaymentMethods>;
+  ) => ClientEffect<IncomingPaymentWithPaymentMethods>;
   /** `POST {url}/complete` */
-  readonly complete: (args: ResourceRequestArgs) => Result_<IncomingPayment>;
+  readonly complete: (args: ResourceRequestArgs) => ClientEffect<IncomingPayment>;
   /** `GET {url}/incoming-payments?wallet-address=…` */
-  readonly list: (args: CollectionRequestArgs, pagination?: PaginationArgs) => Result_<IncomingPaymentPaginationResult>;
+  readonly list: (
+    args: CollectionRequestArgs,
+    pagination?: PaginationArgs,
+  ) => ClientEffect<IncomingPaymentPaginationResult>;
 }
 
 /** Outgoing payment routes. */
 export interface OutgoingPaymentRoutes {
   /** `GET {url}` */
-  readonly get: (args: ResourceRequestArgs) => Result_<OutgoingPayment>;
+  readonly get: (args: ResourceRequestArgs) => ClientEffect<OutgoingPayment>;
   /** `GET {url}/outgoing-payments?wallet-address=…` */
-  readonly list: (args: CollectionRequestArgs, pagination?: PaginationArgs) => Result_<OutgoingPaymentPaginationResult>;
+  readonly list: (
+    args: CollectionRequestArgs,
+    pagination?: PaginationArgs,
+  ) => ClientEffect<OutgoingPaymentPaginationResult>;
   /** `POST {url}/outgoing-payments` */
   readonly create: (
     args: ResourceRequestArgs,
     createArgs: CreateOutgoingPaymentArgs,
-  ) => Result_<OutgoingPaymentWithSpentAmounts>;
+  ) => ClientEffect<OutgoingPaymentWithSpentAmounts>;
   /** `GET {url}/outgoing-payment-grant` */
-  readonly getGrantSpentAmounts: (args: ResourceRequestArgs) => Result_<OutgoingPaymentGrantSpentAmounts>;
+  readonly getGrantSpentAmounts: (args: ResourceRequestArgs) => ClientEffect<OutgoingPaymentGrantSpentAmounts>;
 }
 
 /** Quote routes. */
 export interface QuoteRoutes {
   /** `GET {url}` */
-  readonly get: (args: ResourceRequestArgs) => Result_<Quote>;
+  readonly get: (args: ResourceRequestArgs) => ClientEffect<Quote>;
   /** `POST {url}/quotes` */
-  readonly create: (args: ResourceRequestArgs, createArgs: CreateQuoteArgs) => Result_<Quote>;
+  readonly create: (args: ResourceRequestArgs, createArgs: CreateQuoteArgs) => ClientEffect<Quote>;
 }
 
 /** Grant routes. */
@@ -226,22 +232,22 @@ export interface GrantRoutes {
     args: UnauthenticatedResourceRequestArgs,
     grantRequest: Omit<GrantRequest, "client">,
     clientOverride?: { readonly jwk: JWK },
-  ) => Result_<PendingGrant | Grant>;
+  ) => ClientEffect<PendingGrant | Grant>;
   /** `POST {url}` with the continue access token. */
   readonly continue: (
     args: GrantOrTokenRequestArgs,
     continuation?: GrantContinuationRequest,
-  ) => Result_<Grant | GrantContinuation>;
+  ) => ClientEffect<Grant | GrantContinuation>;
   /** `DELETE {url}` with the continue access token. */
-  readonly cancel: (args: GrantOrTokenRequestArgs) => Result_<void>;
+  readonly cancel: (args: GrantOrTokenRequestArgs) => ClientEffect<void>;
 }
 
 /** Token routes. */
 export interface TokenRoutes {
   /** `POST {url}` (the token's `manage` URL). */
-  readonly rotate: (args: GrantOrTokenRequestArgs) => Result_<AccessToken>;
+  readonly rotate: (args: GrantOrTokenRequestArgs) => ClientEffect<AccessToken>;
   /** `DELETE {url}` (the token's `manage` URL). */
-  readonly revoke: (args: GrantOrTokenRequestArgs) => Result_<void>;
+  readonly revoke: (args: GrantOrTokenRequestArgs) => ClientEffect<void>;
 }
 
 /** Client that can only read public fields. */
@@ -637,7 +643,7 @@ const decodeFailure = (status: number, message: string): OpenPaymentsError =>
  * Runs a call, checks the JSON body against `decode` and returns the body as received, so members the schema does
  * not know survive (the reference client does not strip them either).
  */
-const requestJson = <T>(transport: Transport, call: Call, decode: Decoder<T>): Result_<T> =>
+const requestJson = <T>(transport: Transport, call: Call, decode: Decoder<T>): ClientEffect<T> =>
   Effect.gen(function* () {
     const response = yield* execute(transport, call);
 
@@ -656,13 +662,13 @@ const requestJson = <T>(transport: Transport, call: Call, decode: Decoder<T>): R
   });
 
 /** Runs a call whose success response has no body (`204`); `execute` has read whatever came: nothing is left to cancel. */
-const requestVoid = (transport: Transport, call: Call): Result_<void> => Effect.asVoid(execute(transport, call));
+const requestVoid = (transport: Transport, call: Call): ClientEffect<void> => Effect.asVoid(execute(transport, call));
 
 /**
  * Runs a payment invariant on a decoded body. With `validateResponses: false` the body may lack members the
  * invariant reads: that is a validation error like any other, not a crash.
  */
-const check = <T>(invariant: () => Result.Result<T, OpenPaymentsError>): Result_<T> =>
+const check = <T>(invariant: () => Result.Result<T, OpenPaymentsError>): ClientEffect<T> =>
   Effect.try({
     try: invariant,
     catch: () =>
@@ -685,7 +691,7 @@ function walletAddressRoutes(transport: Transport): WalletAddressRoutes {
 function publicIncomingPayment(
   transport: Transport,
   { url }: UnauthenticatedResourceRequestArgs,
-): Result_<PublicIncomingPayment> {
+): ClientEffect<PublicIncomingPayment> {
   return requestJson(transport, { method: "GET", url }, decode.publicIncomingPayment);
 }
 

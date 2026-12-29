@@ -8,8 +8,9 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { CookieOptions } from "hono/utils/cookie";
 import type { AccessItem, GrantRequestAccessItem } from "../gnap/index";
 import { encodeBase64Url, sha256, utf8Encode } from "../internal/bytes";
+import { isSecureUri } from "../internal/url";
 import { accessItem } from "../open-payments/schemas";
-import { getConfig, httpError, isSecureUri, nowSeconds, resolveWire, type Resolved } from "./config";
+import { getConfig, httpError, nowSeconds, resolveWire, type Resolved } from "./config";
 import { openCookie, sealCookie } from "./seal";
 import { GnapAuthError, revokeCredential, rotateToken, type Credential, type IssuedToken, type Wire } from "./wire";
 
@@ -40,12 +41,18 @@ export type GnapAuth = {
  */
 export type GnapAuthRefreshErrorHook = (error: GnapAuthError, c: Context) => void | Promise<void>;
 
-/** Short-lived state of a grant waiting for the user: lives in a (by default encrypted) cookie of the user's browser. */
-export type PendingState = {
+/** How a pending grant is continued; polled with it alone when it was requested without `interact.finish`. */
+export type PendingPoll = {
   /** The continuation URI (`continue.uri`). */
   cu: string;
   /** The continuation access token (`continue.access_token.value`). */
   ct: string;
+  /** The end of the server's `wait` period (epoch seconds): the continuation URI is not called before. */
+  nb: number;
+};
+
+/** Short-lived state of a grant waiting for the user: lives in a (by default encrypted) cookie of the user's browser. */
+export type PendingState = PendingPoll & {
   /** The nonce the client sent as `interact.finish.nonce`. */
   cn: string;
   /** The nonce the server returned as `interact.finish`. */
@@ -56,8 +63,6 @@ export type PendingState = {
   rt: string;
   /** Epoch seconds after which the state is refused (the interaction's lifetime). */
   stexp: number;
-  /** The end of the server's `wait` period (epoch seconds): the continuation URI is not called before. */
-  nb: number;
 };
 
 /**
@@ -77,23 +82,11 @@ export type PendingPointer = {
   poll?: PendingPoll;
 };
 
-/** How a grant without `interact.finish` is polled. */
-export type PendingPoll = {
-  /** The continuation URI (`continue.uri`). */
-  cu: string;
-  /** The continuation access token (`continue.access_token.value`). */
-  ct: string;
-  /** The end of the server's `wait` period (epoch seconds): the continuation URI is not called before. */
-  nb: number;
-};
-
 const credentialSchema: Schema.Codec<Credential> = Schema.Struct({ uri: Schema.String, token: Schema.String });
 
-const pendingPollSchema: Schema.Codec<PendingPoll> = Schema.Struct({
-  cu: Schema.String,
-  ct: Schema.String,
-  nb: Schema.Number,
-});
+const pendingPollFields = { cu: Schema.String, ct: Schema.String, nb: Schema.Number };
+
+const pendingPollSchema: Schema.Codec<PendingPoll> = Schema.Struct(pendingPollFields);
 
 const gnapAuthSchema: Schema.Codec<GnapAuth> = Schema.Struct({
   accessToken: Schema.String,
@@ -106,14 +99,12 @@ const gnapAuthSchema: Schema.Codec<GnapAuth> = Schema.Struct({
 });
 
 const pendingStateSchema: Schema.Codec<PendingState> = Schema.Struct({
-  cu: Schema.String,
-  ct: Schema.String,
+  ...pendingPollFields,
   cn: Schema.String,
   sn: Schema.String,
   ge: Schema.String,
   rt: Schema.String,
   stexp: Schema.Number,
-  nb: Schema.Number,
 });
 
 const pendingPointerSchema: Schema.Codec<PendingPointer> = Schema.Struct({
@@ -237,8 +228,8 @@ const deleteScoped = (c: Context, config: Resolved, name: string, path: string):
   if (config.cookieDomain !== undefined) deleteCookie(c, name, { path, secure: true, domain: config.cookieDomain });
 };
 
-/** Deletes cookie `name` (the session's by default), scoped like the cookies this module sets. */
-export const dropSessionCookie = (c: Context, config: Resolved, name: string = config.cookieName): void =>
+/** Deletes cookie `name`, scoped like the session (the login state has {@link dropStateCookie}). */
+export const dropCookie = (c: Context, config: Resolved, name: string): void =>
   deleteScoped(c, config, name, config.cookiePath);
 
 /** Deletes the login-state cookie of a callback served at `callbackPath`. */
@@ -311,7 +302,7 @@ export const savePending = async (
 
   // A pointer that does not fit is left out (and an older one removed): the next request then asks for its own grant.
   if (!(await setPointer(c, config, { fp: reuse.fingerprint, ru: reuse.redirect, stexp: state.stexp }))) {
-    dropSessionCookie(c, config, pendingCookieName(config));
+    dropCookie(c, config, pendingCookieName(config));
   }
 };
 
@@ -329,7 +320,7 @@ export const savePolling = async (
   const withoutRedirect = { fp: pointer.fp, stexp: pointer.stexp, poll: pointer.poll };
 
   if ((await setPointer(c, config, pointer)) || (await setPointer(c, config, withoutRedirect))) return;
-  dropSessionCookie(c, config, pendingCookieName(config));
+  dropCookie(c, config, pendingCookieName(config));
 
   throw httpError(500, `The pending GNAP grant does not fit in a cookie of ${MAX_COOKIE_BYTES} bytes`);
 };
@@ -426,7 +417,7 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
   const stored = await readSession(config, cookie);
 
   if (stored === undefined) {
-    dropSessionCookie(c, config);
+    dropCookie(c, config, config.cookieName);
 
     return null;
   }
@@ -444,7 +435,7 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
   if (session.rtkexp <= now) {
     if (session.manage === undefined) {
       if (session.expiresAt !== undefined && session.expiresAt <= now) {
-        dropSessionCookie(c, config);
+        dropCookie(c, config, config.cookieName);
 
         return null;
       }
@@ -460,7 +451,7 @@ export const getGnapAuth = async (c: Context): Promise<GnapAuth | null> => {
         if (error.status === 401 || error.status === 404) lostRaces.add(c);
 
         if (refusesRotation(error)) {
-          dropSessionCookie(c, config);
+          dropCookie(c, config, config.cookieName);
           await c.get("gnapAuthRefreshErrorHook")?.(error, c);
         }
 
@@ -487,7 +478,7 @@ export const revokeGnapSession = async (c: Context): Promise<void> => {
   // The session of this request (rotated or created in it) wins over the cookie the browser sent.
   const current = c.get("gnapAuth");
 
-  dropSessionCookie(c, config);
+  dropCookie(c, config, config.cookieName);
   c.set("gnapAuth", null);
 
   const session = current ?? (cookie === undefined ? undefined : await readSession(config, cookie));

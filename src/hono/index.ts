@@ -23,12 +23,11 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { verifyInteractionHash } from "../gnap/index";
 import { encodeBase64Url } from "../internal/bytes";
+import { isCallbackUri, isSecureUri } from "../internal/url";
 import {
   createKeyImporter,
   getConfig,
   httpError,
-  isCallbackUri,
-  isSecureUri,
   nowSeconds,
   requireGrantEndpoint,
   resolveWire,
@@ -39,7 +38,7 @@ import {
 } from "./config";
 import {
   cookieOptions,
-  dropSessionCookie,
+  dropCookie,
   dropStateCookie,
   getGnapAuth,
   grantFingerprint,
@@ -144,7 +143,7 @@ const pollPending = async (
       throw upstreamError(error, "The authorisation server did not answer the poll of the pending grant");
     }
 
-    dropSessionCookie(c, config, pointerName);
+    dropCookie(c, config, pointerName);
 
     if (error.code !== undefined && failureStatus(error.code) === 401) {
       throw httpError(401, `GNAP interaction failed: ${error.code}`);
@@ -154,14 +153,14 @@ const pollPending = async (
   }
 
   if (answer.token !== undefined) {
-    dropSessionCookie(c, config, pointerName);
+    dropCookie(c, config, pointerName);
     await saveSession(c, config, { token: answer.token, continue: answer.continue });
 
     return "approved";
   }
 
   if (answer.continue === undefined) {
-    dropSessionCookie(c, config, pointerName);
+    dropCookie(c, config, pointerName);
 
     throw httpError(502, "Authorisation server answered the poll with neither access nor a continuation");
   }
@@ -313,7 +312,7 @@ export const processGnapCallback = async (c: Context): Promise<Response> => {
 
   // The state is single-use from here on, whatever the callback turns out to be.
   dropStateCookie(c, config, statePath(config));
-  dropSessionCookie(c, config, pendingCookieName(config));
+  dropCookie(c, config, pendingCookieName(config));
 
   const result = c.req.query("result");
 
@@ -400,7 +399,7 @@ export const gnapAuthMiddleware = (): MiddlewareHandler =>
     // The mark of a retry lasts for the one request that follows it.
     const retried = getCookie(c, retryCookieName(config)) !== undefined;
 
-    if (retried) dropSessionCookie(c, config, retryCookieName(config));
+    if (retried) dropCookie(c, config, retryCookieName(config));
 
     if ((await getGnapAuth(c)) === null) {
       if (!isNavigation(c)) throw httpError(401, "Authentication required");

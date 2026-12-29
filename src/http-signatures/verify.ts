@@ -5,7 +5,7 @@ import { isOptionalNonNegative } from "../internal/limits";
 import { verifyContentDigest } from "./digest";
 import { HttpSignatureError } from "./errors";
 import { importEd25519PublicJwk } from "./keys";
-import { createSignatureBase, type SignatureParams } from "./signature-base";
+import { createSignatureBase } from "./signature-base";
 import { parseDictionary, type SfDictionary } from "./structured-fields";
 
 /** The outcome of a successful verification. `components` are the covered component names in signed order. */
@@ -207,8 +207,7 @@ export const verifyRequest: (
       }
     }
 
-    const signatureParams: SignatureParams = params;
-    const base = yield* Effect.fromResult(createSignatureBase(request, components, signatureParams));
+    const base = yield* Effect.fromResult(createSignatureBase(request, components, params));
     const signatureBytes = signature.value.value;
 
     if (signatureBytes.length !== ED25519_SIGNATURE_BYTES) return yield* fail("invalid", "Signature does not verify");

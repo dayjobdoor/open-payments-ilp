@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import type { Result } from "effect/Result";
+import * as Result from "effect/Result";
 import { codecFail, type IlpCodecError } from "../ilp/errors";
 import { readOer } from "../ilp/oer";
 import { constantTimeEqual } from "../internal/bytes";
@@ -9,6 +9,9 @@ import { hmac } from "./key-cache";
 const RECEIPT_VERSION = 1;
 
 const RECEIPT_LENGTH = 58;
+
+/** @internal The length of the nonce issued with the credentials. */
+export const RECEIPT_NONCE_LENGTH = 16;
 
 /** Bytes covered by the HMAC: everything but the trailing 32-byte HMAC itself. */
 const SIGNED_LENGTH = 26;
@@ -31,13 +34,13 @@ export interface StreamReceipt {
  * Parses a 58-byte STREAM receipt (RFC 39) without checking its HMAC; use {@link verifyStreamReceipt} to authenticate.
  * Fails with `IlpCodecError` (`invalid-field`) unless `bytes` is exactly 58 bytes long.
  */
-export function decodeStreamReceipt(bytes: Uint8Array): Result<StreamReceipt, IlpCodecError> {
+export function decodeStreamReceipt(bytes: Uint8Array): Result.Result<StreamReceipt, IlpCodecError> {
   return readOer(bytes, (reader) => {
     if (bytes.length !== RECEIPT_LENGTH) codecFail("invalid-field", `a receipt is ${RECEIPT_LENGTH} bytes`);
 
     return {
       version: reader.readUInt8(),
-      nonce: reader.readOctets(16),
+      nonce: reader.readOctets(RECEIPT_NONCE_LENGTH),
       streamId: reader.readUInt8(),
       totalReceived: reader.readUInt64(),
       hmac: reader.readOctets(32),
@@ -61,7 +64,7 @@ export function verifyStreamReceipt(
 ): Effect.Effect<StreamReceipt, StreamError> {
   const decoded = decodeStreamReceipt(receipt);
 
-  if (decoded._tag === "Failure") {
+  if (Result.isFailure(decoded)) {
     return Effect.fail(new StreamError({ reason: "invalid-receipt", message: decoded.failure.message }));
   }
 

@@ -1,7 +1,7 @@
 # Keyless npm release (npm trusted publishing over OIDC: no NPM_TOKEN anywhere). Release = bump "version" in
 # package.json and add its CHANGELOG.md heading, push to
-# main. The `plan` job publishes only when npm does not have that exact version yet, so re-runs and ordinary pushes
-# are no-ops. The `npm-publish` environment's required reviewers gate the publish job, after the tests passed.
+# main. The `plan` job publishes only when npm does not have that exact version yet, so a new run and an ordinary
+# push are no-ops; re-running a failed `publish` job finishes its release (docs/maintenance.md#releasing). The `npm-publish` environment's required reviewers gate the publish job, after the tests passed.
 # Setup: docs/maintenance.md#releasing (first publish by hand, then `npm trust github`). The workflow file name must stay
 # `publish.yml`: it is part of the trust configuration on npmjs.com.
 name: Publish

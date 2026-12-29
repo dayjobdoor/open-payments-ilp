@@ -10,7 +10,8 @@ import { importPrivateKey, type PrivateKeyInput } from "./http-signatures";
 /**
  * Promise flavour of `open-payments-ilp/open-payments`, shaped after `@interledger/open-payments`: the clients are
  * created with `await`, every route returns a `Promise`, and a failed request rejects with `OpenPaymentsError`.
- * Everything that is not a client (amount helpers, wire types, `OpenPaymentsError`) is the same as in the main entry.
+ * Everything that is not a client (wire types, `OpenPaymentsError`, amount predicates) is the same as in the main entry,
+ * but the amount helpers that answer a `Result` there (`parseAmountValue`, `compareAmounts`, `addAmounts`) throw here.
  */
 
 export {

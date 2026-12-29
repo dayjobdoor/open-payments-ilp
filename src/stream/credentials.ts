@@ -6,11 +6,10 @@ import { asciiBytes, asciiString, readOer, utf8String, writeOer } from "../ilp/o
 import { decodeBase64Url, encodeBase64Url, utf8Encode } from "../internal/bytes";
 import { decrypt, encrypt, keysForSecret, STREAM_ENCRYPTION_OVERHEAD, type StreamKeys } from "./crypto";
 import { StreamError } from "./errors";
+import { RECEIPT_NONCE_LENGTH } from "./receipt";
 import { hmac, latin1, memo } from "./key-cache";
 
 const SERVER_SECRET_LENGTH = 32;
-
-const RECEIPT_NONCE_LENGTH = 16;
 
 const RECEIPT_SECRET_LENGTH = 32;
 
@@ -50,13 +49,6 @@ export interface StreamCredentials {
   readonly sharedSecret: Uint8Array;
 }
 
-/** What a connection token carries, after decryption. */
-interface StreamConnectionDetails {
-  readonly paymentTag?: string;
-  readonly receipt?: { readonly nonce: Uint8Array; readonly secret: Uint8Array };
-  readonly asset?: { readonly code: string; readonly scale: number };
-}
-
 /** @internal What the server secret yields, shared by every connection of every server address using it. */
 export interface SecretKeys {
   readonly sharedSecretKeyGen: Uint8Array;
@@ -67,7 +59,7 @@ export interface SecretKeys {
 
 /** @internal An authenticated connection token with everything derived from it. */
 export interface Connection {
-  readonly details: StreamConnectionDetails;
+  readonly details: StreamCredentialOptions;
   readonly keys: StreamKeys;
 }
 
@@ -142,7 +134,7 @@ function decodeToken(segment: string): Uint8Array | undefined {
 }
 
 /** Decrypts and parses a connection token. `undefined` when it does not authenticate or is malformed. */
-async function openConnectionToken(keys: SecretKeys, token: Uint8Array): Promise<StreamConnectionDetails | undefined> {
+async function openConnectionToken(keys: SecretKeys, token: Uint8Array): Promise<StreamCredentialOptions | undefined> {
   if (token.length < STREAM_ENCRYPTION_OVERHEAD) return undefined;
   let decrypted: Uint8Array;
 
@@ -152,7 +144,7 @@ async function openConnectionToken(keys: SecretKeys, token: Uint8Array): Promise
     return undefined;
   }
 
-  const details = readOer(decrypted, (reader): StreamConnectionDetails => {
+  const details = readOer(decrypted, (reader): StreamCredentialOptions => {
     const flags = reader.readUInt8();
     const paymentTag = flags & FLAG_PAYMENT_TAG ? asciiString(reader.readVarOctetString(), "paymentTag") : undefined;
 

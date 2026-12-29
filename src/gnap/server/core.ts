@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { hashToken } from "../token";
-import type { ParsedClientField } from "../client-field";
+import { getGrantClientIdentity, type ParsedClientField } from "../client-field";
 import type { AccessItem, GrantAccessToken } from "../index";
 import { HttpSignatureError } from "../../http-signatures/errors";
 import { parseDictionary } from "../../http-signatures/structured-fields";
@@ -292,6 +292,14 @@ export const tenantConfig = (core: Core, tenantId: string | null): Effect.Effect
  */
 export const grantEndpoint = (core: Core, grant: GrantRecord): string =>
   grant.tenantId === null ? core.baseUrl : `${core.baseUrl}/${encodeURIComponent(grant.tenantId)}`;
+
+/** The identity a stored grant's requests must be signed by. */
+export const grantIdentity = (grant: GrantRecord): Effect.Effect<ParsedClientField, never> => {
+  const identity = getGrantClientIdentity({ client: grant.client, jwk: grant.jwk });
+
+  // A stored grant always has one of the two: `parseClientField` refuses a request with neither.
+  return Result.isSuccess(identity) ? Effect.succeed(identity.success) : Effect.die("grant without client identity");
+};
 
 /** A freshly stored access token: its record id (to undo it) and the wire form; the plaintext is never stored. */
 export interface IssuedToken {

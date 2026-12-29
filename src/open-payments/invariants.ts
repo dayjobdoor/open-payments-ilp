@@ -1,5 +1,5 @@
 import * as Result from "effect/Result";
-import { parseAmountValue } from "./amount";
+import { isSameAsset, parseAmountValue } from "./amount";
 import { OpenPaymentsError } from "./errors";
 import type {
   IncomingPayment,
@@ -24,10 +24,7 @@ const amountOf = (value: string): Result.Result<bigint, OpenPaymentsError> => {
 export function checkIncomingPayment<T extends IncomingPayment>(payment: T): Result.Result<T, OpenPaymentsError> {
   const { incomingAmount, receivedAmount } = payment;
 
-  if (
-    incomingAmount &&
-    (incomingAmount.assetCode !== receivedAmount.assetCode || incomingAmount.assetScale !== receivedAmount.assetScale)
-  ) {
+  if (incomingAmount && !isSameAsset(incomingAmount, receivedAmount)) {
     return violation("Incoming amount asset code or asset scale does not match up received amount");
   }
 
@@ -64,7 +61,7 @@ export function checkOutgoingPayment<T extends OutgoingPayment | OutgoingPayment
 ): Result.Result<T, OpenPaymentsError> {
   const { debitAmount, sentAmount } = payment;
 
-  if (debitAmount.assetCode !== sentAmount.assetCode || debitAmount.assetScale !== sentAmount.assetScale) {
+  if (!isSameAsset(debitAmount, sentAmount)) {
     return violation("Asset code or asset scale of sending amount does not match sent amount");
   }
 
