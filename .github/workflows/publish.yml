@@ -130,17 +130,28 @@ jobs:
         env:
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
-        run: npm publish "./pack/open-payments-ilp-$VERSION.tgz" --tag "$TAG" # provenance is automatic with trusted publishing from a public repo
+        # A re-run after a failed "Tag and release" finds the version on npm: that is success, any other refusal is not.
+        # Asking `npm view` first would not do: it can lag right after a publish.
+        run: |
+          # provenance is automatic with trusted publishing from a public repo
+          if npm publish "./pack/open-payments-ilp-$VERSION.tgz" --tag "$TAG" 2> publish.err; then cat publish.err >&2; exit 0; fi
+          cat publish.err >&2
+          grep -qF "cannot publish over the previously published versions: $VERSION." publish.err || exit 1
+          echo "npm already has open-payments-ilp@$VERSION: nothing to publish"
       - name: Tag and release
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           TAG: ${{ needs.plan.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "open-payments-ilp v$VERSION"
-          git push origin "refs/tags/v$VERSION"
+          # Each step is skipped when an earlier attempt got past it, so a re-run finishes the release.
+          if [ -z "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "v$VERSION" -m "open-payments-ilp v$VERSION"
+            git push origin "refs/tags/v$VERSION"
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "release v$VERSION exists"; exit 0; fi
           # Notes = this version's CHANGELOG section; a prerelease is flagged so it never shows as "Latest".
           awk -v h="## $VERSION " 'index($0,h)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
           [ "$TAG" = latest ] && flag="" || flag="--prerelease"
