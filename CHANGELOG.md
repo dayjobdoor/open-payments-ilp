@@ -19,6 +19,7 @@ releases may contain breaking changes.
   `/plain/ilp` takes 19 kB minified with `effect` instead of 58 kB, only `decodeStreamReceipt` from `/plain/stream` 19 kB
   instead of 51 kB (`bun build --minify`).
 - README and `SECURITY.md` state that the package has not been independently audited.
+- README: handle each webhook event once, by its `id`; a valid signature does not mean the event is new.
 - CI and `mise.toml` use Node 26 (LTS) instead of Node 24. The runtime requirement (Ed25519 in WebCrypto) is unchanged.
 
 ## 0.1.0-beta.5 (2026-12-24)

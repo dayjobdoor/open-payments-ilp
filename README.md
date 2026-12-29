@@ -627,7 +627,9 @@ Rafiki-compatible webhook signatures (HMAC-SHA256 over `<t>.<canonical JSON>`, `
 returns the `Rafiki-Signature` header value `t=<ms>, v1=<hex>`), RFC 8785 canonicalisation (`canonicalizeJson`, a `Result`), and event
 types generated from Rafiki's webhooks OpenAPI document; every failure is a `WebhookError`. The default signature version is `v1`, as in Rafiki (`version` in the config);
 verification enforces a 5-minute replay window (`maxAgeMs`) and 30 s future skew (`futureSkewMs`), each a finite number of at least 0
-or `invalid-config`. `signWebhook`, `verifyWebhookSignature` and
+or `invalid-config`. **Handle each event once, by its `id`:** the signature carries no nonce, so the same request verifies again
+within that window, and Rafiki sends an event again, freshly signed, until you answer `200`. Record the `id` atomically (a unique
+key in your database) together with the event's effect, and answer a repeated one `200`. `signWebhook`, `verifyWebhookSignature` and
 `isValidWebhookSignature` read the time from the `clock` option of their config (default `new Date()`; an Invalid Date is `invalid-config`).
 
 ```ts
