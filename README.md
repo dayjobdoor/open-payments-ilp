@@ -377,15 +377,16 @@ or 5xx, or an unreadable `201`). They send that request once, also when the clie
 `JSON.stringify` leave it out, so read it explicitly.
 
 To settle the outcome, ask what the grant has spent: `client.outgoingPayment.getGrantSpentAmounts({ url: resourceServer, accessToken })`.
-Rhyza and Rafiki count a payment there when they accept it, not when it completes. Read it once the lost request can no longer arrive
-(after your request timeout), and compare it with what the grant had spent before: nothing (`null` or `0`) after `finishPayment`,
-whose grant is new; for `payWithGrant`, the value you read before the call.
+Rhyza and Rafiki count a payment there when they accept it, not when it completes. Compare it with what the grant had spent before:
+nothing (`null` or `0`) after `finishPayment`, whose grant is new; for `payWithGrant`, the value you read before the call.
 
 - **More than before:** the payment was made. Do not pay again.
-- **The same:** it was not, or it failed and was given back. Create it from the same quote, `client.outgoingPayment.create({ url: resourceServer, accessToken }, { walletAddress, quoteId })`,
-  or cancel `grant` and start over.
+- **The same, and the quote has expired** (its `expiresAt`, from `client.quote.get({ url: quoteId, accessToken })`, passed a minute ago): it was not made,
+  or it failed and was given back. Cancel `grant` and start over, or call `payWithGrant` again.
+- **The same, and the quote is still live:** undecided. Your timeout does not stop the server, which may still be working on the request.
+  Ask again once the quote has expired: no payment is accepted from it after that. If the access token expires first, rotate it (`client.token.rotate`).
 
-Do not create it again just to find out: Rhyza may accept a quote again until a payment from it has *completed*, so a second one can go through
+Do not create the payment again from the same quote: Rhyza may accept a quote again until a payment from it has *completed*, so a second one can go through
 within the grant's limits. With an `interval` the amounts are those of the current interval, so an answer from the next one says nothing
 about this payment. Interrupting the effect while the payment is being created leaves the outcome unknown too, without this error.
 
@@ -419,7 +420,10 @@ import { finishPayment, payWithGrant } from "open-payments-ilp/open-payments";
 // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
 const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
-// Later, under the same mandate:
+// Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
+const before = await Effect.runPromise(
+  client.outgoingPayment.getGrantSpentAmounts({ url: pending.resourceServer, accessToken: accessToken.value }),
+);
 const next = await Effect.runPromise(
   payWithGrant(client, {
     walletAddress: pending.walletAddress,

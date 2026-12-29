@@ -437,22 +437,25 @@ describe("a payment whose outcome is unknown", () => {
     },
   );
 
-  it("can be made from the same quote when the grant has spent nothing: the request never arrived", async () => {
+  it("is settled once the quote has expired: a request that arrives only then makes no payment", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
     const input = await consented(network);
-    const cut = interfering(network, async () => Promise.reject(new TypeError("socket hang up")));
-    const error = await unknownOutcome(finishPayment(cut, input));
+    let late: Request | undefined;
+
+    const slow = interfering(network, async (request) => {
+      late = request;
+      throw new TypeError("socket hang up");
+    });
+
+    const error = await unknownOutcome(finishPayment(slow, input));
+
+    network.clock.advance(QUOTE_LIFETIME_SECONDS + 1);
 
     expect(await run(network.client.outgoingPayment.getGrantSpentAmounts(asGranted(error)))).toMatchObject({
       spentDebitAmount: null,
     });
-
-    const payment = await run(
-      network.client.outgoingPayment.create(asGranted(error), { walletAddress: ALICE, quoteId: error.quoteId }),
-    );
-
-    expect(payment.quoteId).toBe(input.pending.quoteId);
-    expect(network.outgoing.size).toBe(1);
+    expect((await network.fetch(late!)).status).toBe(400);
+    expect(network.outgoing.size).toBe(0);
   });
 
   it("names the quote made at the finish when the stored one had expired", async () => {

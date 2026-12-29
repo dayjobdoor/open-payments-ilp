@@ -235,8 +235,8 @@ const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): Ac
  * address, resolves the receiver's incoming payment, quotes under a non-interactive quote grant, then requests the
  * interactive grant: outgoing-payment `create`/`read` for the sender with `limits`, plus quote `create`/`read` so
  * {@link finishPayment} can re-quote. Send the user to `redirect` and store `pending` until they come back.
- * Fails with `OpenPaymentsError`: the client's reasons, and `grant-not-approved` when a non-interactive grant is
- * refused or the outgoing-payment grant does not ask for interaction.
+ * Fails with `OpenPaymentsError`: the client's reasons, and `grant-not-approved` when a non-interactive grant asks for
+ * interaction or comes without an access token, or the outgoing-payment grant does not ask for interaction.
  */
 export function startPayment(
   client: AuthenticatedClient,

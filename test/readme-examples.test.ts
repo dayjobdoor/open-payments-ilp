@@ -243,7 +243,10 @@ describe("README examples", () => {
     // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
     const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
-    // Later, under the same mandate:
+    // Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
+    const before = await Effect.runPromise(
+      client.outgoingPayment.getGrantSpentAmounts({ url: pending.resourceServer, accessToken: accessToken.value }),
+    );
     const next = await Effect.runPromise(
       payWithGrant(client, {
         walletAddress: pending.walletAddress,
@@ -254,6 +257,7 @@ describe("README examples", () => {
     );
 
     expect(payment.walletAddress).toBe("https://wallet.example/alice");
+    expect(before.spentDebitAmount).toEqual(usd("500"));
     expect(next.grantSpentDebitAmount).toEqual(usd("1000"));
   });
 
