@@ -4,6 +4,10 @@ Web Standards toolkit for [Open Payments](https://openpayments.dev) and [Interle
 ILP, IL-DCP and STREAM codecs, RFC 9421 HTTP message signatures, GNAP, Rafiki-compatible webhooks, an Open Payments
 client, a [Better Auth](https://better-auth.com) GNAP plugin, and a [Hono](https://hono.dev) GNAP client middleware. Built on [Effect](https://effect.website).
 
+> **Not independently audited.** This package handles signatures, authorisation and payments, and no third party has reviewed
+> it. The cryptographic primitives are your runtime's WebCrypto; the protocol code around them is this repository's own. Weigh that
+> before moving real money with it, and report problems as [SECURITY.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/SECURITY.md) says.
+
 ## Install
 
 ```sh
