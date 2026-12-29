@@ -287,11 +287,11 @@ export const tenantConfig = (core: Core, tenantId: string | null): Effect.Effect
     : (core.config.tenants?.(tenantId) ?? Effect.succeed(null));
 
 /**
- * The URL the grant request was POSTed to (`baseUrl`, plus the tenant segment in multi-tenant mode): the grant
- * endpoint the interaction finish `hash` is computed over, as in Rafiki.
+ * The URL the grant request was POSTed to (`baseUrl` as configured, trailing slash included, or the tenant's URL below
+ * it): the grant endpoint the interaction finish `hash` is computed over, as in Rafiki.
  */
 export const grantEndpoint = (core: Core, grant: GrantRecord): string => {
-  if (grant.tenantId === null) return core.baseUrl;
+  if (grant.tenantId === null) return core.config.baseUrl;
   // As a client writes it: only what would end or split the segment is escaped here, the rest as `URL` does it.
   // `encodeURIComponent` would also escape `:` or `@`, which a URL keeps, and the client would compute another hash.
   const segment = grant.tenantId.replace(/[%/\\?#]/g, encodeURIComponent);

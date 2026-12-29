@@ -538,5 +538,23 @@ describe("server options", () => {
     const h = await createServerHarness({ baseUrl: `${BASE_URL}/`, unvalidated: true });
 
     expect((await grantOf(h)).access_token.manage).toMatch(/^https:\/\/as\.test\/gnap\/token\/[^/]+$/);
+
+    // The finish hash covers the URL as it was published: the one the client sent the grant request to.
+    const pending = await startGrant(h, undefined, `${BASE_URL}/`);
+    const routes = { ...h, baseUrl: BASE_URL };
+    const { cookie } = await browserStart(routes, pending);
+
+    await idp(routes, pending, "accept");
+    const finish = new URL((await browserFinish(routes, pending, cookie)).headers.get("location") ?? "").searchParams;
+
+    const check = {
+      clientNonce: "client-nonce",
+      serverNonce: pending.nonce,
+      interactRef: finish.get("interact_ref") ?? "",
+      hash: finish.get("hash") ?? "",
+    };
+
+    expect(await Effect.runPromise(verifyInteractionHash({ ...check, grantEndpoint: `${BASE_URL}/` }))).toBe(true);
+    expect(await Effect.runPromise(verifyInteractionHash({ ...check, grantEndpoint: BASE_URL }))).toBe(false);
   });
 });

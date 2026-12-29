@@ -36,6 +36,9 @@ releases may contain breaking changes.
   session cookie in the browser, and the app went on treating it as logged in until the next rotation (15 minutes by
   default). The cookies the middleware sets or deletes are now put on such a response, including those of a finished
   login: a leftover one could get a token of the old grant without a new consent.
+- `/gnap/server`: the finish `hash` is computed over `baseUrl` as configured. With a trailing slash (`https://auth.example/`) it
+  covered the URL without it, so every client that sent its request to the published URL refused the finish. The hashes
+  of such a server change with the upgrade; without a trailing slash nothing does.
 - `/hono`: a failed login deletes its cookies also when `app.onError` returns `error.getResponse()`. The next visits were
   sent back to the finished login until it expired (up to 10 minutes).
 - `/hono`: what the middleware answers itself (redirects, `202`, errors) has `Cache-Control: no-store`. A shared cache that
