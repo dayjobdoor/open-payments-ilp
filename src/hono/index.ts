@@ -53,6 +53,7 @@ import {
   savePolling,
   STATE_SECONDS,
   stateCookieName,
+  withDeletedCookies,
   type GnapAuth,
   type GnapAuthRefreshErrorHook,
   type PendingPointer,
@@ -299,7 +300,9 @@ const failureStatus = (code: string): 400 | 401 =>
  * comes anyway, the `continue` answers `user_denied`) is `401`, like Rafiki's `result=grant_rejected`. Other failures
  * throw an `HTTPException` (`400`, `401`, `504` when the server's `wait` is too long to sit out, else `502`).
  */
-export const processGnapCallback = async (c: Context): Promise<Response> => {
+export const processGnapCallback = (c: Context): Promise<Response> => withDeletedCookies(c, () => finishLogin(c));
+
+const finishLogin = async (c: Context): Promise<Response> => {
   const config = getConfig(c);
   const cookie = getCookie(c, stateCookieName(config));
   const state = cookie === undefined ? undefined : await readPending(config, cookie);
@@ -379,6 +382,29 @@ const isNavigation = (c: Context): boolean => {
   return mode === undefined ? (c.req.header("Accept") ?? "").toLowerCase().includes("text/html") : mode === "navigate";
 };
 
+/** What {@link gnapAuthMiddleware} does before the handler: the response to send instead, if any. */
+const requireSession = async (c: Context, config: Resolved): Promise<Response | undefined> => {
+  if (isCallbackRequest(c, config)) return processGnapCallback(c);
+
+  // The mark of a retry lasts for the one request that follows it.
+  const retried = getCookie(c, retryCookieName(config)) !== undefined;
+
+  if (retried) dropCookie(c, config, retryCookieName(config));
+
+  if ((await getGnapAuth(c)) !== null) return undefined;
+
+  if (!isNavigation(c)) throw httpError(401, "Authentication required");
+
+  if (lostRotationRace(c) && !retried) {
+    markRetry(c, config);
+    c.header("Cache-Control", "no-store");
+
+    return c.redirect(publicRequestUrl(c, config));
+  }
+
+  return startGrant(c, config);
+};
+
 /**
  * Requires a GNAP session: valid session → handler; otherwise requests a grant and redirects the user to the
  * authorisation server (or, for a grant that needs no interaction, creates the session at once). Only a `GET`
@@ -394,27 +420,9 @@ export const gnapAuthMiddleware = (): MiddlewareHandler =>
   createMiddleware(async (c, next) => {
     const config = getConfig(c);
 
-    if (isCallbackRequest(c, config)) return processGnapCallback(c);
+    const instead = await withDeletedCookies(c, () => requireSession(c, config));
 
-    // The mark of a retry lasts for the one request that follows it.
-    const retried = getCookie(c, retryCookieName(config)) !== undefined;
-
-    if (retried) dropCookie(c, config, retryCookieName(config));
-
-    if ((await getGnapAuth(c)) === null) {
-      if (!isNavigation(c)) throw httpError(401, "Authentication required");
-
-      if (lostRotationRace(c) && !retried) {
-        markRetry(c, config);
-        c.header("Cache-Control", "no-store");
-
-        return c.redirect(publicRequestUrl(c, config));
-      }
-
-      const redirect = await startGrant(c, config);
-
-      if (redirect !== undefined) return redirect;
-    }
+    if (instead !== undefined) return instead;
 
     await next();
 

@@ -30,6 +30,8 @@ releases may contain breaking changes.
 - `/hono` on Cloudflare Workers: a session could stay unusable (`500`, or no answer) in an isolate after the request that was
   rotating its token ended early, as when the browser leaves. The rotation is now kept alive with `waitUntil`, and one
   that was abandoned anyway is given up.
+- `/hono`: a failed login deletes its cookies also when `app.onError` returns `error.getResponse()`. The next visits were
+  sent back to the finished login until it expired (up to 10 minutes).
 - `/gnap`: `TokenInfo` and `TokenIntrospectionResponse` have the optional `tenant_id` the server has been sending.
 - Rhyza, Rafiki's successor, is now the reference server. Nothing was removed: the README lists which parts are Rafiki's only.
 - README and `SECURITY.md` state that the package has not been independently audited.

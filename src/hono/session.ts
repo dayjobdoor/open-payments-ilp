@@ -5,7 +5,8 @@
 import * as Schema from "effect/Schema";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { CookieOptions } from "hono/utils/cookie";
+import { HTTPException } from "hono/http-exception";
+import { serialize, type CookieOptions } from "hono/utils/cookie";
 import type { AccessItem, GrantRequestAccessItem } from "../gnap/index";
 import { encodeBase64Url, sha256, utf8Encode } from "../internal/bytes";
 import { MAX_TIMER_MS } from "../internal/limits";
@@ -233,9 +234,39 @@ const stateCookiePath = (config: Resolved, callbackPath: string): string =>
  * invalid without it) and the `Domain` too, when there is one (a cookie of another scope is not touched).
  */
 const deleteScoped = (c: Context, config: Resolved, name: string, path: string): void => {
-  deleteCookie(c, name, { path, secure: true });
+  const scopes: Array<CookieOptions> = [{ path, secure: true }];
 
-  if (config.cookieDomain !== undefined) deleteCookie(c, name, { path, secure: true, domain: config.cookieDomain });
+  if (config.cookieDomain !== undefined) scopes.push({ path, secure: true, domain: config.cookieDomain });
+
+  for (const scope of scopes) {
+    deleteCookie(c, name, scope);
+    deletions.set(c, [...(deletions.get(c) ?? []), serialize(name, "", { ...scope, maxAge: 0 })]);
+  }
+};
+
+/** The `Set-Cookie` lines of the cookies this module deleted during a request. */
+const deletions = new WeakMap<Context, ReadonlyArray<string>>();
+
+/**
+ * Runs `work`; an `HTTPException` it throws carries the cookies deleted so far in its own response too. An
+ * `app.onError` that returns `error.getResponse()` leaves out what was set on the context, and the browser would come
+ * back with a login that is used up. (Hono's default handler sends both, the same line twice.)
+ */
+export const withDeletedCookies = async <T>(c: Context, work: () => Promise<T>): Promise<T> => {
+  try {
+    return await work();
+  } catch (error) {
+    const lines = deletions.get(c);
+
+    // An error with a response, or of a subclass, is the app's own (a hook or a config function threw it).
+    if (lines === undefined || !(error instanceof HTTPException)) throw error;
+
+    if (error.res !== undefined || error.constructor !== HTTPException) throw error;
+    const { status, message, cause } = error;
+    const res = new Response(message, { status, headers: lines.map((line) => ["Set-Cookie", line]) });
+
+    throw new HTTPException(status, { message, cause, res });
+  }
 };
 
 /** Deletes cookie `name`, scoped like the session (the login state has {@link dropStateCookie}). */

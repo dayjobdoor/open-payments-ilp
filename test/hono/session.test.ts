@@ -751,6 +751,28 @@ describe("rotating the access token", () => {
     expect(rotations(h)).toBe(1);
   });
 
+  it.each<[string, (app: Hono) => void]>([
+    ["Hono's default", () => undefined],
+    [
+      "error.getResponse()",
+      (app) => app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500))),
+    ],
+    ["its own response", (app) => app.onError((_error, c) => c.text("failed", 401))],
+  ])("forgets a used-up login when app.onError answers with %s", async (_name, handleErrors) => {
+    const h = await createApp({}, { before: handleErrors });
+    const first = await h.browser.get(`${APP}/`);
+    const failed = await h.browser.get(`${APP}/callback?interact_ref=x&hash=wrong`);
+
+    expect(failed.status).toBe(401);
+    expect(deletes(failed, "gnap-auth-state")).toBe(true);
+
+    // The next visit starts a new login instead of going back to the finished one.
+    const next = await h.browser.get(`${APP}/`);
+
+    expect(next.headers.get("location")).not.toBe(first.headers.get("location"));
+    expect(grantRequests(h)).toBe(2);
+  });
+
   it("rotates again once the rotation in flight is over (the merge is not a cache)", async () => {
     const h = await createApp();
 
