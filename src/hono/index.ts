@@ -93,7 +93,7 @@ export const initGnapAuthMiddleware = (config: GnapAuthConfig): MiddlewareHandle
   const importKey = createKeyImporter();
 
   return createMiddleware(async (c, next) => {
-    setConfig(c, config, importKey);
+    await answerUncached(c, async () => void setConfig(c, config, importKey));
     await next();
     // Here too, for a handler that is not behind `gnapAuthMiddleware` (a logout).
     restoreCookies(c);
@@ -418,9 +418,7 @@ const requireSession = async (c: Context, config: Resolved): Promise<Response | 
  */
 export const gnapAuthMiddleware = (): MiddlewareHandler =>
   createMiddleware(async (c, next) => {
-    const config = getConfig(c);
-
-    const instead = await answerUncached(c, () => requireSession(c, config));
+    const instead = await answerUncached(c, () => requireSession(c, getConfig(c)));
 
     if (instead !== undefined) return instead;
 

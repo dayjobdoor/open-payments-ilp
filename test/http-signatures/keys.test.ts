@@ -63,6 +63,15 @@ describe("exportPublicJwk", () => {
     });
     expect(Object.keys(await run(exportPublicJwk(privateKey))).sort()).toEqual(["crv", "kty", "x"]);
   });
+
+  it("refuses a key of another algorithm instead of labelling it EdDSA", async () => {
+    const { publicKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+
+    expect(await run(Effect.flip(exportPublicJwk(publicKey, { keyId: "k" })))).toMatchObject({ reason: "malformed" });
+  });
 });
 
 const hex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));

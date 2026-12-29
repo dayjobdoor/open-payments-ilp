@@ -55,14 +55,15 @@ export interface BuildStreamPrepareOptions {
 
 /**
  * Splits `remaining` into packets of at most `maxPacketAmount`, stopping after `maxChunks` (the rest is left for the
- * next run; a fraction is rounded down). A `maxPacketAmount` ≤ 0 means "no limit": one packet with everything. Returns `[]` when there is
- * nothing to send.
+ * next run; a fraction is rounded down; throws a `RangeError` unless it is finite). A `maxPacketAmount` ≤ 0 means "no
+ * limit": one packet with everything. Returns `[]` when there is nothing to send.
  */
 export function planStreamChunks(
   remaining: bigint,
   maxPacketAmount: bigint,
   maxChunks: number,
 ): ReadonlyArray<StreamChunk> {
+  if (!Number.isFinite(maxChunks)) throw new RangeError(`maxChunks must be a finite number, got ${maxChunks}`);
   const limit = Math.floor(maxChunks);
 
   if (remaining <= 0n || limit <= 0) return [];
@@ -90,8 +91,8 @@ export function planStreamChunks(
  * when `unfulfillable`).
  *
  * Fails with `StreamError` (`invalid-key`) for an empty shared secret, or `IlpCodecError` when `amount`,
- * `minDestinationAmount`, `sequence` or `sourceAddress` cannot be encoded into the STREAM packet. `destination`, `expiresAt` and the size of
- * the packet are checked by `serializePrepare` when the returned Prepare is encoded.
+ * `minDestinationAmount`, `sequence` or `sourceAddress` cannot be encoded into the STREAM packet. `destination`,
+ * `expiresAt` and the size of the packet are checked by `serializePrepare` when the returned Prepare is encoded.
  */
 export function buildStreamPrepare(
   options: BuildStreamPrepareOptions,

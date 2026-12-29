@@ -416,6 +416,9 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
     ],
     ["a __Host- cookie name in another case", { cookieName: "__host-gnap", cookiePath: "/app" }, "cookie name needs"],
     ["a cookie name with a space", { cookieName: "gnap auth" }, "cookie name has characters"],
+    ["an empty cookie path", { cookiePath: "" }, "cookie path must start with /"],
+    ["a relative cookie path", { cookiePath: "app" }, "cookie path must start with /"],
+    ["a cookie path with an attribute in it", { cookiePath: "/app; Domain=x" }, "cookie path must start with /"],
     [
       "a __Host- cookie name with a domain",
       { cookieName: "__Host-gnap", cookieDomain: "app.test" },
@@ -471,6 +474,10 @@ describe("configuration read on the request", () => {
 
   const base: GnapAuthConfig = { grantEndpoint: BASE_URL, access: [outgoing] };
   const usable: GnapAuthConfig = { ...base, secret: SECRET };
+
+  it("is not cached either when it is refused", async () => {
+    expect((await request(base)).headers.get("cache-control")).toBe("no-store");
+  });
 
   it.each([
     ["no secret", base, {}, "Session secret is not provided"],

@@ -44,6 +44,11 @@ releases may contain breaking changes.
   tokens do, not a millisecond later.
 - `/ilp`: `postPrepare` refuses a `url` that is not an absolute http(s) URL, or that has credentials, with `invalid-option`.
   It failed with `network` and a message that, on Node, quoted the whole URL, account secret included.
+- Options that could not work are refused at once: `/hono` `cookiePath` without a leading `/` (`500` at start-up; an empty
+  `GNAP_COOKIE_PATH` too), `/ildcp` `ttlMs` of 0 or less (`invalid-timestamp`), `/http-signatures` `exportPublicJwk` of a key
+  that is not Ed25519 (`malformed`; it was labelled `EdDSA`), and `/stream` `planStreamChunks` with a `maxChunks` that is not
+  finite (`RangeError`; `Infinity` lifted the cap, `NaN` planned nothing).
+- `/hono`: a `500` for a configuration read from the environment is `Cache-Control: no-store`, like the other errors.
 - `/hono`: a failed login deletes its cookies also when `app.onError` returns `error.getResponse()`. The next visits were
   sent back to the finished login until it expired (up to 10 minutes).
 - `/hono`: what the middleware answers itself (redirects, `202`, errors) has `Cache-Control: no-store`. A shared cache that

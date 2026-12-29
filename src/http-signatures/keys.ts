@@ -201,15 +201,19 @@ export const importPrivateKey: (key: PrivateKeyInput) => Effect.Effect<CryptoKey
  * extractable private keys (e.g. from `generateEd25519KeyPair`). With `keyId`, returns the JWK Open Payments
  * publishes in `{walletAddress}/jwks.json`, as the reference `generateJwk` does: `{ kid, alg: "EdDSA", kty, crv, x }`.
  *
- * Fails with `HttpSignatureError` (`malformed`) when the key is not extractable.
+ * Fails with `HttpSignatureError` (`malformed`) when the key is not an Ed25519 key or not extractable.
  *
  * @see https://openpayments.dev/identity/client-keys
  */
 export const exportPublicJwk: (
   key: CryptoKey,
   options?: { readonly keyId?: string },
-) => Effect.Effect<JsonWebKey, HttpSignatureError> = (key, options) =>
-  Effect.tryPromise({
+) => Effect.Effect<JsonWebKey, HttpSignatureError> = (key, options) => {
+  if (key.algorithm.name !== "Ed25519") {
+    return Effect.fail(new HttpSignatureError({ reason: "malformed", message: "Key is not an Ed25519 key" }));
+  }
+
+  return Effect.tryPromise({
     try: async () => {
       const jwk = publicParts(await crypto.subtle.exportKey("jwk", key));
 
@@ -217,3 +221,4 @@ export const exportPublicJwk: (
     },
     catch: () => new HttpSignatureError({ reason: "malformed", message: "Key is not extractable" }),
   });
+};

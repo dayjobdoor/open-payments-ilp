@@ -21,6 +21,10 @@ describe("planStreamChunks", () => {
     expect(planStreamChunks(10n, 1n, 0.5)).toEqual([]);
   });
 
+  it.each([Infinity, NaN])("refuses maxChunks %s: it would lift the cap, or look like nothing to send", (maxChunks) => {
+    expect(() => planStreamChunks(10n, 1n, maxChunks)).toThrow(RangeError);
+  });
+
   it("splits 250 with a 100 cap into 100, 100, 50 and tracks what remains", () => {
     expect(planStreamChunks(250n, 100n, 100)).toEqual([
       { chunkAmount: 100n, remainingAfter: 150n },

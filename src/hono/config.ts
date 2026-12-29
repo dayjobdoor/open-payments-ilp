@@ -63,10 +63,10 @@ export interface GnapAuthConfig {
    * after a lost rotation race gets a 30-second `-retry` marker. A `__Secure-` or
    * `__Host-` prefix works (every cookie is `Secure`, and is deleted with the attributes it was set with); `__Host-`
    * needs `cookiePath` `/` and no `cookieDomain`, and then the login-state cookie is scoped to `/` too, not only to the
-   * callback path.
+   * callback path. The name must be an RFC 9110 token.
    */
   readonly cookieName?: string;
-  /** Default `/`. */
+  /** Default `/`. Starts with `/`. */
   readonly cookiePath?: string;
   /** Sent as the `Domain` of the cookies; not allowed with a `__Host-` name. */
   readonly cookieDomain?: string;
@@ -254,6 +254,11 @@ export const validateConfig = (config: Checked): void => {
     throw httpError(500, "The GNAP cookie name has characters a cookie name cannot have");
   }
 
+  // A browser ignores a `Path` without a leading slash, and uses the directory of whatever URL set the cookie instead.
+  if (cookiePath !== undefined && !/^\/[^;\p{Cc}]*$/u.test(cookiePath)) {
+    throw httpError(500, "The GNAP cookie path must start with / and have no semicolon or control character");
+  }
+
   // RFC 6265bis §4.1.3: a `__Host-` cookie is `Secure`, has `Path=/` and no `Domain`; the browser drops it otherwise.
   if (
     cookieName !== undefined &&
@@ -289,7 +294,7 @@ const importKey = async (material: KeyMaterial): Promise<CryptoKey> => {
   return imported.success;
 };
 
-export type KeyImporter = (material: KeyMaterial) => Promise<CryptoKey>;
+type KeyImporter = (material: KeyMaterial) => Promise<CryptoKey>;
 
 /** Imports a key once per distinct key: only the latest is remembered, so the memory in use cannot grow. */
 export const createKeyImporter = (): KeyImporter => {
