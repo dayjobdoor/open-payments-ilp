@@ -257,7 +257,7 @@ describe("README examples", () => {
     const { interactRef, hash } = await network.consent(redirect);
 
     // README begin
-    // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
+    // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`, marked as used before this call:
     const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
     // Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:

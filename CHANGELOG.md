@@ -25,6 +25,8 @@ releases may contain breaking changes.
   authorisation server may have issued an outgoing-payment token that nobody would hold.
 - `finishPayment`: a stored quote with less than ten seconds left is made anew. It expired on the way, or on a server whose clock
   was ahead, and the refused payment cancelled the grant: the user had to consent again.
+- README: call `finishPayment` once per `pending`. A second call (a reloaded finish page) fails like a refusal although the
+  first one paid, and starting over pays twice. Also, what caps the debit when a payment is quoted anew.
 - `/gnap/server`, `/better-auth`: the finish `hash` of a tenant whose id has characters a URL path keeps (`:`, `@`, `+`, ...)
   is computed over the URL the client used. It was computed over the escaped form, so clients refused every finish. Such grants
   that are pending during the upgrade finish with the new hash.

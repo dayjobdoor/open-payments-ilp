@@ -359,7 +359,7 @@ several times) plus quote `create`/`read`. A server that grants the outgoing pay
 cancelled (best effort) and `startPayment` fails with `grant-not-approved`, as it does when a non-interactive grant comes
 back without an access token. It returns `{ redirect, pending }`: send the user to `redirect` and store `pending`
 (`PendingPayment`, plain JSON with a format version `v: 1`) until the finish request. **`pending` carries the grant's continue
-token**, a credential: keep it server-side or in a sealed cookie. `finishPayment(client, { pending, interactRef, hash, clock })`
+token**, a credential: keep it server-side or in a sealed cookie, and use it once (below). `finishPayment(client, { pending, interactRef, hash, clock })`
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
 malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
 (`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` is less than ten seconds
@@ -368,6 +368,12 @@ failure once the token is there (reading the quote, quoting anew, a refused paym
 the error is returned, and so does a continuation whose answer was lost, because it may have issued a token: the `interactRef` is spent, so
 the user starts over. (Rhyza replaces the continue token when it continues a grant, so after a lost answer it refuses that cancellation; the token
 nobody holds then expires on its own, after ten minutes by default.)
+
+**Call `finishPayment` once per `pending`.** Users reload the finish page, and browsers can request it twice. A second call
+makes no second payment, but it fails with `http` (`401` or `404`), just like a refusal, although the first one paid: starting over then pays twice.
+So mark `pending` as used in your database, in one atomic step, before the call, and save the result after it. A request that
+finds it used shows the state of the order and never starts over; when no result was saved, the server stopped midway and the outcome
+is unknown. A sealed cookie cannot do this: two requests at the same moment both carry it.
 
 **Do not start over, or call `payWithGrant` again, on `payment-outcome-unknown`: that can pay twice.** Both functions fail
 with it when the request that creates the payment was sent but its answer was lost (a broken connection, a timeout, a `408`
@@ -389,6 +395,10 @@ nothing (`null` or `0`) after `finishPayment`, whose grant is new; for `payWithG
 Do not create the payment again from the same quote: Rhyza may accept a quote again until a payment from it has *completed*, so a second one can go through
 within the grant's limits. With an `interval` the amounts are those of the current interval, so an answer from the next one says nothing
 about this payment. Interrupting the effect while the payment is being created leaves the outcome unknown too, without this error.
+
+**The grant's `limits` are the only cap on what is debited.** With a `receiveAmount` the debit follows the quote, and a new quote
+(`finishPayment` after the first one expired, every `payWithGrant`) may cost more than the one the user saw: it is paid as long as
+it fits the `limits`. Leave their amounts out for a single payment, and the first quote's `debitAmount` is the cap.
 
 `payWithGrant(client, { walletAddress, accessToken, receiver, amount })`
 pays again under that grant (incoming payment, quote, outgoing payment); the resource server refuses a payment beyond the grant's
@@ -417,7 +427,7 @@ const { redirect, pending } = await Effect.runPromise(
 import * as Effect from "effect/Effect";
 import { finishPayment, payWithGrant } from "open-payments-ilp/open-payments";
 
-// On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`:
+// On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`, marked as used before this call:
 const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
 // Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
