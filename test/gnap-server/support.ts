@@ -220,12 +220,42 @@ export interface Pending {
   readonly continueToken: string;
 }
 
-/** A signed grant request that must come back as a pending grant. */
+/** The interaction the server announced in `interact.redirect` (`…/interact/{interactId}/{nonce}`). */
+export const interactionOf = (redirect: string): Pick<Pending, "interactUrl" | "interactId" | "nonce"> => {
+  const [interactId = "", nonce = ""] = new URL(redirect).pathname.split("/").slice(-2);
+
+  return { interactUrl: redirect, interactId, nonce };
+};
+
+/** Runs `beforeFirstWrite` once, between the moment a write to one of `states` is computed and the moment it is stored. */
+export const racingStore = (
+  inner: GnapStore,
+  states: ReadonlyArray<string>,
+  beforeFirstWrite: () => Promise<void>,
+): GnapStore => {
+  let fired = false;
+
+  return {
+    ...inner,
+    updateGrant: (id, version, patch) => {
+      if (fired || patch.state === undefined || !states.includes(patch.state)) {
+        return inner.updateGrant(id, version, patch);
+      }
+
+      fired = true;
+
+      return Effect.flatMap(Effect.promise(beforeFirstWrite), () => inner.updateGrant(id, version, patch));
+    },
+  };
+};
+
+/** A signed grant request (to `url`, the base URL by default) that must come back as a pending grant. */
 export const startGrant = async (
   h: ServerHarness,
   body: Body = grantBody([outgoing], { interact }),
+  url = h.baseUrl,
 ): Promise<Pending> => {
-  const response = await h.signedCall(h.baseUrl, json("POST", body));
+  const response = await h.signedCall(url, json("POST", body));
 
   const pending = await jsonBody<{
     interact: { redirect: string; finish: string };
@@ -233,12 +263,9 @@ export const startGrant = async (
   }>(response);
 
   if (response.status !== 200) throw new Error(`grant request answered ${response.status}`);
-  const [interactId = "", nonce = ""] = new URL(pending.interact.redirect).pathname.split("/").slice(-2);
 
   return {
-    interactUrl: pending.interact.redirect,
-    interactId,
-    nonce,
+    ...interactionOf(pending.interact.redirect),
     continueUri: pending.continue.uri,
     continueToken: pending.continue.access_token.value,
   };
@@ -422,7 +449,7 @@ export const createRafikiHarness = async (
     elapsedSeconds = 6,
   ): Promise<string> => {
     const start = await Effect.runPromise(server.route(new Request(redirect, { redirect: "manual" })));
-    const [interactId = "", nonce = ""] = new URL(redirect).pathname.split("/").slice(-2);
+    const { interactId, nonce } = interactionOf(redirect);
     // Every cookie of the start step (session and interaction binding), as a browser sends them back.
     const cookie = cookiesOf(start);
 

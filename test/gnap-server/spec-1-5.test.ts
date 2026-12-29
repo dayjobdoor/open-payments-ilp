@@ -10,6 +10,7 @@ import {
   IDP_SECRET,
   incoming,
   interact,
+  interactionOf,
   json,
   jsonBody,
   legacyStore,
@@ -175,8 +176,7 @@ describe("what the owner is told about the client", () => {
       withToken(json("PATCH", { access_token: { access: [outgoing] }, interact }), created.continue.access_token.value),
     );
     const { interact: started } = await jsonBody<{ interact: { redirect: string } }>(modified);
-    const [interactId = "", nonce = ""] = new URL(started.redirect).pathname.split("/").slice(-2);
-    const pending = { interactUrl: started.redirect, interactId, nonce, continueUri: "", continueToken: "" };
+    const pending = { ...interactionOf(started.redirect), continueUri: "", continueToken: "" };
 
     expect(await shown(h, pending)).toEqual(everywhere(walletDocument.publicName, WALLET));
     expect(fetched).toEqual([WALLET]);

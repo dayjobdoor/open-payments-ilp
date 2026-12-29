@@ -90,7 +90,7 @@ describe("type compatibility with @interledger/open-payments", () => {
   it("compares types strictly (checked by tsc -p tsconfig.test.json, which `vp test` does not run)", () => {
     expectTypeOf<Mutual<{ a: 1 }, { a: 1 }>>().toEqualTypeOf<true>();
     expectTypeOf<Mutual<{ a: 1 }, { a: 2 }>>().toEqualTypeOf<false>();
-    // The table above must not let a field that degraded to `any` pass.
+    // The table above must not let a row whose whole type degraded to `any` pass. A single `any` field still passes.
     expectTypeOf<Mutual<any, { a: 1 }>>().toEqualTypeOf<false>();
     expectTypeOf<Mutual<{ a: 1 }, any>>().toEqualTypeOf<false>();
     // Every row of the table is `true`, not merely something assignable to `true`.

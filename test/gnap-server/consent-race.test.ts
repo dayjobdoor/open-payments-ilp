@@ -12,9 +12,11 @@ import {
   idp,
   incoming,
   interact,
+  interactionOf,
   json,
   jsonBody,
   outgoing,
+  racingStore,
   startGrant,
   withToken,
   type Pending,
@@ -27,37 +29,14 @@ interface Replaced {
   readonly interact: { readonly redirect: string };
 }
 
-/** Runs `beforeFirstWrite` once, between the moment a write to one of `states` is computed and the moment it is stored. */
-const racingStore = (
-  inner: GnapStore,
-  states: ReadonlyArray<string>,
-  beforeFirstWrite: () => Promise<void>,
-): GnapStore => {
-  let fired = false;
-
-  return {
-    ...inner,
-    updateGrant: (id, version, patch) => {
-      if (fired || patch.state === undefined || !states.includes(patch.state)) {
-        return inner.updateGrant(id, version, patch);
-      }
-
-      fired = true;
-
-      return Effect.flatMap(Effect.promise(beforeFirstWrite), () => inner.updateGrant(id, version, patch));
-    },
-  };
-};
-
 const replaceRequest = async (h: ServerHarness, pending: Pending): Promise<Pending> => {
   const response = await h.signedCall(
     pending.continueUri,
     withToken(json("PATCH", { access_token: { access: [WIDER] }, interact }), pending.continueToken),
   );
   const body = await jsonBody<Replaced>(response);
-  const [interactId = "", nonce = ""] = new URL(body.interact.redirect).pathname.split("/").slice(-2);
 
-  return { ...pending, interactId, nonce, interactUrl: body.interact.redirect };
+  return { ...pending, ...interactionOf(body.interact.redirect) };
 };
 
 const setup = async (options: { readonly authorize?: boolean } = {}) => {

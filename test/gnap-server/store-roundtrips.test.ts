@@ -29,7 +29,7 @@ const cost = async (
   seed: Parameters<typeof seedGrant>[1],
   act: (h: ServerHarness, setup: Setup, grant: GrantRecord) => Promise<Response>,
   { interactionBinding = false }: { readonly interactionBinding?: boolean } = {},
-): Promise<{ readonly status: number; readonly calls: number }> => {
+): Promise<{ readonly status: number; readonly location: string | null; readonly calls: number }> => {
   const inner = memoryGnapStore();
   let counting = false;
   let calls = 0;
@@ -71,7 +71,7 @@ const cost = async (
 
   const response = await act(h, setup, grant);
 
-  return { status: response.status, calls };
+  return { status: response.status, location: response.headers.get("location"), calls };
 };
 
 const approved = { state: "APPROVED", finishUri: null } as const;
@@ -140,6 +140,8 @@ describe("store round trips per request", () => {
       );
 
       expect(result.status).toBe(302);
+      // An error redirect is a 302 too: only an approval carries `interact_ref`.
+      expect(result.location).toContain("interact_ref=");
       expect(result.calls).toBeLessThanOrEqual(2);
     },
   );

@@ -107,10 +107,10 @@ describe("plain open-payments client", () => {
     }
   });
 
-  it("rejects with HttpSignatureError for a key that is not Ed25519", async () => {
+  it("rejects with HttpSignatureError for a private key it cannot import", async () => {
     await expect(
       createAuthenticatedClient({ walletAddressUrl: WALLET, keyId: "k", privateKey: "not a pem" }),
-    ).rejects.toMatchObject({ _tag: "HttpSignatureError" });
+    ).rejects.toMatchObject({ _tag: "HttpSignatureError", reason: "malformed" });
   });
 
   it("creates an unauthenticated client that never signs", async () => {

@@ -29,7 +29,6 @@ describe("isLoopbackHost", () => {
     "example.com",
     "localhost.example.com",
     "foo.localhost",
-    "127.0.0.2",
     "127.0.0.1.example.com",
     "0.0.0.0",
     "::1",

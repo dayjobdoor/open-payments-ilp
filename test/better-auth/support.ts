@@ -48,7 +48,11 @@ export const createHarness = async (options: HarnessOptions = {}) => {
     database: memoryAdapter(db),
     baseURL,
     secret: SECRET,
-    emailAndPassword: { enabled: true },
+    // No test signs in with the password; the default scrypt only costs about 70 ms per test.
+    emailAndPassword: {
+      enabled: true,
+      password: { hash: async (password) => password, verify: async ({ hash, password }) => hash === password },
+    },
     // Off by default under test; the consent API relies on it against cross-site POSTs.
     advanced: { disableOriginCheck: false },
     ...authOptions,

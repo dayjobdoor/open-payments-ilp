@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { computeInteractionHash, type AccessItem } from "../../src/gnap/index";
 import { cookiesOf } from "../support/cookies";
-import { FINISH_URI, KEY_ID, WALLET, type ClientKey } from "./support";
+import { FINISH_URI, interactionOf, KEY_ID, WALLET, type ClientKey } from "./support";
 
 /** What the flows need from the server under test. */
 export interface ReferenceTarget {
@@ -68,7 +68,7 @@ export function describeReferenceClient(name: string, start: () => Promise<Refer
       const start = await globalThis.fetch(redirect, { redirect: "manual" });
       const consent = new URL(start.headers.get("location") ?? "");
       const cookie = cookiesOf(start);
-      const [interactId = "", nonce = ""] = new URL(redirect).pathname.split("/").slice(-2);
+      const { interactId, nonce } = interactionOf(redirect);
 
       expect(start.status).toBe(302);
       expect(consent.searchParams.get("interactId")).toBe(interactId);

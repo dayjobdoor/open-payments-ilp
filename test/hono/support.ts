@@ -156,12 +156,13 @@ export const createBrowser = (
   };
 };
 
+/** Far above the fake seconds any login sleeps through, so only a hang reaches it. */
+const MAX_PUMPS = 1_000_000;
+
 /**
  * The browser's `fetch` runs on fake time: let the middleware's sleeps elapse (a second at a time) until `work` is
  * done. Fails when it is still pending after `MAX_PUMPS` rounds, instead of spinning on after a hang.
  */
-const MAX_PUMPS = 1_000_000;
-
 export const pump = async <T>(work: Promise<T>): Promise<T> => {
   let settled = false;
 

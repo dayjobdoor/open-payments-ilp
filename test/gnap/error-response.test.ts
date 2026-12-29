@@ -36,5 +36,7 @@ describe("GnapErrorCode", () => {
 
   it("is exactly the codes of the two registries", () => {
     expectTypeOf<(typeof registry)[number]>().toEqualTypeOf<GnapErrorCode>();
+    // @ts-expect-error control: the registry with one code missing must not match.
+    expectTypeOf<Exclude<(typeof registry)[number], "invalid_access">>().toEqualTypeOf<GnapErrorCode>();
   });
 });

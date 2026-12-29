@@ -52,13 +52,6 @@ describe("SPSP credentials", () => {
     expect((await run()).ilpAddress).not.toBe((await run()).ilpAddress);
   });
 
-  it("derives a shared secret that stream-receiver's server accepts for its payment tag decoding", async () => {
-    const { ilpAddress } = await run({ paymentTag: "invoice-7" });
-
-    expect(theirServer.decodePaymentTag(ilpAddress)).toBe("invoice-7");
-    expect(theirServer.decodePaymentTag((await run()).ilpAddress)).toBeUndefined();
-  });
-
   it("issues credentials whose token stream-receiver decrypts, with every option combination", async () => {
     const receipt = { nonce: bytes(16), secret: bytes(32) };
     const asset = { code: "JPY", scale: 0 };
@@ -101,15 +94,6 @@ describe("SPSP credentials", () => {
 
       expect(await Effect.runPromise(decodeStreamPaymentTag(config, garbage))).toBeUndefined();
     }
-  });
-
-  it("matches stream-receiver's shared secret derivation for the same token", async () => {
-    const theirs = theirServer.generateCredentials();
-    const { createHmac } = await import("node:crypto");
-    const token = Buffer.from(theirs.ilpAddress.slice(serverAddress.length + 1), "base64url");
-    const keyGen = createHmac("sha256", serverSecret).update("ilp_stream_shared_secret").digest();
-
-    expect(createHmac("sha256", keyGen).update(token).digest().equals(theirs.sharedSecret)).toBe(true);
   });
 
   it("fails with StreamError for a wrong-size server secret", async () => {

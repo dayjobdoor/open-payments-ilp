@@ -99,6 +99,63 @@ describe("compareRequestAndGrantAccessItems", () => {
     const result = compareRequestAndGrantAccessItems(request, grantAccesses);
     expect(result).toHaveLength(2);
   });
+
+  describe("-all preference", () => {
+    it("picks the item carrying the requested action's -all variant, not an unrelated -all", () => {
+      const grantAccesses = [
+        { type: "incoming-payment", actions: ["list", "read-all"] },
+        { type: "incoming-payment", actions: ["list-all"] },
+      ];
+
+      const [matched] = compareRequestAndGrantAccessItems(
+        [{ type: "incoming-payment", actions: ["list"] }],
+        grantAccesses,
+      );
+
+      expect(matched?.actions).toContain("list-all");
+    });
+
+    it("falls back to the first candidate when none grants the -all variant", () => {
+      const grantAccesses = [
+        { type: "incoming-payment", actions: ["list", "read"] },
+        { type: "incoming-payment", actions: ["list", "create"] },
+      ];
+
+      const [matched] = compareRequestAndGrantAccessItems(
+        [{ type: "incoming-payment", actions: ["list"] }],
+        grantAccesses,
+      );
+
+      expect(matched?.actions).toEqual(["list", "read"]);
+    });
+  });
+
+  describe("with a partial match", () => {
+    it("drops the request items the grant does not cover, so a caller compares the lengths", () => {
+      const grant = [{ type: "incoming-payment", actions: ["create"] }];
+      const request = [
+        { type: "incoming-payment", actions: ["create"] },
+        { type: "quote", actions: ["create"] },
+      ];
+
+      expect(compareRequestAndGrantAccessItems(request, grant)).toEqual(grant);
+    });
+
+    it("does not let a `-all` action stand in for a different action, nor a plain one for `-all`", () => {
+      expect(
+        compareRequestAndGrantAccessItems(
+          [{ type: "incoming-payment", actions: ["read"] }],
+          [{ type: "incoming-payment", actions: ["list-all"] }],
+        ),
+      ).toEqual([]);
+      expect(
+        compareRequestAndGrantAccessItems(
+          [{ type: "incoming-payment", actions: ["read-all"] }],
+          [{ type: "incoming-payment", actions: ["read"] }],
+        ),
+      ).toEqual([]);
+    });
+  });
 });
 
 describe("outgoing-payment amount limits and intervals", () => {
@@ -241,6 +298,10 @@ describe("validateOutgoingPaymentAmounts without a matching access item", () => 
   });
 });
 
+const allowed = "https://merchant.example/op/shop/w1/incoming-payments/INVOICE-1";
+
+const access = [{ type: "outgoing-payment", actions: ["create"], identifier: "x", limits: { receiver: allowed } }];
+
 describe("validateOutgoingPaymentReceiver", () => {
   it("returns false when matched access is empty", () => {
     expect(validateOutgoingPaymentReceiver([], "https://receiver.example/incoming")).toBe(false);
@@ -327,63 +388,43 @@ describe("validateOutgoingPaymentReceiver", () => {
 
     expect(validateOutgoingPaymentReceiver(access, "https://allowed.example/incoming")).toBe(true);
   });
-});
 
-describe("compareRequestAndGrantAccessItems -all preference", () => {
-  it("picks the item carrying the requested action's -all variant, not an unrelated -all", () => {
-    const grantAccesses = [
-      { type: "incoming-payment", actions: ["list", "read-all"] },
-      { type: "incoming-payment", actions: ["list-all"] },
-    ];
+  describe("canonical form", () => {
+    it("accepts the exact URL and a child path", () => {
+      expect(validateOutgoingPaymentReceiver(access, allowed)).toBe(true);
+      expect(validateOutgoingPaymentReceiver(access, `${allowed}/child`)).toBe(true);
+    });
 
-    const [matched] = compareRequestAndGrantAccessItems(
-      [{ type: "incoming-payment", actions: ["list"] }],
-      grantAccesses,
-    );
-
-    expect(matched?.actions).toContain("list-all");
+    it.each([
+      ["sibling id", "https://merchant.example/op/shop/w1/incoming-payments/ATTACKER-IP"],
+      ["dot-segment escape", `${allowed}/../ATTACKER-IP`],
+      ["encoded dot-segment escape", `${allowed}/%2e%2e/X`],
+      ["mixed-case encoded dot-segment", `${allowed}/%2E./X`],
+      ["credentials", "https://user@merchant.example/op/shop/w1/incoming-payments/INVOICE-1"],
+      ["fragment", `${allowed}#frag`],
+      ["upper-case host", "https://MERCHANT.example/op/shop/w1/incoming-payments/INVOICE-1"],
+      ["encoded slash escape", `${allowed}/..%2FATTACKER-IP`],
+      ["lower-case encoded slash escape", `${allowed}/..%2fATTACKER-IP`],
+      ["encoded backslash escape", `${allowed}/..%5CATTACKER-IP`],
+      ["backslash", `${allowed}\\..\\ATTACKER-IP`],
+      ["not a URL", "not a url"],
+    ])("rejects %s", (_name, receiver) => {
+      expect(validateOutgoingPaymentReceiver(access, receiver)).toBe(false);
+    });
   });
 
-  it("falls back to the first candidate when none grants the -all variant", () => {
-    const grantAccesses = [
-      { type: "incoming-payment", actions: ["list", "read"] },
-      { type: "incoming-payment", actions: ["list", "create"] },
-    ];
+  describe("with an unusable limit", () => {
+    it("allows no receiver when the limit is an empty string, instead of treating it as no limit", () => {
+      const access = [{ type: "outgoing-payment", actions: ["create"], limits: { receiver: "" } }];
 
-    const [matched] = compareRequestAndGrantAccessItems(
-      [{ type: "incoming-payment", actions: ["list"] }],
-      grantAccesses,
-    );
+      expect(validateOutgoingPaymentReceiver(access, "https://any.example/incoming")).toBe(false);
+    });
 
-    expect(matched?.actions).toEqual(["list", "read"]);
-  });
-});
+    it("allows no receiver when the limit is not a URL", () => {
+      const access = [{ type: "outgoing-payment", actions: ["create"], limits: { receiver: "not a url" } }];
 
-const allowed = "https://merchant.example/op/shop/w1/incoming-payments/INVOICE-1";
-
-const access = [{ type: "outgoing-payment", actions: ["create"], identifier: "x", limits: { receiver: allowed } }];
-
-describe("validateOutgoingPaymentReceiver canonical form", () => {
-  it("accepts the exact URL and a child path", () => {
-    expect(validateOutgoingPaymentReceiver(access, allowed)).toBe(true);
-    expect(validateOutgoingPaymentReceiver(access, `${allowed}/child`)).toBe(true);
-  });
-
-  it.each([
-    ["sibling id", "https://merchant.example/op/shop/w1/incoming-payments/ATTACKER-IP"],
-    ["dot-segment escape", `${allowed}/../ATTACKER-IP`],
-    ["encoded dot-segment escape", `${allowed}/%2e%2e/X`],
-    ["mixed-case encoded dot-segment", `${allowed}/%2E./X`],
-    ["credentials", "https://user@merchant.example/op/shop/w1/incoming-payments/INVOICE-1"],
-    ["fragment", `${allowed}#frag`],
-    ["upper-case host", "https://MERCHANT.example/op/shop/w1/incoming-payments/INVOICE-1"],
-    ["encoded slash escape", `${allowed}/..%2FATTACKER-IP`],
-    ["lower-case encoded slash escape", `${allowed}/..%2fATTACKER-IP`],
-    ["encoded backslash escape", `${allowed}/..%5CATTACKER-IP`],
-    ["backslash", `${allowed}\\..\\ATTACKER-IP`],
-    ["not a URL", "not a url"],
-  ])("rejects %s", (_name, receiver) => {
-    expect(validateOutgoingPaymentReceiver(access, receiver)).toBe(false);
+      expect(validateOutgoingPaymentReceiver(access, "https://any.example/incoming")).toBe(false);
+    });
   });
 });
 
@@ -441,20 +482,6 @@ describe("currentAccessIntervalStart with an unusable instant", () => {
   });
 });
 
-describe("validateOutgoingPaymentReceiver with an unusable limit", () => {
-  it("allows no receiver when the limit is an empty string, instead of treating it as no limit", () => {
-    const access = [{ type: "outgoing-payment", actions: ["create"], limits: { receiver: "" } }];
-
-    expect(validateOutgoingPaymentReceiver(access, "https://any.example/incoming")).toBe(false);
-  });
-
-  it("allows no receiver when the limit is not a URL", () => {
-    const access = [{ type: "outgoing-payment", actions: ["create"], limits: { receiver: "not a url" } }];
-
-    expect(validateOutgoingPaymentReceiver(access, "https://any.example/incoming")).toBe(false);
-  });
-});
-
 describe("several matched access items", () => {
   const usd = (value: string) => ({ value, assetCode: "USD", assetScale: 2 });
 
@@ -475,33 +502,6 @@ describe("several matched access items", () => {
     expect(validateOutgoingPaymentReceiver(items, "https://b.example/incoming")).toBe(true);
     expect(validateOutgoingPaymentAmounts(items, usd("100"), undefined)).toBe(true);
     expect(validateOutgoingPaymentAmounts(items, usd("101"), undefined)).toBe(false);
-  });
-});
-
-describe("compareRequestAndGrantAccessItems with a partial match", () => {
-  it("drops the request items the grant does not cover, so a caller compares the lengths", () => {
-    const grant = [{ type: "incoming-payment", actions: ["create"] }];
-    const request = [
-      { type: "incoming-payment", actions: ["create"] },
-      { type: "quote", actions: ["create"] },
-    ];
-
-    expect(compareRequestAndGrantAccessItems(request, grant)).toEqual(grant);
-  });
-
-  it("does not let a `-all` action stand in for a different action, nor a plain one for `-all`", () => {
-    expect(
-      compareRequestAndGrantAccessItems(
-        [{ type: "incoming-payment", actions: ["read"] }],
-        [{ type: "incoming-payment", actions: ["list-all"] }],
-      ),
-    ).toEqual([]);
-    expect(
-      compareRequestAndGrantAccessItems(
-        [{ type: "incoming-payment", actions: ["read-all"] }],
-        [{ type: "incoming-payment", actions: ["read"] }],
-      ),
-    ).toEqual([]);
   });
 });
 

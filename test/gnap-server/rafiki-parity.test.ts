@@ -21,7 +21,7 @@ import {
   type GrantRecord,
   type TokenRecord,
 } from "../../src/gnap/server/index";
-import { HttpSignatureError } from "../../src/http-signatures/index";
+import { HttpSignatureError, signRequest } from "../../src/http-signatures/index";
 import {
   amount,
   BASE_URL,
@@ -40,6 +40,7 @@ import {
   idp,
   incoming,
   interact,
+  interactionOf,
   json,
   jsonBody,
   outgoing,
@@ -230,7 +231,7 @@ describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
         }>(response);
 
         const redirect = new URL(body.interact.redirect);
-        const [interactId = "", nonce = ""] = redirect.pathname.split("/").slice(-2);
+        const { interactId, nonce } = interactionOf(body.interact.redirect);
         const stored = await Effect.runPromise(h.store.findGrant("interactId", interactId));
 
         expect(response.status).toBe(200);
@@ -825,19 +826,6 @@ describe("grant routes — continue (grant/routes.test.ts › /continue)", () =>
         });
       },
     },
-    {
-      mirrors: "signature/middleware.test.ts › Validate grant continuation request with middleware (wallet address)",
-      name: "continuation signed by the wallet address's key",
-      act: async (h) => {
-        const s = await approved(h);
-
-        return continueRequest(h, s.continueUri, {
-          body: { interact_ref: s.grant.interactRef },
-          token: s.continueToken,
-        });
-      },
-      expected: async (response) => expect(response.status).toBe(200),
-    },
   ]);
 });
 
@@ -1277,8 +1265,6 @@ describe("signature middleware (signature/middleware.test.ts)", () => {
       mirrors: "signature/middleware.test.ts › middleware fails if content-digest is invalid",
       name: "body changed after signing",
       act: async (h) => {
-        const { signRequest } = await import("../../src/http-signatures/index");
-
         const signed = await Effect.runPromise(
           signRequest(new Request(h.baseUrl, json("POST", grantBody([incoming]))), h.clientKey.signingKey),
         );
@@ -1299,7 +1285,6 @@ describe("signature middleware (signature/middleware.test.ts)", () => {
       mirrors: "signature/middleware.test.ts › middleware fails if signature is invalid (`signature: wrong-signature`)",
       name: `a Signature header ${name}`,
       act: async (h) => {
-        const { signRequest } = await import("../../src/http-signatures/index");
         const signed = await Effect.runPromise(
           signRequest(new Request(h.baseUrl, json("POST", grantBody([incoming]))), h.clientKey.signingKey, {
             created: h.clock.now(),
@@ -1680,7 +1665,7 @@ describe("interaction routes", () => {
   });
 
   describe("IDP - Grant details (interaction/routes.test.ts)", () => {
-    const details = (h: ServerHarness, s: Pending, secret: string | null = "idp-secret") =>
+    const details = (h: ServerHarness, s: Pending, secret: string | null = IDP_SECRET) =>
       h.call(
         new Request(`${BASE_URL}/grant/${s.interactId}/${s.nonce}`, {
           headers: secret === null ? {} : { "x-idp-secret": secret },

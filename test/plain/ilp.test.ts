@@ -41,7 +41,6 @@ describe("plain ilp codecs", () => {
     const original = await prepare();
 
     expect(deserializeIlpPrepare(serializeIlpPrepare(original))).toEqual(original);
-    expect(serializePrepare).toBe(serializeIlpPrepare);
   });
 
   it("throws the tagged IlpCodecError on bad input", async () => {

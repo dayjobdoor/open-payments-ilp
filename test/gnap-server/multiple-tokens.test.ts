@@ -3,6 +3,7 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  IDP_SECRET,
   WALLET,
   approve,
   continueWith,
@@ -131,7 +132,7 @@ describe("multiple access tokens (RFC 9635 §2.1.2, §3.2.2)", () => {
 
     const details = await h.call(
       new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}`, {
-        headers: { "x-idp-secret": "idp-secret" },
+        headers: { "x-idp-secret": IDP_SECRET },
       }),
     );
 

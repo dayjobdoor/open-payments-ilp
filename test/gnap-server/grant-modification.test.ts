@@ -12,6 +12,7 @@ import {
   idp,
   incoming,
   interact,
+  interactionOf,
   json,
   jsonBody,
   legacyStore,
@@ -84,8 +85,7 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     expect(body.access_token).toBeUndefined();
     expect(await introspect(h, first.token, [outgoing])).toMatchObject({ active: true, access: [] });
 
-    const [interactId = "", nonce = ""] = new URL(body.interact?.redirect ?? "").pathname.split("/").slice(-2);
-    const stepUp: Pending = { ...first.pending, interactUrl: body.interact?.redirect ?? "", interactId, nonce };
+    const stepUp: Pending = { ...first.pending, ...interactionOf(body.interact?.redirect ?? "") };
     const { interactRef } = await approve(h, stepUp);
 
     h.clock.advance(6);
@@ -121,7 +121,7 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     // The consent page of the first request is dead; deciding on it can no longer approve the wider access.
     expect((await idp(h, pending, "accept")).status).toBe(404);
 
-    const [interactId = "", nonce = ""] = new URL(body.interact?.redirect ?? "").pathname.split("/").slice(-2);
+    const { interactId, nonce } = interactionOf(body.interact?.redirect ?? "");
 
     expect(await Effect.runPromise(h.server.getInteraction({ interactId, nonce }))).toMatchObject({
       access: [wider],

@@ -12,6 +12,7 @@ import {
   createServerHarness,
   errorOf,
   grantBody,
+  idp,
   incoming,
   json,
   jsonBody,
@@ -208,6 +209,13 @@ describe("request body cap", () => {
     expect(await jsonBody(response)).toEqual({ active: false });
     expect(seen).toBe(body);
   });
+
+  it("verifies a signed body above the verifier's own 64 KiB default when maxBodyBytes allows it", async () => {
+    const h = await createServerHarness({ unvalidated: true, maxBodyBytes: 256 * 1024 });
+    const body = { ...grantBody([incoming]), padding: "x".repeat(100 * 1024) };
+
+    expect((await h.signedCall(h.baseUrl, json("POST", body))).status).toBe(200);
+  });
 });
 
 describe("default client key fetch", () => {
@@ -393,6 +401,16 @@ describe("authentication of the wallet's key", () => {
 
     expect(await errorOf(crossed)).toMatchObject({ status: 401, code: "invalid_client" });
   });
+
+  it.each(["REVOKED", "REJECTED"] as const)("refuses to rotate a live token of a %s grant", async (state) => {
+    const h = await createServerHarness({ unvalidated: true });
+    const { grant } = await seedGrant(h, { state, client: WALLET });
+    const token = await seedToken(h, grant);
+
+    const response = await h.signedCall(token.manage, withToken({ method: "POST" }, token.value));
+
+    expect(await errorOf(response)).toMatchObject({ status: 401, code: "invalid_client" });
+  });
 });
 
 describe("single-use steps under concurrency", () => {
@@ -434,35 +452,10 @@ describe("single-use steps under concurrency", () => {
     const h = await createServerHarness();
     const pending = await startGrant(h);
 
-    const decide = (choice: string) =>
-      h.call(
-        new Request(`${h.baseUrl}/grant/${pending.interactId}/${pending.nonce}/${choice}`, {
-          method: "POST",
-          headers: { "x-idp-secret": "idp-secret" },
-        }),
-      );
-
-    const statuses = (await Promise.all([decide("accept"), decide("reject")]))
+    const statuses = (await Promise.all([idp(h, pending, "accept"), idp(h, pending, "reject")]))
       .map((response) => response.status)
       .sort((left, right) => left - right);
 
     expect(statuses).toEqual([202, 400]);
-  });
-
-  it.each(["REVOKED", "REJECTED"] as const)("refuses to rotate a live token of a %s grant", async (state) => {
-    const h = await createServerHarness({ unvalidated: true });
-    const { grant } = await seedGrant(h, { state, client: WALLET });
-    const token = await seedToken(h, grant);
-
-    const response = await h.signedCall(token.manage, withToken({ method: "POST" }, token.value));
-
-    expect(await errorOf(response)).toMatchObject({ status: 401, code: "invalid_client" });
-  });
-
-  it("verifies a signed body above the verifier's own 64 KiB default when maxBodyBytes allows it", async () => {
-    const h = await createServerHarness({ unvalidated: true, maxBodyBytes: 256 * 1024 });
-    const body = { ...grantBody([incoming]), padding: "x".repeat(100 * 1024) };
-
-    expect((await h.signedCall(h.baseUrl, json("POST", body))).status).toBe(200);
   });
 });

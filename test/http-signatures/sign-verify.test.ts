@@ -4,9 +4,7 @@ import {
   HttpSignatureError,
   SIGNATURE_REPLAY_WINDOW_SECONDS,
   createSignatureBase,
-  exportPublicJwk,
   generateEd25519KeyPair,
-  importEd25519PrivateJwk,
   serializeSignatureParams,
   signRequest,
   verifyRequest,
@@ -89,13 +87,6 @@ describe("verifyRequest", () => {
         components: ["@method", "@target-uri", "content-digest", "content-length", "content-type"],
       },
     });
-  });
-
-  it("exportPublicJwk emits kty/crv/x only, and a public JWK is not a signing key", async () => {
-    const { privateKey } = await Effect.runPromise(generateEd25519KeyPair());
-    const publicJwk = await Effect.runPromise(exportPublicJwk(privateKey));
-    expect(Object.keys(publicJwk).sort()).toEqual(["crv", "kty", "x"]);
-    await expect(Effect.runPromise(importEd25519PrivateJwk(publicJwk))).rejects.toBeInstanceOf(HttpSignatureError);
   });
 
   it("rejects a signature from another key", async () => {

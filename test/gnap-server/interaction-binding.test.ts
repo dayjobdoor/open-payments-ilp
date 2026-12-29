@@ -14,6 +14,7 @@ import {
   createServerHarness,
   idp,
   interact,
+  interactionOf,
   json,
   jsonBody,
   outgoing,
@@ -244,10 +245,9 @@ describe("interaction binding", () => {
       withToken(json("PATCH", { access_token: { access: [outgoing] }, interact }), pending.continueToken),
     );
     const body = await jsonBody<{ interact: { redirect: string } }>(response);
-    const [interactId = "", nonce = ""] = new URL(body.interact.redirect).pathname.split("/").slice(-2);
-    const replaced: Pending = { ...pending, interactId, nonce, interactUrl: body.interact.redirect };
+    const replaced: Pending = { ...pending, ...interactionOf(body.interact.redirect) };
 
-    expect((await Effect.runPromise(h.store.findGrant("interactId", interactId)))?.interactBinding).toBeNull();
+    expect((await Effect.runPromise(h.store.findGrant("interactId", replaced.interactId)))?.interactBinding).toBeNull();
     // The old browser's secret is for the old interaction; the new one needs its own visit.
     const fresh = await browserStart(h, replaced);
 

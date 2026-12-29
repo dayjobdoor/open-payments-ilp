@@ -13,6 +13,7 @@ import {
   createServerHarness,
   errorOf,
   grantBody,
+  IDP_SECRET,
   idp,
   incoming,
   interact,
@@ -37,7 +38,7 @@ describe("interactive flow with the identity provider back channel", () => {
 
     const details = await h.call(
       new Request(`${BASE_URL}/grant/${pending.interactId}/${pending.nonce}`, {
-        headers: { "x-idp-secret": "idp-secret" },
+        headers: { "x-idp-secret": IDP_SECRET },
       }),
     );
 
