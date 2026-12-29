@@ -986,7 +986,9 @@ Security notes:
   `refreshInterval` (900 s by default) after `revokeGnapSession`, so use a small `refreshInterval` for sensitive apps.
   Log out with a `POST` (`SameSite=Lax` sends the cookie on a cross-site `GET` navigation, so a `GET` logout can be
   triggered by any page). `revokeGnapSession` uses the session of the current request, so it can be mounted before or
-  after the middleware; it throws when the server refuses the revocation, but the cookie is deleted either way.
+  after the middleware; it throws when the server refuses the revocation, but the cookie is deleted either way. (An app configured by the
+  environment alone, without `initGnapAuthMiddleware`, must answer a logout outside `gnapAuthMiddleware` with `c.text()`,
+  `c.redirect()`, ...: a `Response` of its own does not carry the deletion.)
 - Cookie names may carry the `__Secure-` or `__Host-` prefix (`__Host-` needs path `/` and no domain, and then the login state cookie is scoped to `/` too); the middleware
   deletes a cookie with the attributes it set it with. The login state cookie that does not fit in 4096 bytes keeps the
   return URL without its query string.

@@ -1117,6 +1117,21 @@ describe("a grant the server does not finish with a callback (RFC 9635 §5.2, po
     expect(response.status).toBe(500);
     expect(response.headers.get("location")).toBeNull();
     expect(h.browser.cookies.size).toBe(0);
+    // Nobody holds its continuation any more: the grant is cancelled.
+    expect(h.as.calls.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /gnap", "DELETE /continue/1"]);
+  });
+
+  it("forgets an approved grant also when the handler returns a Response of its own", async () => {
+    const h = await createApp({ polling: "redirect" });
+
+    h.app.get("/own", () => new Response("own"));
+    await h.visit(`${APP}/own`);
+    expect(h.browser.cookies.has("gnap-auth-pending")).toBe(true);
+    h.as.decide("approve");
+    seconds(6);
+
+    expect(await (await h.visit(`${APP}/own`)).text()).toBe("own");
+    expect([...h.browser.cookies.keys()]).toEqual(["gnap-auth"]);
   });
 });
 

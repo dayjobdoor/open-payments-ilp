@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import * as Effect from "effect/Effect";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { sign } from "hono/jwt";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { GrantRequestAccessItem } from "../../src/gnap/index";
@@ -1067,6 +1067,41 @@ describe("a handler that returns an immutable response", () => {
     const response = await h.browser.get(`${APP}${path}`);
 
     expect(response.headers.getSetCookie().filter((line) => line.startsWith("gnap-auth="))).toHaveLength(1);
+  });
+
+  const logout = async (c: Context) => {
+    await revokeGnapSession(c);
+
+    return new Response("bye");
+  };
+
+  it.each(["early", "routes"] as const)("logs out (route mounted as %s)", async (place) => {
+    const h = await createApp({ access: [incoming] }, { [place]: (app: Hono) => app.get("/logout", logout) });
+
+    await h.browser.get(`${APP}/`);
+    expect(h.browser.cookies.has("gnap-auth")).toBe(true);
+    const out = await h.browser.get(`${APP}/logout`);
+
+    expect(await out.text()).toBe("bye");
+    expect(h.browser.cookies.has("gnap-auth")).toBe(false);
+  });
+
+  it("keeps the session that replaces an unreadable one in the same request", async () => {
+    const h = await createApp({ access: [incoming] }, { routes });
+    const jar = createBrowser(h.app);
+    const stale = await h.app.request(`${APP}/redirect`, { headers: { ...PAGE, cookie: "gnap-auth=stale" } });
+
+    expect(deletes(stale, "gnap-auth")).toBe(false);
+    jar.absorb(stale, new URL(APP));
+    expect(jar.cookies.get("gnap-auth")).toMatch(/./);
+  });
+
+  it("deletes the mark of a retry", async () => {
+    const h = await createApp({ access: [incoming] }, { routes });
+    const response = await h.app.request(`${APP}/redirect`, { headers: { ...PAGE, cookie: "gnap-auth-retry=1" } });
+
+    expect(response.headers.get("location")).toBe("https://elsewhere.test/");
+    expect(deletes(response, "gnap-auth-retry")).toBe(true);
   });
 
   it("keeps the Cache-Control of the handler", async () => {

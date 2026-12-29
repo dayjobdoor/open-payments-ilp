@@ -18,7 +18,7 @@
  */
 import * as Effect from "effect/Effect";
 import type { Context, MiddlewareHandler } from "hono";
-import { getCookie, setCookie } from "hono/cookie";
+import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { verifyInteractionHash } from "../gnap/index";
@@ -38,7 +38,6 @@ import {
 } from "./config";
 import {
   answerUncached,
-  cookieOptions,
   dropCookie,
   dropStateCookie,
   getGnapAuth,
@@ -48,6 +47,7 @@ import {
   pendingCookieName,
   readPending,
   readPendingPointer,
+  restoreCookies,
   retryCookieName,
   saveSession,
   savePending,
@@ -95,6 +95,8 @@ export const initGnapAuthMiddleware = (config: GnapAuthConfig): MiddlewareHandle
   return createMiddleware(async (c, next) => {
     setConfig(c, config, importKey);
     await next();
+    // Here too, for a handler that is not behind `gnapAuthMiddleware` (a logout).
+    restoreCookies(c);
   });
 };
 
@@ -426,17 +428,5 @@ export const gnapAuthMiddleware = (): MiddlewareHandler =>
 
     // `c.header` copies a finalised response: one that came from `fetch()` or `Response.redirect()` is immutable.
     if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "private, no-cache");
-    // The handler may have returned a fresh Response: put a session set or rotated during this request on it.
-    const cookie = c.get("gnapAuthCookie");
-    const session = c.get("gnapAuth");
-
-    // A response built with `c.*` already carries it; one the handler built itself lost the headers set before.
-    const carried = (line: string): boolean => line.startsWith(`${config.cookieName}=${cookie};`);
-
-    if (cookie !== undefined && session && !c.res.headers.getSetCookie().some(carried)) {
-      setCookie(c, config.cookieName, cookie, {
-        ...cookieOptions(config),
-        maxAge: Math.max(session.ssnexp - nowSeconds(config), 1),
-      });
-    }
+    restoreCookies(c);
   });

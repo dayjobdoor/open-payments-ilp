@@ -4,7 +4,7 @@
  */
 import * as Schema from "effect/Schema";
 import type { Context } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { serialize, type CookieOptions } from "hono/utils/cookie";
 import type { AccessItem, GrantRequestAccessItem } from "../gnap/index";
@@ -139,6 +139,36 @@ export const pendingCookieName = (config: Resolved): string => `${config.cookieN
 const fitsInCookie = (name: string, value: string): boolean =>
   utf8Encode(`${name}=${value}`).length <= MAX_COOKIE_BYTES;
 
+/**
+ * The last `Set-Cookie` line of each cookie (name, path and domain) this module wrote during a request, in order. A
+ * cookie deleted and then set again in one request (a stale session, replaced at once) is in it as set.
+ */
+const written = new WeakMap<Context, Map<string, string>>();
+
+/** Sets a cookie; one with `maxAge` 0 is deleted. The only way this module writes one: see {@link restoreCookies}. */
+const writeCookie = (c: Context, name: string, value: string, options: CookieOptions): void => {
+  setCookie(c, name, value, options);
+
+  const lines = written.get(c) ?? new Map<string, string>();
+  const id = [name, options.path, options.domain].join("\n");
+
+  lines.delete(id);
+  lines.set(id, serialize(name, value, options));
+  written.set(c, lines);
+};
+
+/**
+ * Puts the cookies written during the request on the response, once the handler ran: a response the handler built with
+ * `c.*` carries them, one it built itself (`new Response()`, `fetch()`) or got from an error does not.
+ */
+export const restoreCookies = (c: Context): void => {
+  const carried = c.res.headers.getSetCookie();
+
+  for (const line of written.get(c)?.values() ?? []) {
+    if (!carried.includes(line)) c.header("Set-Cookie", line, { append: true });
+  }
+};
+
 /** `url` without its query string and fragment. */
 const withoutQuery = (url: string): string => {
   const bare = new URL(url);
@@ -168,7 +198,7 @@ const failUnstored = async (
 };
 
 /**
- * Stores a session: seals it into the cookie, and remembers the value to re-set it after the handler ran. `previous`
+ * Stores a session: seals it into the cookie. `previous`
  * is the session a rotated `token` replaces; `continue` the grant's credential, when the response carried one. A
  * session too large for a cookie is `500`, after the `token`'s `manage` and the `continue` credential are revoked.
  */
@@ -215,7 +245,7 @@ export const saveSession = async (
     return failUnstored(config, "The GNAP session", [token.manage, continueCredential]);
   }
 
-  setCookie(c, config.cookieName, cookie, { ...cookieOptions(config), maxAge: Math.max(session.ssnexp - now, 1) });
+  writeCookie(c, config.cookieName, cookie, { ...cookieOptions(config), maxAge: Math.max(session.ssnexp - now, 1) });
   c.set("gnapAuthCookie", cookie);
   c.set("gnapAuth", session);
 
@@ -238,18 +268,12 @@ const deleteScoped = (c: Context, config: Resolved, name: string, path: string):
 
   if (config.cookieDomain !== undefined) scopes.push({ path, secure: true, domain: config.cookieDomain });
 
-  for (const scope of scopes) {
-    deleteCookie(c, name, scope);
-    deletions.set(c, [...(deletions.get(c) ?? []), serialize(name, "", { ...scope, maxAge: 0 })]);
-  }
+  for (const scope of scopes) writeCookie(c, name, "", { ...scope, maxAge: 0 });
 };
-
-/** The `Set-Cookie` lines of the cookies this module deleted during a request. */
-const deletions = new WeakMap<Context, ReadonlyArray<string>>();
 
 /**
  * Runs `work`, which answers in place of the app's handler. No cache may store that answer: it belongs to one browser,
- * and a CDN may keep even a redirect without `Cache-Control`. An `HTTPException` carries this, and the cookies deleted
+ * and a CDN may keep even a redirect without `Cache-Control`. An `HTTPException` carries this, and the cookies written
  * so far, in its own response too: an `app.onError` that returns `error.getResponse()` leaves out what was set on the
  * context. (Hono's default handler sends both, so a deletion appears twice.)
  */
@@ -272,7 +296,7 @@ export const answerUncached = async <T extends Response | undefined>(
     const { status, message, cause } = error;
     const res = new Response(message, { status, headers: { "Cache-Control": "no-store" } });
 
-    for (const line of deletions.get(c) ?? []) res.headers.append("Set-Cookie", line);
+    for (const line of written.get(c)?.values() ?? []) res.headers.append("Set-Cookie", line);
 
     throw new HTTPException(status, { message, cause, res });
   }
@@ -312,7 +336,7 @@ const setPointer = async (c: Context, config: Resolved, pointer: PendingPointer)
   const value = await sealCookie(config, "pending", pointer);
 
   if (!fitsInCookie(name, value)) return false;
-  setCookie(c, name, value, { ...cookieOptions(config), maxAge: Math.max(pointer.stexp - nowSeconds(config), 1) });
+  writeCookie(c, name, value, { ...cookieOptions(config), maxAge: Math.max(pointer.stexp - nowSeconds(config), 1) });
 
   return true;
 };
@@ -345,7 +369,7 @@ export const savePending = async (
     }
   }
 
-  setCookie(c, name, value, {
+  writeCookie(c, name, value, {
     ...cookieOptions(config, stateCookiePath(config, callbackPath)),
     maxAge: Math.max(state.stexp - nowSeconds(config), 1),
   });
@@ -479,7 +503,7 @@ const RETRY_SECONDS = 30;
 
 /** Sets the mark of {@link retryCookieName}. */
 export const markRetry = (c: Context, config: Resolved): void =>
-  setCookie(c, retryCookieName(config), "1", { ...cookieOptions(config), maxAge: RETRY_SECONDS });
+  writeCookie(c, retryCookieName(config), "1", { ...cookieOptions(config), maxAge: RETRY_SECONDS });
 
 /**
  * The current session, or `null` when there is none. Rotates the access token when the refresh interval (or the

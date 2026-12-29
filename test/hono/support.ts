@@ -131,6 +131,8 @@ export const createBrowser = (
       .join("; ");
 
   return {
+    /** Stores the cookies `response` to a request for `url` sets, and drops the ones it deletes. */
+    absorb,
     /** The live cookies by name (what the browser stores, whatever URL they would be sent to). */
     get cookies(): Map<string, string> {
       return new Map(live().map((cookie) => [cookie.name, cookie.value]));
