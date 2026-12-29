@@ -10,8 +10,8 @@
  *
  * openapi-typescript drives the TypeScript 5 compiler API, which the native TypeScript this package is built with
  * (7.x) does not have: run from node_modules it fails with `Cannot read properties of undefined (reading
- * 'createKeywordTypeNode')`. `bunx` therefore installs it, at the version package.json pins, beside a pinned
- * TypeScript 5. The printer of that TypeScript shapes the output, so bump TYPESCRIPT deliberately and regenerate.
+ * 'createKeywordTypeNode')`. `bunx` therefore installs it beside a TypeScript 5. Both shape the output, so they are
+ * pinned here and not in package.json, where a bump would not regenerate: bump them deliberately and regenerate.
  */
 import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -19,18 +19,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const TYPESCRIPT = "5.9.3";
+const GENERATOR = "7.13.0";
 
 const specs = ["auth-server", "resource-server", "wallet-address-server", "token-introspection", "webhooks"];
 
 const generated = "src/open-payments/generated";
 const check = process.argv.includes("--check");
-const { devDependencies } = await Bun.file("package.json").json();
-const generator = `openapi-typescript@${devDependencies["openapi-typescript"]}`;
 const target = check ? await mkdtemp(join(tmpdir(), "open-payments-generated-")) : generated;
 
 try {
   for (const spec of specs) {
-    await $`bunx -p typescript@${TYPESCRIPT} -p ${generator} openapi-typescript openapi/${spec}.yaml -o ${target}/${spec}.ts`;
+    await $`bunx -p typescript@${TYPESCRIPT} -p openapi-typescript@${GENERATOR} openapi-typescript openapi/${spec}.yaml -o ${target}/${spec}.ts`;
   }
 
   if (check) {

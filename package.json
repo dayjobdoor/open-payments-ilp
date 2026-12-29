@@ -148,7 +148,6 @@
     "ilp-protocol-stream": "^2.7.2-alpha.3",
     "json-canonicalize": "3.0.1",
     "miniflare": "5.20261217.1",
-    "openapi-typescript": "7.13.0",
     "pg": "^8.23.1",
     "publint": "^0.3.25",
     "typescript": "^7.1.2",
