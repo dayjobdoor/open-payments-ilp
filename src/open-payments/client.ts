@@ -396,7 +396,7 @@ const requestUrl = (transport: Transport, call: Call): string => {
   return url.href;
 };
 
-const isTimeout = (value: number | undefined): boolean =>
+const isTimeoutOption = (value: number | undefined): boolean =>
   value === undefined || (Number.isInteger(value) && value >= 0 && value <= MAX_TIMER_MS);
 
 const toError = (cause: unknown): Error => (cause instanceof Error ? cause : new Error(String(cause)));
@@ -444,7 +444,7 @@ const attempt = (transport: Transport, call: Call): Effect.Effect<Response, Atte
     // NaN and Infinity would make `AbortSignal.timeout` throw, switch the size limit off, or (as the longest wait) let
     // a `Retry-After` stall the client for good; a NaN or negative base delay would make the backoff vanish.
     if (
-      !isTimeout(requestTimeoutMs) ||
+      !isTimeoutOption(requestTimeoutMs) ||
       !isOptionalNonNegative(maxResponseBytes) ||
       !isOptionalNonNegative(retry?.baseDelayMs) ||
       !isOptionalNonNegative(retry?.maxDelayMs)

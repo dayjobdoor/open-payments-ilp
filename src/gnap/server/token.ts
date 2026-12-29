@@ -115,7 +115,7 @@ const covers = (granted: AccessMatchItem, requested: AccessMatchItem): boolean =
  */
 export type TokenIntrospection =
   | { readonly active: false }
-  | (Extract<TokenIntrospectionResponse, { active: true }> & {
+  | (Omit<Extract<TokenIntrospectionResponse, { active: true }>, "tenant_id"> & {
       /** The tenant the grant belongs to; `null` for the single-tenant server. */
       readonly tenantId: string | null;
       /** Every access item of the token (`access` holds only the ones the request asked about): the grant's when the token has none of its own. */
@@ -208,7 +208,7 @@ const introspectRequest = (core: Core, request: Request) =>
     );
   });
 
-export interface TokenHandlers {
+interface TokenHandlers {
   readonly rotateToken: ParamHandler<{ readonly id: string }>;
   readonly revokeToken: ParamHandler<{ readonly id: string }>;
   readonly introspect: RequestHandler;
