@@ -18,6 +18,8 @@ releases may contain breaking changes.
 - `/plain/*`: a bundler now drops the functions an app does not import. Importing only `serializeIlpPrepare` from
   `/plain/ilp` takes 19 kB minified with `effect` instead of 58 kB, only `decodeStreamReceipt` from `/plain/stream` 19 kB
   instead of 51 kB (`bun build --minify`).
+- `finishPayment`: when the answer to the grant continuation is lost, the grant is cancelled (best effort). The
+  authorisation server may have issued an outgoing-payment token that nobody would hold.
 - `/gnap/server`, `/better-auth`: the finish `hash` of a tenant whose id has characters a URL path keeps (`:`, `@`, `+`, ...)
   is computed over the URL the client used. It was computed over the escaped form, so clients refused every finish. Such grants
   that are pending during the upgrade finish with the new hash.

@@ -556,3 +556,31 @@ describe("a payment whose outcome is unknown", () => {
     }
   });
 });
+
+describe("a grant continuation whose answer is lost", () => {
+  it.each([
+    ["the connection breaks", () => Promise.reject(new TypeError("socket hang up")), "transport", 1],
+    ["the server refuses it", async () => new Response("{}", { status: 401 }), "http", 0],
+  ])("when %s: cancels the grant only if a token may have been issued", async (_name, answer, reason, cancelled) => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    const lossy = network.clientWith(async (request) => {
+      const response = await network.fetch(request);
+
+      return request.method === "POST" && request.url === pending.continueUri ? answer() : response;
+    });
+
+    expect((await fail(finishPayment(lossy, { pending, ...back }))).reason).toBe(reason);
+    expect(network.requests.filter((sent) => sent === `DELETE ${pending.continueUri}`)).toHaveLength(cancelled);
+    expect(network.outgoing.size).toBe(0);
+  });
+});

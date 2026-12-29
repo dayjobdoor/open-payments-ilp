@@ -356,9 +356,14 @@ export function finishPayment(
       );
     }
 
-    const grant = yield* client.grant.continue(
-      { url: pending.continueUri, accessToken: pending.continueToken },
-      { interact_ref: input.interactRef },
+    const continuation = { url: pending.continueUri, accessToken: pending.continueToken };
+
+    const grant = yield* client.grant.continue(continuation, { interact_ref: input.interactRef }).pipe(
+      // The lost answer may have carried a live outgoing-payment token nobody holds: end the grant with the credential
+      // that is left. A server that has replaced it by then (Rhyza) refuses this, and the token lives until it expires.
+      Effect.tapError((error) =>
+        mayHaveHappened(error) ? Effect.ignore(client.grant.cancel(continuation)) : Effect.void,
+      ),
     );
 
     if (!isFinalizedGrantWithAccessToken(grant)) {
