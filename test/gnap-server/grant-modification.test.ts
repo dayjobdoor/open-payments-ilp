@@ -2,9 +2,13 @@
 /** RFC 9635 §5.3: `PATCH /continue/:id` replaces the requested access and evaluates the request again. */
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
+import { verifyInteractionHash } from "../../src/gnap/index";
 import {
   WALLET,
+  FINISH_URI,
   approve,
+  browserFinish,
+  browserStart,
   continueWith,
   createServerHarness,
   errorOf,
@@ -27,7 +31,11 @@ import {
 const quote = { type: "quote", actions: ["create", "read"] };
 
 interface Wire {
-  readonly access_token?: { readonly value: string; readonly access: ReadonlyArray<unknown> };
+  readonly access_token?: {
+    readonly value: string;
+    readonly manage: string;
+    readonly access: ReadonlyArray<unknown>;
+  };
   readonly interact?: { readonly redirect: string };
   readonly continue?: { readonly access_token: { readonly value: string } };
 }
@@ -47,6 +55,7 @@ const grantedIncoming = async (h: ServerHarness) => {
 
   return {
     token: body.access_token?.value ?? "",
+    manage: body.access_token?.manage ?? "",
     pending: { continueUri: body.continue.uri, continueToken: body.continue.access_token.value },
   };
 };
@@ -96,6 +105,72 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     expect(await introspect(h, first.token, [outgoing])).toMatchObject({ active: true, access: [] });
   });
 
+  it("leaves the earlier token alone when the owner refuses the wider access, browser back or not", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+    const first = await grantedIncoming(h);
+    const response = await patch(h, first.pending, { access_token: { access: [incoming, outgoing] }, interact });
+    const body = await jsonBody<Wire>(response);
+    const stepUp: Pending = { ...first.pending, ...interactionOf(body.interact?.redirect ?? "") };
+    const { cookie } = await browserStart(h, stepUp);
+
+    expect((await idp(h, stepUp, "reject")).status).toBe(202);
+    expect(await introspect(h, first.token, [incoming])).toMatchObject({ active: true, access: [incoming] });
+    expect((await browserFinish(h, stepUp, cookie)).headers.get("location")).toContain("result=grant_rejected");
+    expect(await introspect(h, first.token, [incoming, outgoing])).toMatchObject({ active: true, access: [incoming] });
+
+    // The client can still manage the token, and end the grant with it.
+    const rotated = await h.signedCall(first.manage, withToken(json("POST"), first.token));
+
+    expect(rotated.status).toBe(200);
+    const { access_token: token } = await jsonBody<Wire>(rotated);
+
+    expect(
+      (await h.signedCall(first.pending.continueUri, withToken(json("DELETE"), first.pending.continueToken))).status,
+    ).toBe(204);
+    expect(await introspect(h, token?.value ?? "", [incoming])).toEqual({ active: false });
+  });
+
+  it("keeps the interact of the original request when it is not sent (§5.3)", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+    const pending = await startGrant(h);
+    const wider = { ...outgoing, limits: { debitAmount: { value: "9999", assetCode: "USD", assetScale: 2 } } };
+
+    h.clock.advance(6);
+    const response = await patch(h, pending, { access_token: { access: [wider] } });
+    const body = await jsonBody<Wire>(response);
+
+    expect(response.status).toBe(200);
+    const replaced: Pending = { ...pending, ...interactionOf(body.interact?.redirect ?? "") };
+
+    expect(replaced.interactUrl).not.toBe(pending.interactUrl);
+
+    // The browser goes back to the original finish URI, with a hash over the original client nonce.
+    const { finish, interactRef, hash } = await approve(h, replaced);
+
+    expect(finish.headers.get("location")).toContain(FINISH_URI);
+    expect(
+      await Effect.runPromise(
+        verifyInteractionHash({
+          clientNonce: "client-nonce",
+          serverNonce: replaced.nonce,
+          interactRef,
+          grantEndpoint: h.baseUrl,
+          hash,
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("makes a client wait as long as it was told to before it modifies a pending request (§5)", async () => {
+    const h = await createServerHarness({ unvalidated: true });
+    const pending = await startGrant(h);
+    const body = { access_token: { access: [incoming] } };
+
+    expect(await errorOf(await patch(h, pending, body))).toMatchObject({ status: 400, code: "too_fast" });
+    h.clock.advance(5);
+    expect((await patch(h, pending, body)).status).toBe(200);
+  });
+
   it("needs an interact capability when the new request needs the owner", async () => {
     const h = await createServerHarness({ unvalidated: true });
     const first = await grantedIncoming(h);
@@ -112,6 +187,7 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     const pending = await startGrant(h);
     const wider = { ...outgoing, limits: { debitAmount: { value: "9999", assetCode: "USD", assetScale: 2 } } };
 
+    h.clock.advance(6);
     const response = await patch(h, pending, { access_token: { access: [wider] }, interact });
     const body = await jsonBody<Wire>(response);
 
@@ -133,6 +209,7 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     const h = await createServerHarness({ unvalidated: true });
     const pending = await startGrant(h);
 
+    h.clock.advance(6);
     const response = await patch(h, pending, { access_token: { access: [incoming] } });
     const body = await jsonBody<Wire>(response);
 

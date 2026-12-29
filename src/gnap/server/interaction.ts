@@ -164,7 +164,8 @@ const approvedRedirect = (core: Core, found: Found, finish: InteractionFinish): 
   Effect.map(finishPayload(core, found, finish), (payload) => buildFinishUrl(finish.uri, payload));
 
 /**
- * `finish.method: "push"` (RFC 9635 §4.2.2): hands the client the finish payload in one `POST`. A delivery that fails
+ * `finish.method: "push"` (RFC 9635 §4.2.2): hands the client the finish payload in one `POST`, for a refusal too (§4.2:
+ * the client learns it from the continuation, which it could not try without the reference). A delivery that fails
  * is reported to `onError`. The owner's decision stands; the client cannot poll the grant (a grant with a finish URI is
  * refused polling), so with `interactionBinding` the bound browser's next visit to `/finish` delivers it again. Without
  * a binding nothing repeats it, and the client starts a new grant.
@@ -354,7 +355,7 @@ const settle = (core: Core, grant: GrantRecord) =>
 
 /**
  * `GET /interact/:id/:nonce/finish`: sends the user back to a client that asked for a redirect finish. A client that
- * polls or is pushed the result (`finish.method: "push"`) gets `202` instead. The visit that approved the grant
+ * polls or is pushed the result (`finish.method: "push"`) gets `202` instead. The visit that settled the grant
  * pushes; with `interactionBinding` every later visit of the bound browser pushes again until the client continues.
  */
 const finishInteraction = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
@@ -389,7 +390,6 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
     }
 
     const decision = decisionOf(state);
-    const approvedNow = moved && state === "APPROVED";
 
     if (redirectTo !== null) {
       if (decision === "APPROVED") return redirect(yield* approvedRedirect(core, found, redirectTo));
@@ -401,9 +401,9 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
 
     // A push that failed is never confirmed, so with a binding (nobody else can reach this point) every later visit of the
     // bound browser repeats it until the client continues: `interact_ref` is single-use, a second delivery is harmless.
-    const resend = hasInteractionBinding(core) && grant.state === "APPROVED";
+    const resend = hasInteractionBinding(core) && (grant.state === "APPROVED" || grant.state === "REJECTED");
 
-    if ((approvedNow || resend) && interaction.finish !== null) yield* pushFinish(core, found, interaction.finish);
+    if ((moved || resend) && interaction.finish !== null) yield* pushFinish(core, found, interaction.finish);
 
     return new Response(null, { status: 202 });
   });

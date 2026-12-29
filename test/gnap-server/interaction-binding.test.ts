@@ -246,6 +246,7 @@ describe("interaction binding", () => {
     const pending = await startGrant(h);
     const old = await browserStart(h, pending);
 
+    h.clock.advance(6);
     const response = await h.signedCall(
       pending.continueUri,
       withToken(json("PATCH", { access_token: { access: [outgoing] }, interact }), pending.continueToken),

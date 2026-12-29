@@ -569,6 +569,24 @@ const continueGrant = (core: Core, request: Request, continueId: string) =>
 /** RFC 9635 §5.3: only a grant request that is pending or approved can be modified. */
 const isModifiable = (grant: GrantRecord): boolean => grant.state === "PENDING" || grant.state === "APPROVED";
 
+/** The `interact` a grant was requested with, as far as it is stored: enough to ask the owner again. */
+const storedInteract = (grant: GrantRecord): typeof interactBody.Type | undefined => {
+  const { finishUri, clientNonce, finishMethod, finishHashMethod } = grant;
+
+  if (finishUri === null || clientNonce === null)
+    return grant.interactId === null ? undefined : { start: ["redirect"] };
+
+  return {
+    start: ["redirect"],
+    finish: {
+      method: finishMethod ?? "redirect",
+      uri: finishUri,
+      nonce: clientNonce,
+      ...(finishHashMethod !== null && { hash_method: finishHashMethod }),
+    },
+  };
+};
+
 /** Fields an owner-less grant carries once nothing is left to decide. */
 const NO_INTERACTION = {
   interactId: null,
@@ -586,7 +604,8 @@ const NO_INTERACTION = {
  * client's interaction capabilities, and the request is evaluated again as if it were new. What needs the owner's
  * consent starts a new interaction (the old consent URL stops working, so an owner deciding on the old request never
  * consents to the new one) and answers like a pending grant; what does not is approved at once and answers with its
- * new access token(s). Tokens issued earlier are not touched: they carry the access they were issued with.
+ * new access token(s). Tokens issued earlier are not touched, whatever the owner decides: they carry the access they
+ * were issued with.
  */
 const modifyGrant = (core: Core, request: Request, continueId: string) =>
   Effect.gen(function* () {
@@ -596,6 +615,11 @@ const modifyGrant = (core: Core, request: Request, continueId: string) =>
     yield* requireExtended(core, "grant modification");
 
     if (!isModifiable(grant)) return yield* fail(401, "request_denied", "grant cannot be modified");
+
+    // §5: only a client that was told a `wait` can break it, and only a grant with an interaction announced one.
+    if (grant.interactId !== null && stillWaiting(core, grant)) {
+      return yield* fail(400, "too_fast", 'modified grant faster than "wait" period');
+    }
 
     const body = yield* decodeJson(decodeModifyBody, bytes);
 
@@ -618,7 +642,7 @@ const modifyGrant = (core: Core, request: Request, continueId: string) =>
 
     yield* checkSubject(body.subject);
     const subject = body.subject ?? grant.subject ?? undefined;
-    const interact = usableInteract(body.interact);
+    const interact = usableInteract(body.interact ?? storedInteract(grant));
     const finish = interact?.finish;
 
     if (access.length === 0 && subject === undefined) {

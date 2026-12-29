@@ -640,7 +640,9 @@ never fetches the document and shows the host and the wallet address, as before.
 a store that keeps the optional fields `GrantRecord.finishMethod` / `tokenRequests` and `TokenRecord.access` / `label`.
 `memoryGnapStore()` does; a custom store opts in with `extendedRecords: true` once it persists them (the contract kit then
 checks them). Without the flag the server answers these three requests `501 invalid_request` and everything else is
-unchanged. The server's `fetch` also delivers the push, and `onError` receives a failed push.
+unchanged. The server's `fetch` also delivers the push, and `onError` receives a failed push. A push follows a denial as well as an approval:
+the continuation then answers `404 invalid_continuation`. A modification keeps the fields it does not send, `interact` included, and is
+`400 too_fast` while an announced `wait` lasts; tokens issued before it stay valid, also when the owner refuses it.
 
 **Tenants.** Pass `tenants: (tenantId) => Effect<TenantConfig | null>` (`TenantConfig`: `consentUrl?`, `idpSecret?`) for
 Rafiki v2 multi-tenancy: grants are requested at `POST {baseUrl}/{tenantId}` (unknown tenant `404` after the signature

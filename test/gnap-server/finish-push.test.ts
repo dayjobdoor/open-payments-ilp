@@ -14,6 +14,7 @@ import {
   grantBody,
   idp,
   json,
+  jsonBody,
   legacyStore,
   outgoing,
   startGrant,
@@ -192,7 +193,7 @@ describe("interact.finish.method push (RFC 9635 §4.2.2)", () => {
     expect(client.pushes).toHaveLength(0);
   });
 
-  it("does not push a refusal, and does not push before the owner decided", async () => {
+  it("pushes a refusal too, but nothing before the owner decided", async () => {
     const { h, pending, client } = await withPush();
     const { cookie } = await browserStart(h, pending);
 
@@ -205,7 +206,16 @@ describe("interact.finish.method push (RFC 9635 §4.2.2)", () => {
     const finish = await browserFinish(h, pending, cookie);
 
     expect(finish.status).toBe(202);
-    expect(client.pushes).toHaveLength(0);
+    expect(client.pushes).toHaveLength(1);
+
+    // §4.2: the client learns the refusal from the continuation, as it cannot poll.
+    const { interact_ref } = await jsonBody<{ interact_ref: string }>(new Response(client.pushes[0]?.init?.body));
+
+    h.clock.advance(6);
+    expect(await errorOf(await continueWith(h, pending, { interact_ref }))).toMatchObject({
+      status: 404,
+      code: "invalid_continuation",
+    });
   });
 
   it.each([

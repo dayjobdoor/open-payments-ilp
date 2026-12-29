@@ -66,6 +66,10 @@ releases may contain breaking changes.
   user's pending login.
 - **Security, `/gnap/server`:** a `tenants` hook that answers `undefined` for a tenant it does not know (`map.get(id)`) is a `404`, like
   `null`. The grant was made for the tenant that does not exist, and one that needs no consent got a token.
+- `/gnap/server`: RFC 9635 decides three cases that Open Payments clients do not reach. When the owner refuses a modification
+  (`PATCH /continue/:id`), the tokens issued before it stay valid (§5.3; they died once the browser came back). A modification
+  without `interact` keeps the one of the original request (§5.3; it was `400`). A client with `finish.method: "push"` is told of a
+  denial too (§4.2; it waited for nothing). A modification within the announced `wait` is `400 too_fast` (§5).
 - `/gnap/server`: the interaction cookies are `Secure` also for a `baseUrl` written `HTTPS://`; `onError` names a missing consent URL
   for clients that poll or are pushed too.
 - `/gnap/server/testing`: `storeContract` checks that `findTokenWithGrant` returns the grant as it is now. A store that keeps a

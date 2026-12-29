@@ -354,9 +354,9 @@ describe("introspection (RFC 9767 §3.3, §3.5)", () => {
     expect(await Effect.runPromise(h.server.introspectToken(expiring.value))).toEqual({ active: false });
   });
 
-  it("is inactive for the tokens of a rejected grant", async () => {
+  it("is inactive for the tokens of a revoked grant", async () => {
     const h = await createServerHarness(options);
-    const s = await seedGrant(h, { state: "REJECTED" });
+    const s = await seedGrant(h, { state: "REVOKED" });
     const token = await seedToken(h, s.grant);
 
     expect(await Effect.runPromise(h.server.introspectToken(token.value))).toEqual({ active: false });

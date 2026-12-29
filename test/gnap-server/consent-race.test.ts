@@ -31,6 +31,7 @@ interface Replaced {
 }
 
 const replaceRequest = async (h: ServerHarness, pending: Pending): Promise<Pending> => {
+  h.clock.advance(6);
   const response = await h.signedCall(
     pending.continueUri,
     withToken(json("PATCH", { access_token: { access: [WIDER] }, interact }), pending.continueToken),

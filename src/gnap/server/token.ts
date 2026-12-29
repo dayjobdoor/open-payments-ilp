@@ -32,9 +32,9 @@ const authenticateManagement = (core: Core, request: Request, managementId: stri
     if (
       found === null ||
       found.token.revokedAt !== null ||
-      // A revoked or rejected grant has no live tokens; one that still shows up is a race with its revocation.
+      // A token of a revoked grant that still looks live is one `revokeTokens` has not reached. A rejected grant may have
+      // live ones: what the owner refused was a later modification (RFC 9635 §5.3).
       found.grant.state === "REVOKED" ||
-      found.grant.state === "REJECTED" ||
       presented === null ||
       !constantTimeEqualText(yield* hashToken(presented), found.token.valueHash)
     ) {
@@ -124,7 +124,7 @@ export type TokenIntrospection =
 
 /**
  * Introspection result for `accessToken`; any token that is unknown, expired or revoked is `inactive`, and so is
- * one whose grant is `REVOKED` or `REJECTED`; with a `tenantId` so is one whose grant belongs to another tenant.
+ * one whose grant is `REVOKED`; with a `tenantId` so is one whose grant belongs to another tenant.
  */
 export const introspect = (
   core: Core,
@@ -143,7 +143,7 @@ export const introspect = (
     // A token of an extended store carries its own access (several tokens, modified grants); else the grant's.
     const tokenAccess = found.token.access ?? found.grant.access;
 
-    if (grant.state === "REJECTED" || grant.state === "REVOKED") return { active: false };
+    if (grant.state === "REVOKED") return { active: false };
 
     if (tenantId !== undefined && grant.tenantId !== tenantId) return { active: false };
 

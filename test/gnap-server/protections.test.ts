@@ -402,9 +402,9 @@ describe("authentication of the wallet's key", () => {
     expect(await errorOf(crossed)).toMatchObject({ status: 401, code: "invalid_client" });
   });
 
-  it.each(["REVOKED", "REJECTED"] as const)("refuses to rotate a live token of a %s grant", async (state) => {
+  it("refuses to rotate a live token of a REVOKED grant", async () => {
     const h = await createServerHarness({ unvalidated: true });
-    const { grant } = await seedGrant(h, { state, client: WALLET });
+    const { grant } = await seedGrant(h, { state: "REVOKED", client: WALLET });
     const token = await seedToken(h, grant);
 
     const response = await h.signedCall(token.manage, withToken({ method: "POST" }, token.value));
