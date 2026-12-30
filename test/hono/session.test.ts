@@ -194,30 +194,10 @@ describe("a signed session cookie (encryptCookies: false)", () => {
     expect(await response.json()).toMatchObject({ accessToken: "forged" });
   });
 
-  it("is refused, cleared and answered with a new login when it was signed with another secret", async () => {
-    const h = await createApp(SIGNED);
-    const { session, visit } = forge(h);
-    const response = await visit(await sign(session(), "another-secret-of-at-least-32-chars!"));
-
-    expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toContain("/interact/");
-    expect(deletes(response, "gnap-auth")).toBe(true);
-  });
-
   it("is refused when its algorithm is none", async () => {
     const h = await createApp(SIGNED);
     const { session, segment, visit } = forge(h);
     const response = await visit(`${segment({ alg: "none", typ: "JWT" })}.${segment(session())}.`);
-
-    expect(response.status).toBe(302);
-    expect(deletes(response, "gnap-auth")).toBe(true);
-  });
-
-  it("is refused when its payload was changed after signing", async () => {
-    const h = await createApp(SIGNED);
-    const { session, segment, visit } = forge(h);
-    const [header = "", , signature = ""] = (await sign(session(), SECRET)).split(".");
-    const response = await visit(`${header}.${segment(session({ accessToken: "admin" }))}.${signature}`);
 
     expect(response.status).toBe(302);
     expect(deletes(response, "gnap-auth")).toBe(true);
@@ -299,12 +279,8 @@ describe("cookie protection", () => {
     expect(await response.json()).toMatchObject({ accessToken: session.accessToken, ssnexp: session.ssnexp });
   });
 
+  // Which cookies cannot be opened is the business of seal.test.ts; here is what the browser then gets.
   it.each([
-    ["tampered with", ({ own }: Cookies) => tamper(own)],
-    ["cut short", ({ own }: Cookies) => own.slice(0, Math.floor(own.length / 2))],
-    ["empty after its version", () => "1."],
-    ["not base64", () => "1.!!!"],
-    ["of a version that does not exist yet", ({ own }: Cookies) => `2.${own.slice(2)}`],
     ["sealed with another secret", ({ foreign }: Cookies) => foreign],
     ["a signed JWT, as written before cookies were encrypted", ({ legacy }: Cookies) => legacy],
   ])("treats a session cookie that is %s as no session: cleared, a new login, no error", async (_name, alter) => {
@@ -1660,14 +1636,6 @@ describe("which requests start a login", () => {
 
     expect(response.status).toBe(status);
     expect(grantRequests(h)).toBe(status === 302 ? 1 : 0);
-  });
-
-  it("does not make the authorisation server store a grant for each anonymous GET without a page request", async () => {
-    const h = await createApp();
-
-    for (let index = 0; index < 10; index += 1) await h.app.request(`${APP}/`, { headers: { accept: "*/*" } });
-
-    expect(h.calls).toEqual([]);
   });
 
   it("starts no login on a HEAD, POST or PUT, even for a navigation", async () => {

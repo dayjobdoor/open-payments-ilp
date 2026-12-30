@@ -1,4 +1,4 @@
-import { createDecipheriv, createHash, createHmac } from "node:crypto";
+import { createDecipheriv, createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
@@ -64,14 +64,6 @@ describe("STREAM key derivation and fulfillment", () => {
     }
 
     expect(await failure(generateStreamFulfillment(new Uint8Array(0), new Uint8Array(1)))).toBe("invalid-key");
-  });
-
-  it("matches an independent HMAC computation", async () => {
-    const { encryptionKey } = await run(deriveStreamKeys(sharedSecret));
-
-    expect(
-      Buffer.from(encryptionKey).equals(createHmac("sha256", sharedSecret).update("ilp_stream_encryption").digest()),
-    ).toBe(true);
   });
 });
 

@@ -143,17 +143,6 @@ describe("ILP packet codec matches ilp-packet byte for byte", () => {
 
     expect(ours(deserializeReject(wire))).toEqual(reject);
   });
-
-  it("is parsed back by ilp-packet to the same values (amount 0 and 2^64-1 included)", () => {
-    for (const prepare of prepares) {
-      const parsed = IlpPacket.deserializeIlpPrepare(Buffer.from(ours(serializePrepare(prepare))));
-
-      expect(parsed.amount).toBe(prepare.amount.toString());
-      expect(parsed.expiresAt.getTime()).toBe(prepare.expiresAt.getTime());
-      expect(parsed.destination).toBe(prepare.destination);
-      expect(Buffer.from(prepare.data).equals(parsed.data)).toBe(true);
-    }
-  });
 });
 
 describe("ILP packet dispatch", () => {

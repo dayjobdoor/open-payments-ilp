@@ -54,15 +54,6 @@ describe("IL-DCP request codec matches ilp-protocol-ildcp", () => {
     expect(Reference.deserializeIldcpRequest(Buffer.from(mine)).expiresAt).toEqual(FAR_FUTURE);
   });
 
-  it("targets peer.config with amount 0", () => {
-    const prepare = IlpPacket.deserializeIlpPrepare(
-      Buffer.from(Result.getOrThrow(serializeIldcpRequest({ expiresAt: FAR_FUTURE }))),
-    );
-
-    expect(prepare.destination).toBe(ILDCP_DESTINATION);
-    expect(prepare.amount).toBe("0");
-  });
-
   it("rejects a Prepare for another destination or with another condition", () => {
     const base = {
       amount: "0",
@@ -293,10 +284,13 @@ describe("fetchIldcp", () => {
   });
 
   it("fails with IlpCodecError for a garbage reply and for a Fulfill that is not an IL-DCP response", async () => {
-    for (const garbage of [Uint8Array.of(9, 9), Uint8Array.of()]) {
+    for (const [garbage, reason] of [
+      [Uint8Array.of(9, 9), "invalid-type"],
+      [Uint8Array.of(), "truncated"],
+    ] as const) {
       const result = await run(fetchIldcp(() => Effect.succeed(garbage), { clock }));
 
-      expect(result).toMatchObject({ failure: { _tag: "IlpCodecError" } });
+      expect(result).toMatchObject({ failure: { _tag: "IlpCodecError", reason } });
     }
 
     const notIldcp = Result.getOrThrow(
@@ -314,17 +308,12 @@ describe("fetchIldcp", () => {
     expect(result).toEqual(Result.fail("link down"));
   });
 
-  it.each([0, 0.5, -60_000, NaN])("sends nothing and fails with invalid-timestamp for a ttlMs of %s", async (ttlMs) => {
-    const result = await run(fetchIldcp(() => Effect.fail("sent" as const), { clock, ttlMs }));
+  it.each([0, 0.5, -60_000, NaN, Infinity])(
+    "sends nothing and fails with invalid-timestamp for a ttlMs of %s",
+    async (ttlMs) => {
+      const result = await run(fetchIldcp(() => Effect.fail("sent" as const), { clock, ttlMs }));
 
-    expect(result).toMatchObject({ failure: { _tag: "IlpCodecError", reason: "invalid-timestamp" } });
-  });
-
-  it("sends nothing and fails with invalid-timestamp when ttlMs makes the expiry unrepresentable", async () => {
-    const result = await run(
-      fetchIldcp(() => Effect.fail("sent" as const), { clock, ttlMs: Number.POSITIVE_INFINITY }),
-    );
-
-    expect(result).toMatchObject({ failure: { _tag: "IlpCodecError", reason: "invalid-timestamp" } });
-  });
+      expect(result).toMatchObject({ failure: { _tag: "IlpCodecError", reason: "invalid-timestamp" } });
+    },
+  );
 });

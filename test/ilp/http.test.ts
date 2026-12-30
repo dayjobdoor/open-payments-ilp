@@ -170,7 +170,7 @@ describe("postPrepare (ILP over HTTP, RFC 35)", () => {
   it("fails with reason timeout when the body stalls after the headers", async () => {
     const stalled = new ReadableStream<Uint8Array>({ start: () => undefined });
 
-    const error = await failure(async () => new Response(stalled), { timeoutMs: 20 });
+    const error = await failure(async () => new Response(stalled), { timeoutMs: 5 });
 
     expect(error.reason).toBe("timeout");
   });
@@ -186,7 +186,7 @@ describe("postPrepare with a fetch that ignores its signal", () => {
         new Promise<Response>((resolve) => {
           answer = resolve;
         }),
-      { timeoutMs: 20 },
+      { timeoutMs: 1 },
     );
 
     expect(error.reason).toBe("timeout");
@@ -274,7 +274,7 @@ describe("postPrepare options", () => {
   });
 
   it("accepts the largest timer value, and a timeout of that size does not fire early", async () => {
-    // Above 2^31-1 a Node timer fires after about 1 ms, so a 30 ms answer would have been aborted.
+    // Above 2^31-1 a Node timer fires after about 1 ms, so a 5 ms answer would have been aborted.
     const reply = await Effect.runPromise(
       postPrepare(prepare, {
         url,
@@ -282,7 +282,7 @@ describe("postPrepare options", () => {
         fetch: (_input, init) =>
           new Promise<Response>((resolve, reject) => {
             init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-            setTimeout(() => resolve(new Response(new Uint8Array([7]))), 30);
+            setTimeout(() => resolve(new Response(new Uint8Array([7]))), 5);
           }),
       }),
     );

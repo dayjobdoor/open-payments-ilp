@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { generateEd25519KeyPair } from "../../src/http-signatures/index";
 import {
   createAuthenticatedClient,
@@ -576,8 +576,6 @@ describe("an error body nested deeper than the stack can walk", () => {
 });
 
 describe("the deadline of a request", () => {
-  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
   it("cuts off a peer that stalls mid-body and cancels the stream", async () => {
     let cancelled = false;
 
@@ -586,7 +584,7 @@ describe("the deadline of a request", () => {
       cancel: () => void (cancelled = true),
     });
 
-    const client = createUnauthenticatedClient({ ...recording(() => new Response(body)), requestTimeoutMs: 20 });
+    const client = createUnauthenticatedClient({ ...recording(() => new Response(body)), requestTimeoutMs: 1 });
     const error = await failure(client.walletAddress.get({ url: WALLET }));
 
     expect(error).toMatchObject({ reason: "transport" });
@@ -595,12 +593,20 @@ describe("the deadline of a request", () => {
   });
 
   it("covers the whole body, not each read: a slow drip is cut off too", async () => {
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    let reads = 0;
     let cancelled = false;
 
+    onTestFinished(() => timeout.mockRestore());
+
     const body = new ReadableStream<Uint8Array>({
-      pull: async (controller) => {
-        await sleep(5);
-        controller.enqueue(new TextEncoder().encode(" "));
+      pull: (controller) => {
+        reads += 1;
+
+        // The time is up during the third read, and the peer sends nothing more.
+        if (reads === 3) deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+        else controller.enqueue(new TextEncoder().encode(" "));
       },
       cancel: () => void (cancelled = true),
     });
@@ -609,6 +615,8 @@ describe("the deadline of a request", () => {
 
     expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "transport" });
     expect(cancelled).toBe(true);
+    // One timer for the whole exchange: a read does not start another.
+    expect(timeout.mock.calls).toEqual([[40]]);
   });
 
   it("holds for a fetch that ignores its signal, and releases the response that arrives too late", async () => {
@@ -620,15 +628,14 @@ describe("the deadline of a request", () => {
         answer = resolve;
       });
 
-    const client = createUnauthenticatedClient({ fetch, requestTimeoutMs: 10 });
+    const client = createUnauthenticatedClient({ fetch, requestTimeoutMs: 1 });
     const error = await failure(client.walletAddress.get({ url: WALLET }));
 
     expect(error).toMatchObject({ reason: "transport" });
     expect(error.cause).toMatchObject({ name: "TimeoutError" });
 
     answer(new Response(new ReadableStream({ cancel: () => void (cancelled = true) })));
-    await sleep(0);
-    expect(cancelled).toBe(true);
+    await vi.waitFor(() => expect(cancelled).toBe(true));
   });
 });
 

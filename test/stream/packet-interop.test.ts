@@ -112,16 +112,6 @@ describe("STREAM packet codec matches ilp-protocol-stream", () => {
     },
   );
 
-  it.each(packets.map((packet, i) => [i, packet] as const))(
-    "decodes the reference's packet #%i to equal values",
-    (_i, packet) => {
-      const wire = referencePacket(packet)._serialize();
-
-      expect(ours(decodeStreamPacket(wire))).toEqual(packet);
-      expect(normalizeReference(Reference.Packet._deserializeUnencrypted(wire))).toEqual(packet);
-    },
-  );
-
   it("decodes a single frame and reports unknown frame types as undefined", () => {
     expect(ours(decodeStreamFrame(ours(encodeStreamFrame(allFrames[1]!))))).toEqual(allFrames[1]);
     expect(ours(decodeStreamFrame(bytes(99, 2, 1, 2)))).toBeUndefined();

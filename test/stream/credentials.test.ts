@@ -50,17 +50,6 @@ describe("SPSP credentials", () => {
     expect((await run()).ilpAddress).not.toBe((await run()).ilpAddress);
   });
 
-  it("issues credentials whose token stream-receiver decrypts, with every option combination", async () => {
-    const receipt = { nonce: bytes(16), secret: bytes(32) };
-    const asset = { code: "JPY", scale: 0 };
-
-    for (const options of [{}, { paymentTag: "a" }, { receipt }, { asset }, { paymentTag: "tag", receipt, asset }]) {
-      const { ilpAddress } = await run(options);
-
-      expect(theirServer.decodePaymentTag(ilpAddress)).toBe("paymentTag" in options ? options.paymentTag : undefined);
-    }
-  });
-
   // `decodePaymentTag` is also `undefined` for a token that does not authenticate, so on its own it cannot tell
   // a good token without a tag from garbage. A packet through the reference receiver can: F06 means garbage.
   it("issues tokens the reference receiver authenticates, and refuses the same token with one character changed", async () => {
@@ -81,6 +70,7 @@ describe("SPSP credentials", () => {
       );
 
       expect("accept" in theirServer.createReply(referencePrepare(prepare))).toBe(true);
+      expect(theirServer.decodePaymentTag(ilpAddress)).toBe("paymentTag" in options ? options.paymentTag : undefined);
 
       const middle = serverAddress.length + 1 + 10;
       const changed = ilpAddress[middle] === "A" ? "B" : "A";
@@ -114,12 +104,6 @@ describe("SPSP credentials", () => {
     );
     expect(await reason(config, { asset: { code: "USD", scale: 256 } })).toBe("invalid-option");
     expect(await reason(config, { paymentTag: "é" })).toBe("invalid-option");
-  });
-
-  it("fails when the token would not fit in an ILP address", async () => {
-    expect(await reason({ ...config, serverAddress: `test.${"a".repeat(990)}` }, { paymentTag: "x".repeat(60) })).toBe(
-      "invalid-address",
-    );
   });
 
   // The limit is 1023 characters (RFC 15). The check predicts the token's length before encrypting, so it must be

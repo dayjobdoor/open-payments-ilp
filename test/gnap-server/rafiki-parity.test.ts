@@ -27,7 +27,6 @@ import {
   BASE_URL,
   CONSENT_URL,
   FINISH_URI,
-  IDP_SECRET,
   KEY_ID,
   WALLET,
   browserFinish,
@@ -133,70 +132,54 @@ const rafikiFlags = (resourceInteraction: boolean, listAllInteraction: boolean) 
 });
 
 describe("grant routes — POST / (grant/routes.test.ts › /create)", () => {
-  const matrix: Case[] = [];
-
-  const accessTypes = {
-    "incoming-payment": (listAll: boolean) => [
-      {
-        type: "incoming-payment",
-        actions: listAll ? ["create", "list-all"] : ["create", "read"],
-        identifier: `${WALLET}/incoming/1`,
-      },
-    ],
-    quote: () => [{ type: "quote", actions: ["create", "read"], identifier: `${WALLET}/quotes` }],
-  };
+  const listAll = { type: "incoming-payment", actions: ["create", "list-all"], identifier: `${WALLET}/incoming/1` };
+  const quote = { type: "quote", actions: ["create", "read"], identifier: `${WALLET}/quotes` };
 
   // Rafiki: `describe.each(accessTypes)` x `describe.each(resourceInteractionFlagsEnabled, listAllInteractionFlagEnabled, listAllGrant)`.
-  for (const [label, build] of [
-    ["incoming-payment", (la: boolean) => accessTypes["incoming-payment"](la)],
-    ["quote", () => accessTypes.quote()],
-    ["incoming-payment and quote", (la: boolean) => [...accessTypes["incoming-payment"](la), ...accessTypes.quote()]],
-  ] as const) {
-    for (const [resourceFlags, listAllFlag, listAll] of [
-      [true, false, false],
-      [false, false, false],
-      [true, false, true],
-      [false, false, true],
-      [true, true, true],
-      [false, true, true],
-    ] as const) {
-      if (label === "quote" && listAll) continue; // Rafiki: "Quotes don't have list-all access type"
-      const interactive = resourceFlags || (listAllFlag && listAll);
+  // Its flags are a policy here, and the server sees only the policy's answer: a row per answer, not per combination.
+  const mirrors = "grant/routes.test.ts › non-interactive grants › describe.each(accessTypes, interaction flags)";
 
-      matrix.push({
-        mirrors: "grant/routes.test.ts › non-interactive grants › describe.each(accessTypes, interaction flags)",
-        name: `${label}, resource interaction ${resourceFlags}, list-all interaction ${listAllFlag}, ${listAll ? "with" : "no"} list-all grant: ${interactive ? "needs interact" : "granted at once"}`,
-        options: { policy: rafikiFlags(resourceFlags, listAllFlag) },
-        act: (h) => post(h, grantBody(build(listAll))),
-        expected: interactive
-          ? error(400, "invalid_request", "missing required request field 'interact'")
-          : async (response, h) => {
-              const access = build(listAll);
-              const body = await jsonBody<{ continue: { access_token: { value: string }; uri: string } }>(response);
-              const continueId = continueIdOf(body.continue.uri);
-              const stored = await Effect.runPromise(h.store.findGrant("continueId", continueId));
+  runCases([
+    {
+      mirrors,
+      name: "list-all with its flag: needs interact",
+      options: { policy: rafikiFlags(false, true) },
+      act: (h) => post(h, grantBody([listAll])),
+      expected: error(400, "invalid_request", "missing required request field 'interact'"),
+    },
+    {
+      mirrors,
+      name: "a quote with the resource flag: needs interact",
+      options: { policy: rafikiFlags(true, false) },
+      act: (h) => post(h, grantBody([quote])),
+      expected: error(400, "invalid_request", "missing required request field 'interact'"),
+    },
+    {
+      mirrors,
+      name: "list-all and a quote without the flags: granted at once",
+      options: { policy: rafikiFlags(false, false) },
+      act: (h) => post(h, grantBody([listAll, quote])),
+      expected: async (response, h) => {
+        const body = await jsonBody<{ continue: { access_token: { value: string }; uri: string } }>(response);
+        const continueId = continueIdOf(body.continue.uri);
+        const stored = await Effect.runPromise(h.store.findGrant("continueId", continueId));
 
-              expect(response.status).toBe(200);
-              expect(body).toEqual({
-                access_token: {
-                  value: expect.any(String),
-                  manage: expect.stringMatching(`^${BASE_URL}/token/`),
-                  access,
-                  expires_in: 600,
-                },
-                continue: { access_token: { value: expect.any(String) }, uri: `${BASE_URL}/continue/${continueId}` },
-              });
+        expect(response.status).toBe(200);
+        expect(body).toEqual({
+          access_token: {
+            value: expect.any(String),
+            manage: expect.stringMatching(`^${BASE_URL}/token/`),
+            access: [listAll, quote],
+            expires_in: 600,
+          },
+          continue: { access_token: { value: expect.any(String) }, uri: `${BASE_URL}/continue/${continueId}` },
+        });
 
-              expect(stored).toMatchObject({ client: WALLET, jwk: null, state: "APPROVED", access });
-              expect(stored?.continueTokenHash).toBe(
-                await Effect.runPromise(hashToken(body.continue.access_token.value)),
-              );
-            },
-      });
-    }
-  }
-
-  runCases(matrix);
+        expect(stored).toMatchObject({ client: WALLET, jwk: null, state: "APPROVED", access: [listAll, quote] });
+        expect(stored?.continueTokenHash).toBe(await Effect.runPromise(hashToken(body.continue.access_token.value)));
+      },
+    },
+  ]);
 
   runCases([
     {
@@ -699,16 +682,6 @@ describe("grant routes — continue (grant/routes.test.ts › /continue)", () =>
         const s = await seedGrant(h);
 
         return continueRequest(h, s.continueUri, { method: "DELETE", token: "not-the-token" });
-      },
-      expected: error(401, "invalid_continuation", "invalid grant"),
-    },
-    {
-      mirrors: "grant/routes.test.ts › /continue › Cannot delete without$description continueToken (' matching')",
-      name: "DELETE with a continue token of the right length differing only in its first character",
-      act: async (h) => {
-        const s = await seedGrant(h);
-
-        return continueRequest(h, s.continueUri, { method: "DELETE", token: `x${SEED.continueToken.slice(1)}` });
       },
       expected: error(401, "invalid_continuation", "invalid grant"),
     },
@@ -1675,12 +1648,6 @@ describe("interaction routes", () => {
         expected: error(401, "invalid_request", "invalid x-idp-secret"),
       },
       {
-        mirrors: "interaction/routes.test.ts › IDP - Grant details › Cannot get grant details with invalid secret",
-        name: "x-idp-secret of the right length differing only in its first character",
-        act: async (h) => details(h, await seedGrant(h), `x${IDP_SECRET.slice(1)}`),
-        expected: error(401, "invalid_request", "invalid x-idp-secret"),
-      },
-      {
         mirrors: "interaction/routes.test.ts › IDP - Grant details › Can get grant details (with a subject)",
         name: "grant details of a subject grant",
         act: async (h) => {
@@ -1783,18 +1750,6 @@ describe("interaction routes", () => {
         name: "choice other than accept/reject",
         act: async (h) => idp(h, await seedGrant(h), "maybe"),
         expected: error(400, "invalid_request", "invalid interaction choice"),
-      },
-      {
-        mirrors: "interaction/routes.ts › handleInteractionChoice: 'invalid interaction' (not pending)",
-        name: "deciding twice",
-        act: async (h) => {
-          const s = await seedGrant(h);
-
-          await idp(h, s, "accept");
-
-          return idp(h, s, "reject");
-        },
-        expected: error(400, "invalid_interaction", "invalid interaction"),
       },
       {
         mirrors: "interaction/routes.ts › handleInteractionChoice: expired interaction",

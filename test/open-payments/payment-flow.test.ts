@@ -208,10 +208,12 @@ describe("payment flow", () => {
 
   it("still fails with grant-not-approved when revoking the grant issued without interaction fails", async () => {
     const network = await createPaymentNetwork([ALICE, BOB], { requiresInteraction: () => false });
+    const refused: string[] = [];
     const client = network.clientWith(async (request) => {
-      return request.method === "DELETE"
-        ? Response.json({ error: "invalid_request" }, { status: 400 })
-        : network.fetch(request);
+      if (request.method !== "DELETE") return network.fetch(request);
+      refused.push(`DELETE ${request.url}`);
+
+      return Response.json({ error: "invalid_request" }, { status: 400 });
     });
 
     const error = await fail(
@@ -224,6 +226,7 @@ describe("payment flow", () => {
     );
 
     expect(error.reason).toBe("grant-not-approved");
+    expect(refused).toEqual([expect.stringMatching(CANCEL)]);
   });
 
   it("cancels the grant when the payment fails after the grant was continued", async () => {

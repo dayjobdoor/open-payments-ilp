@@ -622,7 +622,7 @@ describe("RFC 9635 authorisation server", () => {
     expect(h.as.calls.map((call) => call.path)).toEqual(["/gnap"]);
   });
 
-  it("is configured from the environment when no config is passed", async () => {
+  it("takes the secret, endpoint, key and URLs the config leaves out from the environment", async () => {
     const h = await createApp();
     const { jwk } = h;
     const app = new Hono();
@@ -822,7 +822,7 @@ describe("when the authorisation server cannot be used to start a login", () => 
     expect(response.headers.get("location")).toBeNull();
   });
 
-  it("measures the 4096 bytes of a cookie on the encrypted value: a session near the limit fits, a larger one does not", async () => {
+  it("measures the 4096 bytes of a cookie on the encrypted value: a session near the limit fits", async () => {
     const near = await createApp({ tokenPadding: 2400 });
 
     await near.visit(`${APP}/`);
@@ -832,18 +832,10 @@ describe("when the authorisation server cannot be used to start a login", () => 
 
     expect(new TextEncoder().encode(stored).length).toBeGreaterThan(3500);
     expect(new TextEncoder().encode(stored).length).toBeLessThanOrEqual(4096);
-
-    const over = await createApp({ tokenPadding: 3200 });
-
-    await over.visit(`${APP}/`);
-    seconds(10);
-
-    expect((await over.visit(await over.callback())).status).toBe(500);
-    expect(over.browser.cookies.has("gnap-auth")).toBe(false);
   });
 
   it("refuses to store a session that does not fit in a cookie, after the user consented", async () => {
-    const h = await createApp({ tokenPadding: 4000 });
+    const h = await createApp({ tokenPadding: 3200 });
 
     await h.visit(`${APP}/`);
     seconds(10);

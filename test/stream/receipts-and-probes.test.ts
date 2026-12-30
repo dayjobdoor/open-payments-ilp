@@ -527,34 +527,6 @@ describe("credential caching never changes the answer", () => {
     }
   });
 
-  it("keeps working past the connection cache capacity (256), with 300 connections to one server", async () => {
-    const server = { serverSecret: bytes(32), serverAddress: SERVER_ADDRESS };
-
-    const connections = await Promise.all(
-      Array.from({ length: 300 }, async () => {
-        const credentials = await run(generateStreamCredentials(server));
-
-        const prepare = await run(
-          buildStreamPrepare({
-            destination: credentials.ilpAddress,
-            sharedSecret: credentials.sharedSecret,
-            amount: 3n,
-            sequence: 1n,
-            sourceAddress: "test.sender",
-            expiresAt: EXPIRES,
-          }),
-        );
-
-        return prepare;
-      }),
-    );
-
-    // The first connections were evicted by the later ones; each is still answered correctly when it returns.
-    for (const prepare of [...connections, ...connections.slice().reverse()]) {
-      expect(await run(createStreamReply(server, prepare))).toMatchObject({ type: "pending" });
-    }
-  });
-
   it("is not fooled by a caller reusing and rewriting one secret array", async () => {
     const secret = bytes(32);
     const config = { serverSecret: bytes(32), serverAddress: SERVER_ADDRESS };

@@ -279,8 +279,15 @@ describe("revokeUserGrants", () => {
 
   it("does nothing for a user who approved nothing", async () => {
     const { adapter } = await memoryContext();
+    const store = betterAuthGnapStore(adapter);
 
-    await expect(revokeUserGrants(adapter, "nobody", NOW)).resolves.toBeUndefined();
+    await seedApprovedGrant(store, "owner");
+    await revokeUserGrants(adapter, "nobody", NOW);
+
+    const found = await Effect.runPromise(store.findTokenWithGrant("valueHash", "v1"));
+
+    expect(found?.grant).toMatchObject({ state: "APPROVED", version: 0 });
+    expect(found?.token.revokedAt).toBeNull();
   });
 
   it("is what the plugin's user.delete hook runs, stamped with the plugin's clock", async () => {

@@ -484,14 +484,14 @@ describe("waiting", () => {
 
     const client = createUnauthenticatedClient({
       fetch,
-      retry: { maxAttempts: 2, baseDelayMs: 50, jitter: "none" },
+      retry: { maxAttempts: 2, baseDelayMs: 10, jitter: "none" },
     });
 
     const started = performance.now();
 
     await Effect.runPromise(getWallet(client));
-    // Timers may fire a little early against `performance.now`. Without the sleep even a cold first call takes far less.
-    expect(performance.now() - started).toBeGreaterThanOrEqual(45);
+    // Timers may fire a little early against `performance.now`.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(8);
     expect(seen).toHaveLength(2);
   });
 

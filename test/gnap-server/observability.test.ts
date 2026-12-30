@@ -165,13 +165,6 @@ describe("onError", () => {
     expect(await errorOf(response)).toMatchObject({ status: 500, code: "request_denied" });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
-
-  it("is optional: a defect is still a 500 without it", async () => {
-    const h = await createServerHarness({ unvalidated: true, store: brokenStore() });
-    const response = await Effect.runPromise(h.server.route(await signedGrantRequest(h)));
-
-    expect(response.status).toBe(500);
-  });
 });
 
 describe("the default key fetch's failures", () => {

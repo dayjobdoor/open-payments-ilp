@@ -5,10 +5,6 @@ import { isLoopbackHost } from "../../src/internal/url";
 const hostnameOf = (href: string): string => new URL(href).hostname;
 
 describe("isLoopbackHost", () => {
-  it.each(["localhost", "127.0.0.1", "[::1]"])("is true for %s", (hostname) => {
-    expect(isLoopbackHost(hostname)).toBe(true);
-  });
-
   it.each([
     ["http://localhost:3000/", true],
     ["http://127.0.0.1/", true],
@@ -31,6 +27,7 @@ describe("isLoopbackHost", () => {
     "foo.localhost",
     "127.0.0.1.example.com",
     "0.0.0.0",
+    // `URL.hostname` keeps the brackets of an IPv6 literal.
     "::1",
     "[::ffff:127.0.0.1]",
     "[::ffff:7f00:1]",
@@ -42,10 +39,5 @@ describe("isLoopbackHost", () => {
     "LOCALHOST",
   ])("is false for %j", (hostname) => {
     expect(isLoopbackHost(hostname)).toBe(false);
-  });
-
-  it("matches the WHATWG hostname exactly: an unbracketed IPv6 literal is not what URL.hostname returns", () => {
-    expect(hostnameOf("http://[::1]/")).toBe("[::1]");
-    expect(isLoopbackHost("::1")).toBe(false);
   });
 });

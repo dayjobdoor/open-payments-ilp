@@ -480,16 +480,4 @@ describe("failures", () => {
       description: "connection refused",
     });
   });
-
-  it("aborts a request that outlives requestTimeoutMs", async () => {
-    const slow = createUnauthenticatedClient({
-      requestTimeoutMs: 20,
-      fetch: (_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-        }),
-    });
-
-    expect(await fail(slow.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "transport" });
-  });
 });

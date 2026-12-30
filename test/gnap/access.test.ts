@@ -19,27 +19,14 @@ describe("compareRequestAndGrantAccessItems", () => {
     { type: "quote", actions: ["create", "read"] },
   ];
 
-  it("returns all grant accesses when requestAccess is undefined", () => {
-    const result = compareRequestAndGrantAccessItems(undefined, grantAccesses);
-    expect(result).toHaveLength(3);
-  });
-
-  it("returns all grant accesses when requestAccess is empty", () => {
-    const result = compareRequestAndGrantAccessItems([], grantAccesses);
-    expect(result).toHaveLength(3);
-  });
-
-  it("returns matched access when type and actions match", () => {
-    const request = [{ type: "incoming-payment", actions: ["create"] }];
-    const result = compareRequestAndGrantAccessItems(request, grantAccesses);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.type).toBe("incoming-payment");
+  it.each([undefined, []])("returns all grant accesses when requestAccess is %j", (request) => {
+    expect(compareRequestAndGrantAccessItems(request, grantAccesses)).toEqual(grantAccesses);
   });
 
   it("returns matched access when multiple requested actions are subset of grant", () => {
     const request = [{ type: "incoming-payment", actions: ["create", "read"] }];
-    const result = compareRequestAndGrantAccessItems(request, grantAccesses);
-    expect(result).toHaveLength(1);
+
+    expect(compareRequestAndGrantAccessItems(request, grantAccesses)).toEqual([grantAccesses[0]]);
   });
 
   it("returns empty when requested action not in grant", () => {
@@ -96,8 +83,7 @@ describe("compareRequestAndGrantAccessItems", () => {
       { type: "quote", actions: ["read"] },
     ];
 
-    const result = compareRequestAndGrantAccessItems(request, grantAccesses);
-    expect(result).toHaveLength(2);
+    expect(compareRequestAndGrantAccessItems(request, grantAccesses)).toEqual([grantAccesses[0], grantAccesses[2]]);
   });
 
   describe("-all preference", () => {

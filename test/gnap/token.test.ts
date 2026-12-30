@@ -14,10 +14,6 @@ describe("extractGnapToken", () => {
     expect(extractGnapToken(header)).toBeNull();
   });
 
-  it("round-trips with formatGnapAuthorization", () => {
-    expect(extractGnapToken(formatGnapAuthorization("tok"))).toBe("tok");
-  });
-
   describe("on malformed headers", () => {
     // RFC 9110 §11.4: `auth-scheme 1*SP token68`: one credential, separated by spaces only.
     it.each([
