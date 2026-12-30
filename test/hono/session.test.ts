@@ -1416,11 +1416,11 @@ interface Pointers {
 
 describe("the lifetime of a pending login (interact.expires_in)", () => {
   it.each([
-    ["absent", undefined, 600],
+    ["absent", 600, undefined],
     ["shorter than ten minutes", 30, 30],
     ["exactly ten minutes", 600, 600],
-    ["longer than ten minutes", 86_400, 600],
-  ] as const)("when it is %s, the login lives %d seconds", async (_name, expiresIn, lifetime) => {
+    ["longer than ten minutes", 600, 86_400],
+  ] as const)("when it is %s, the login lives %d seconds", async (_name, lifetime, expiresIn) => {
     const h = await createApp({}, expiresIn === undefined ? {} : { wrapFetch: expiringAfter(expiresIn) });
     const first = await h.browser.get(`${APP}/`);
 

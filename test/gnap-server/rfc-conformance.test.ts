@@ -130,9 +130,11 @@ describe("grant request validation", () => {
       ],
     ],
   ])("rejects subject.sub_ids %j", async (subIds) => {
-    expect(await rejected(grantBody([], { subject: { sub_ids: subIds }, interact }))).toMatchObject({
+    expect(await rejected(grantBody([], { subject: { sub_ids: subIds }, interact }))).toEqual({
       status: 400,
       code: "invalid_request",
+      // Without the count check an empty list is still refused, as a bad URL.
+      description: "subject.sub_ids must have exactly one item",
     });
   });
 

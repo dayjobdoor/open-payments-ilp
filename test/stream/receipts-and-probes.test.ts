@@ -239,34 +239,34 @@ describe("receipts issued by createStreamReply", () => {
     return { reply, credentials };
   }
 
-  it("verify with verifyStreamReceipt after the sender reads them out of the Fulfill", async () => {
-    const receipt = { nonce: bytes(16), secret: bytes(32) };
-    const { reply, credentials } = await pendingWithReceipt(25n, receipt);
-    const fulfill = await run(reply.accept({ totalReceived: 25n }));
-    const packet = await run(decryptStreamPacket(credentials.sharedSecret, fulfill.data));
-    const frame = packet.frames.find((f) => f.type === "StreamReceipt");
+  it.each([
+    ["an ordinary total", 25n],
+    ["the largest total", (1n << 64n) - 1n],
+  ])(
+    "verify with verifyStreamReceipt after the sender reads them out of the Fulfill: %s",
+    async (_name, totalReceived) => {
+      const receipt = { nonce: bytes(16), secret: bytes(32) };
+      const { reply, credentials } = await pendingWithReceipt(25n, receipt);
+      const fulfill = await run(reply.accept({ totalReceived }));
+      const packet = await run(decryptStreamPacket(credentials.sharedSecret, fulfill.data));
+      const frame = packet.frames.find((f) => f.type === "StreamReceipt");
 
-    expect(packet.ilpPacketType).toBe(IlpPacketType.Fulfill);
-    expect(packet.prepareAmount).toBe(25n);
+      expect(packet.ilpPacketType).toBe(IlpPacketType.Fulfill);
+      expect(packet.prepareAmount).toBe(25n);
 
-    if (frame?.type !== "StreamReceipt") throw new Error("no receipt frame");
-    const verified = await run(verifyStreamReceipt(frame.receipt, receipt.secret));
+      if (frame?.type !== "StreamReceipt") throw new Error("no receipt frame");
+      const verified = await run(verifyStreamReceipt(frame.receipt, receipt.secret));
 
-    expect(verified.totalReceived).toBe(25n);
-    expect(Buffer.from(verified.nonce).equals(Buffer.from(receipt.nonce))).toBe(true);
-  });
+      expect(verified.totalReceived).toBe(totalReceived);
+      expect(Buffer.from(verified.nonce).equals(Buffer.from(receipt.nonce))).toBe(true);
+    },
+  );
 
   it.each([-1n, 1n << 64n])("refuses to issue a receipt for the impossible total %s", async (totalReceived) => {
     const { reply } = await pendingWithReceipt(25n, { nonce: bytes(16), secret: bytes(32) });
     const error = await failure(reply.accept({ totalReceived }));
 
     expect(error?.reason).toBe("invalid-option");
-  });
-
-  it("issues a receipt for the largest total", async () => {
-    const { reply } = await pendingWithReceipt(25n, { nonce: bytes(16), secret: bytes(32) });
-
-    expect((await run(reply.accept({ totalReceived: (1n << 64n) - 1n }))).data.length).toBeGreaterThan(0);
   });
 });
 

@@ -1091,25 +1091,7 @@ describe("token routes (accessToken/routes.test.ts)", () => {
         },
         expected: async (response) => expect(response.status).toBe(200),
       },
-      {
-        // Rafiki serialises rotations with a row lock on the grant; here the revocation of the old token is the claim.
-        mirrors: "accessToken/routes.test.ts › Rotation › Locks grant during token rotation",
-        name: "concurrent rotations: exactly one wins, one token stays active",
-        act: async (h) => {
-          const { token } = await issued(h);
-          const rotate = () => h.signedCall(token.manage, withToken({ method: "POST" }, token.value));
-          const responses = await Promise.all([rotate(), rotate()]);
-
-          const losers = await Promise.all(responses.filter((r) => r.status !== 200).map(errorOf));
-
-          expect(responses.filter((r) => r.status === 200)).toHaveLength(1);
-          // The loser lost the claim of the old token.
-          expect(losers).toMatchObject([{ status: 404, code: "invalid_rotation" }]);
-
-          return responses.find((r) => r.status === 200) ?? responses[0] ?? new Response(null, { status: 500 });
-        },
-        expected: async (response) => expect(response.status).toBe(200),
-      },
+      // "Locks grant during token rotation" is mirrored in token-management.test.ts, which counts the live tokens.
       {
         mirrors: "accessToken/routes.test.ts › Rotation › Returns status 404 if could not rotate token",
         name: "a rotation that cannot claim the old token is a 404 invalid_rotation",

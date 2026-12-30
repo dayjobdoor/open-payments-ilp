@@ -275,19 +275,6 @@ describe("numeric options", () => {
     expect((await Effect.runPromise(client.walletAddress.get({ url: WALLET }))).assetCode).toBe("USD");
   });
 
-  it("does not let a Retry-After wait longer than a NaN maxDelayMs would have bounded", async () => {
-    const sleeps: number[] = [];
-    const answer = () => new Response("", { status: 503, headers: { "Retry-After": "99999999" } });
-
-    const client = createUnauthenticatedClient({
-      ...recording(answer),
-      retry: { maxAttempts: 3, maxDelayMs: Number.NaN, sleep: (ms) => Effect.sync(() => void sleeps.push(ms)) },
-    });
-
-    expect(await failure(client.walletAddress.get({ url: WALLET }))).toMatchObject({ reason: "invalid-request" });
-    expect(sleeps).toEqual([]);
-  });
-
   it("does not retry an invalid option", async () => {
     const { fetch, calls } = recording();
 

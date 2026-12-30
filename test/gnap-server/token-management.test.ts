@@ -6,6 +6,8 @@ import { memoryGnapStore, type GnapStore } from "../../src/gnap/server/index";
 import { createServerHarness, json, jsonBody, seedGrant, seedToken, withToken } from "./support";
 
 describe("token management", () => {
+  // Rafiki (accessToken/routes.test.ts › Rotation › Locks grant during token rotation) serialises rotations with a row
+  // lock on the grant; here the revocation of the old token is the claim.
   it("of concurrent rotations of one token keeps exactly one live token of the grant: a loser revokes the one it stored", async () => {
     const inner = memoryGnapStore();
     const handed: string[] = [];
