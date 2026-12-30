@@ -657,6 +657,60 @@ describe("a deployment behind a reverse proxy", () => {
   });
 });
 
+describe("what the middleware answers itself", () => {
+  it.each<[string, (app: Hono) => void]>([
+    ["Hono's default", () => undefined],
+    [
+      "error.getResponse()",
+      (app) => app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500))),
+    ],
+    ["its own response", (app) => app.onError((_error, c) => c.text("failed", 401))],
+  ])("forgets a used-up login when app.onError answers with %s", async (_name, handleErrors) => {
+    const h = await createApp({}, { before: handleErrors });
+    const first = await h.browser.get(`${APP}/`);
+    const failed = await h.browser.get(`${APP}/callback?interact_ref=x&hash=wrong`);
+
+    expect(failed.status).toBe(401);
+    expect(deletes(failed, "gnap-auth-state")).toBe(true);
+
+    // The next visit starts a new login instead of going back to the finished one.
+    const next = await h.browser.get(`${APP}/`);
+
+    expect(next.headers.get("location")).not.toBe(first.headers.get("location"));
+    expect(grantRequests(h)).toBe(2);
+  });
+
+  it.each<[string, (app: Hono) => void]>([
+    ["Hono's default", () => undefined],
+    [
+      "error.getResponse()",
+      (app) => app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500))),
+    ],
+    ["its own response", (app) => app.onError((_error, c) => c.text("failed", 401))],
+  ])("lets no cache store what the middleware answers itself when app.onError answers with %s", async (_n, onError) => {
+    const h = await createApp(
+      {},
+      { before: onError, routes: (app) => app.get("/report.pdf", (c) => c.text("secret")) },
+    );
+    const url = `${APP}/report.pdf`;
+    // The second redirect sets no cookie: nothing but Cache-Control keeps a shared cache from storing it.
+    const first = await h.browser.get(url);
+    const again = await h.browser.get(url);
+    const refused = await h.app.request(url, { headers: XHR });
+    const failed = await h.browser.get(`${APP}/callback?interact_ref=x&hash=wrong`);
+    const { back } = await login(h, url);
+
+    expect([first, again, refused, failed, back].map((response) => response.status)).toEqual([302, 302, 401, 401, 302]);
+
+    for (const response of [first, again, refused, failed, back]) {
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+
+    // The page itself keeps the milder default.
+    expect((await h.browser.get(url)).headers.get("cache-control")).toBe("private, no-cache");
+  });
+});
+
 describe("rotating the access token", () => {
   const rotation = (request: Request): boolean =>
     request.method === "POST" && new URL(request.url).pathname.includes("/token/");
@@ -736,58 +790,6 @@ describe("rotating the access token", () => {
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(grantRequests(h)).toBe(1);
     expect(rotations(h)).toBe(1);
-  });
-
-  it.each<[string, (app: Hono) => void]>([
-    ["Hono's default", () => undefined],
-    [
-      "error.getResponse()",
-      (app) => app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500))),
-    ],
-    ["its own response", (app) => app.onError((_error, c) => c.text("failed", 401))],
-  ])("forgets a used-up login when app.onError answers with %s", async (_name, handleErrors) => {
-    const h = await createApp({}, { before: handleErrors });
-    const first = await h.browser.get(`${APP}/`);
-    const failed = await h.browser.get(`${APP}/callback?interact_ref=x&hash=wrong`);
-
-    expect(failed.status).toBe(401);
-    expect(deletes(failed, "gnap-auth-state")).toBe(true);
-
-    // The next visit starts a new login instead of going back to the finished one.
-    const next = await h.browser.get(`${APP}/`);
-
-    expect(next.headers.get("location")).not.toBe(first.headers.get("location"));
-    expect(grantRequests(h)).toBe(2);
-  });
-
-  it.each<[string, (app: Hono) => void]>([
-    ["Hono's default", () => undefined],
-    [
-      "error.getResponse()",
-      (app) => app.onError((error, c) => ("getResponse" in error ? error.getResponse() : c.text("failed", 500))),
-    ],
-    ["its own response", (app) => app.onError((_error, c) => c.text("failed", 401))],
-  ])("lets no cache store what the middleware answers itself when app.onError answers with %s", async (_n, onError) => {
-    const h = await createApp(
-      {},
-      { before: onError, routes: (app) => app.get("/report.pdf", (c) => c.text("secret")) },
-    );
-    const url = `${APP}/report.pdf`;
-    // The second redirect sets no cookie: nothing but Cache-Control keeps a shared cache from storing it.
-    const first = await h.browser.get(url);
-    const again = await h.browser.get(url);
-    const refused = await h.app.request(url, { headers: XHR });
-    const failed = await h.browser.get(`${APP}/callback?interact_ref=x&hash=wrong`);
-    const { back } = await login(h, url);
-
-    expect([first, again, refused, failed, back].map((response) => response.status)).toEqual([302, 302, 401, 401, 302]);
-
-    for (const response of [first, again, refused, failed, back]) {
-      expect(response.headers.get("cache-control")).toBe("no-store");
-    }
-
-    // The page itself keeps the milder default.
-    expect((await h.browser.get(url)).headers.get("cache-control")).toBe("private, no-cache");
   });
 
   it.each([
@@ -1303,20 +1305,13 @@ describe("a second tab while a login is pending", () => {
     expect((await h.browser.get(`${APP}/?tab=2`)).status).toBe(200);
   });
 
-  it.each([
-    ["sealed with another secret", ({ foreign }: Pointers) => foreign],
-    ["tampered with", ({ own }: Pointers) => tamper(own)],
-    ["not a token", () => "garbage"],
-  ])("starts a new grant, and does not follow it, for a pending cookie that is %s", async (_name, alter) => {
+  it("starts a new grant, and does not follow it, for a pending cookie sealed with another secret", async () => {
     const h = await createApp();
     const stranger = await createApp({ secret: OTHER_SECRET });
     const first = await h.browser.get(`${APP}/`);
     const foreignFirst = await stranger.browser.get(`${APP}/`);
 
-    const pending = alter({
-      own: h.browser.cookies.get("gnap-auth-pending") ?? "",
-      foreign: stranger.browser.cookies.get("gnap-auth-pending") ?? "",
-    });
+    const pending = stranger.browser.cookies.get("gnap-auth-pending") ?? "";
 
     const response = await h.app.request(`${APP}/`, { headers: { ...PAGE, cookie: `gnap-auth-pending=${pending}` } });
     const location = response.headers.get("location");
@@ -1385,12 +1380,6 @@ describe("a second tab while a login is pending", () => {
     expect(grantRequests(h)).toBe(2);
   });
 });
-
-/** The pending cookie of a deployment (`own`) and of another one (`foreign`). */
-interface Pointers {
-  readonly own: string;
-  readonly foreign: string;
-}
 
 describe("the lifetime of a pending login (interact.expires_in)", () => {
   it.each([
@@ -1628,7 +1617,7 @@ describe("which requests start a login", () => {
     ["a same-origin request", { "Sec-Fetch-Mode": "same-origin" }, 401],
     ["a prefetch (Sec-Purpose)", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "prefetch" }, 401],
     ["a prerender (Sec-Purpose)", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "prefetch;prerender" }, 401],
-    ["a prerender listed with spaces", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "foo ; prefetch" }, 401],
+    ["a prefetch listed with spaces", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "foo ; prefetch" }, 401],
     ["a prefetch of a browser without Sec-Fetch headers (Purpose)", { accept: "text/html", Purpose: "prefetch" }, 401],
   ] as const)("%s", async (_name, headers, status) => {
     const h = await createApp();

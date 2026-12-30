@@ -55,20 +55,18 @@ const defaultPath = (requestPath: string): string => {
 
 /**
  * The cookie jar and manual redirects of a browser talking to one Hono app, RFC 6265: cookies are scoped by `Domain`
- * and `Path`, `Secure` ones only travel over https, and `Max-Age` / `Expires` are judged by `now`. The browser sees
+ * and `Path`, `Secure` ones only travel over https, and `Max-Age` / `Expires` are judged by the real time, not by the
+ * clock of the app: a cookie the app has let expire is still sent, so the app has to refuse it. The browser sees
  * the URLs it is given; `upstream` maps them to what the app sees (a reverse proxy).
  */
-export const createBrowser = (
-  app: Hono,
-  options: { readonly now?: () => Date; readonly upstream?: (url: URL) => string } = {},
-) => {
-  const { now = () => new Date(), upstream = (url: URL) => url.toString() } = options;
+export const createBrowser = (app: Hono, options: { readonly upstream?: (url: URL) => string } = {}) => {
+  const { upstream = (url: URL) => url.toString() } = options;
   const jar = new Map<string, StoredCookie>();
   const key = (cookie: StoredCookie): string => `${cookie.domain}\n${cookie.path}\n${cookie.name}`;
 
   const live = (): Array<StoredCookie> => {
     for (const [id, cookie] of jar)
-      if (cookie.expiresAt !== undefined && cookie.expiresAt <= now().getTime()) jar.delete(id);
+      if (cookie.expiresAt !== undefined && cookie.expiresAt <= Date.now()) jar.delete(id);
 
     return [...jar.values()];
   };
@@ -111,7 +109,7 @@ export const createBrowser = (
         secure,
         expiresAt:
           maxAge !== undefined
-            ? now().getTime() + Number(maxAge) * 1000
+            ? Date.now() + Number(maxAge) * 1000
             : expires === undefined
               ? undefined
               : Date.parse(expires),
