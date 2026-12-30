@@ -75,7 +75,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 /** The entries of `vite.config.ts` that are `plain/*`, by name, with their source files. */
 const configuredPlainEntries = (): Record<string, string> => {
   const { pack } = viteConfig;
-  const entry = Array.isArray(pack) ? pack[0]?.entry : pack?.entry;
+  const config = Array.isArray(pack) ? pack[0] : pack;
+  const entry = typeof config === "object" ? config.entry : undefined;
 
   if (entry === undefined || Array.isArray(entry) || typeof entry === "string") {
     throw new Error("vite.config.ts: expected `pack.entry` to be an object of entry names and files");
