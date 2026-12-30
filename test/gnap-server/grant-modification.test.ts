@@ -124,6 +124,7 @@ describe("PATCH /continue/:id (RFC 9635 §5.3)", () => {
     expect(rotated.status).toBe(200);
     const { access_token: token } = await jsonBody<Wire>(rotated);
 
+    expect(await introspect(h, token?.value ?? "", [incoming])).toMatchObject({ active: true, access: [incoming] });
     expect(
       (await h.signedCall(first.pending.continueUri, withToken(json("DELETE"), first.pending.continueToken))).status,
     ).toBe(204);
