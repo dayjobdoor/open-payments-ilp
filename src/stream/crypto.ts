@@ -158,6 +158,6 @@ export function generateStreamCondition(
   data: Uint8Array,
 ): Effect.Effect<Uint8Array<ArrayBuffer>, StreamError> {
   return Effect.flatMap(generateStreamFulfillment(fulfillmentKey, data), (fulfillment) =>
-    Effect.promise(() => sha256(owned(fulfillment))),
+    Effect.promise(() => sha256(fulfillment)),
   );
 }
