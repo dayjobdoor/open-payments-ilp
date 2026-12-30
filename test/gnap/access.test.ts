@@ -180,6 +180,19 @@ describe("outgoing-payment amount limits and intervals", () => {
     expect(currentAccessIntervalStart(anchor, "P1D", now)?.toISOString()).toBe("2026-01-03T00:00:00.000Z");
   });
 
+  it("walks as many calendar windows as it takes", () => {
+    const start = currentAccessIntervalStart(new Date("2020-01-15T00:00:00Z"), "P1M", new Date("2026-03-20T00:00:00Z"));
+
+    expect(start?.toISOString()).toBe("2026-03-15T00:00:00.000Z");
+  });
+
+  it("has no window before the grant was made: nothing can be spent yet", () => {
+    const anchor = new Date("2026-01-02T00:00:00.000Z");
+
+    expect(currentAccessIntervalStart(anchor, "P1D", new Date(anchor.getTime() - 1))).toBeNull();
+    expect(currentAccessIntervalStart(anchor, "P1D", anchor)).toEqual(anchor);
+  });
+
   // Expected windows are what Rafiki's `getInterval` (backend/src/open_payments/payment/outgoing/limits.ts, luxon)
   // returns for the same interval and instant.
   it.each([

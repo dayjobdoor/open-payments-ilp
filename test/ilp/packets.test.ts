@@ -429,6 +429,14 @@ describe("ILP deserializers on malformed input", () => {
     expect(() => IlpPacket.deserializeIlpPrepare(wire)).toThrow();
   });
 
+  it("rejects a Reject whose triggeredBy is not a valid ILP address", () => {
+    const wire = Buffer.from(ours(serializeReject(rejects[1]!)));
+
+    wire[wire.indexOf(Buffer.from("g.us.connector"))] = 0x21;
+
+    expect(reasonOf(deserializeReject(wire))).toBe("invalid-address");
+  });
+
   it("ignores bytes after the envelope, as ilp-packet does", () => {
     const wire = Uint8Array.of(...ours(serializeFulfill(fulfills[0]!)), 0xde, 0xad);
 

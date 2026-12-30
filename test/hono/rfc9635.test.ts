@@ -524,8 +524,8 @@ describe("RFC 9635 authorisation server", () => {
     expect(h.as.violations).toEqual([]);
   });
 
-  it("refuses to cut a long pending wait short", async () => {
-    const h = await createApp({ wait: 1, pending: [60] });
+  it("refuses to cut a pending wait of more than ten seconds short", async () => {
+    const h = await createApp({ wait: 1, pending: [11] });
 
     await h.visit(`${APP}/`);
     seconds(10);
@@ -1037,6 +1037,7 @@ describe("a grant the server does not finish with a callback (RFC 9635 §5.2, po
   it.each([
     ["is unavailable (503)", () => new Response("down", { status: 503 }), 503],
     ["is overloaded (429)", () => Response.json({ error: { code: "too_many_requests" } }, { status: 429 }), 503],
+    ["gave up on the request (408)", () => new Response("slow", { status: 408 }), 502],
     ["fails (500)", () => new Response("oops", { status: 500 }), 502],
     ["says too_fast", () => Response.json({ error: { code: "too_fast" } }, { status: 400 }), 302],
   ] as const)("keeps the grant for the next navigation when the server %s", async (_name, answer, status) => {

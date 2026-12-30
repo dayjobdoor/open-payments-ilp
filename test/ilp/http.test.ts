@@ -127,10 +127,13 @@ describe("postPrepare (ILP over HTTP, RFC 35)", () => {
     expect(error).toMatchObject({ reason: "network", message: "Redirects are not followed" });
   });
 
-  it.each([400, 401, 500, 503])("fails with reason status for %i", async (status) => {
-    const error = await failure(async () => new Response("no", { status }));
+  it.each([400, 401, 500, 503])("fails with reason status for %i and cancels its body", async (status) => {
+    const cancel = vi.fn();
+    const error = await failure(async () => new Response(new ReadableStream({ cancel }), { status }));
 
     expect(error).toMatchObject({ reason: "status", status });
+    // A body nobody reads would keep the connection busy.
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it.each([200, 201, 204, 299])("treats %i as a reply", async (status) => {

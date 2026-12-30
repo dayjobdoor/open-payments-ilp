@@ -198,6 +198,15 @@ describe("what is retried", () => {
     expect(signals[1]).not.toBe(signals[0]);
   });
 
+  it("gives a request five seconds by default", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+
+    onTestFinished(() => timeout.mockRestore());
+    await Effect.runPromise(getWallet(createUnauthenticatedClient({ fetch: scripted([]).fetch })));
+
+    expect(timeout.mock.calls).toEqual([[5000]]);
+  });
+
   it("does not retry a response longer than maxResponseBytes", async () => {
     const { fetch, seen } = scripted([new Response("x".repeat(100), { status: 200 })]);
 
@@ -444,6 +453,14 @@ describe("waiting", () => {
 
     await failure(getWallet(createUnauthenticatedClient({ fetch, retry })));
     expect(sleeps).toEqual([100, 200, 400, 700, 700]);
+  });
+
+  it("starts at 200 ms and stops growing at 5 seconds by default", async () => {
+    const { fetch } = scripted(Array.from({ length: 7 }, () => status(503)));
+    const { retry, sleeps } = instant({ maxAttempts: 7 });
+
+    await failure(getWallet(createUnauthenticatedClient({ fetch, retry })));
+    expect(sleeps).toEqual([200, 400, 800, 1600, 3200, 5000]);
   });
 
   it("scales the backoff by the injected random with full jitter (the default)", async () => {

@@ -85,6 +85,9 @@ describe("getGrantClientIdentity", () => {
     expect(success(getGrantClientIdentity({ client: WALLET, jwk: JSON.stringify({ kid: "x" }) }))).toEqual({
       client: WALLET,
     });
+
+    // @ts-expect-error -- a store may hand back an object that is no JWK, whatever its type says.
+    expect(success(getGrantClientIdentity({ client: WALLET, jwk: { kid: "x" } }))).toEqual({ client: WALLET });
   });
 
   it("fails when there is neither a client nor a usable JWK", () => {

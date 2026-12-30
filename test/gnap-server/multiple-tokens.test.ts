@@ -2,6 +2,7 @@
 /** RFC 9635 §2.1.2 / §3.2.2: an `access_token` array asks for several labelled tokens in one grant. */
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vite-plus/test";
+import { hashToken } from "../../src/gnap/index";
 import {
   WALLET,
   approve,
@@ -115,6 +116,12 @@ describe("multiple access tokens (RFC 9635 §2.1.2, §3.2.2)", () => {
 
     for (const { value } of body.access_token) {
       expect(await introspect(h, value, [incoming, quote])).toEqual({ active: false });
+
+      // Introspection would refuse it for the grant's state alone: a reader of the table needs the token's own mark.
+      const valueHash = await Effect.runPromise(hashToken(value));
+      const stored = await Effect.runPromise(h.store.findTokenWithGrant("valueHash", valueHash));
+
+      expect(stored?.token.revokedAt).toBe(h.clock.now().getTime());
     }
   });
 

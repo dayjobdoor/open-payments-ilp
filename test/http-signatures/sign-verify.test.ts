@@ -255,18 +255,26 @@ describe("verifyRequest", () => {
 
   it("does not resolve the key before structural checks pass", async () => {
     const { request } = await sign({});
+    const headers = new Headers(request.headers);
     let lookups = 0;
 
-    const result = await Effect.runPromise(
-      Effect.result(
-        verifyRequest(request, {
-          clock: at(1000),
-          resolveKey: () => Effect.sync(() => lookups++).pipe(Effect.andThen(Effect.never)),
-        }),
-      ),
-    );
+    headers.set("Signature", "sig1=:AAAA:");
 
-    expect(failureOf(result)).toBe("expired");
+    const verifyAt = (candidate: Request, clock: () => Date) =>
+      Effect.runPromise(
+        Effect.result(
+          verifyRequest(candidate, {
+            clock,
+            resolveKey: () =>
+              Effect.sync(() => lookups++).pipe(
+                Effect.andThen(Effect.fail(new HttpSignatureError({ reason: "unknown-key", message: "looked up" }))),
+              ),
+          }),
+        ),
+      );
+
+    expect(failureOf(await verifyAt(request, at(1000)))).toBe("expired");
+    expect(failureOf(await verifyAt(new Request(url, { headers }), at(0)))).toBe("invalid");
     expect(lookups).toBe(0);
   });
 

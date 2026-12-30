@@ -296,7 +296,35 @@ describe("payment flow", () => {
     expect(count(network.requests, `POST ${RS}/quotes`)).toBe(2);
   });
 
-  it("pays the stored quote at the finish while it has time left", async () => {
+  it("pays a stored quote that never expires", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+    const client = network.clientWith(async (request) => {
+      const response = await network.fetch(request);
+
+      if (request.method !== "GET" || request.url !== pending.quoteId) return response;
+      const { expiresAt: _dropped, ...quote } = await response.json();
+
+      return Response.json(quote);
+    });
+
+    const { payment } = await run(finishPayment(client, { pending, ...back }));
+
+    expect(payment.quoteId).toBe(pending.quoteId);
+  });
+
+  it.each([
+    ["ten seconds left: pays it", 10, 1],
+    ["nine seconds left: quotes again", 9, 2],
+  ])("the stored quote has %s", async (_name, left, quotes) => {
     const network = await createPaymentNetwork([ALICE, BOB]);
     const quotedAt = network.clock.now();
     const { redirect, pending } = await run(
@@ -309,11 +337,10 @@ describe("payment flow", () => {
     );
     const back = await network.consent(redirect);
 
-    leaveOnQuote(network, quotedAt, 30);
+    leaveOnQuote(network, quotedAt, left);
+    await run(finishPayment(network.client, { pending, ...back, clock: network.clock.now }));
 
-    const { payment } = await run(finishPayment(network.client, { pending, ...back, clock: network.clock.now }));
-
-    expect(payment.quoteId).toBe(pending.quoteId);
+    expect(count(network.requests, `POST ${RS}/quotes`)).toBe(quotes);
   });
 
   it("refuses a second finish of the same pending payment: one payment, and the grant lives on", async () => {

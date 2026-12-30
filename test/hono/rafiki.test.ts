@@ -97,7 +97,8 @@ describe("Rafiki / Open Payments authorisation server", () => {
     expect(session.manage).toEqual({ uri: expect.stringContaining(`${BASE_URL}/token/`), token: session.accessToken });
     expect(session.continue?.uri).toContain(`${BASE_URL}/continue/`);
 
-    h.clock.advance(61);
+    // The refresh interval is 60 seconds: the token is rotated from the very second it is over.
+    h.clock.advance(60);
     const rotated: GnapAuth = await (await h.browser.get(`${APP}/`)).json();
 
     expect(rotated.accessToken).not.toBe(session.accessToken);
@@ -141,7 +142,11 @@ describe("Rafiki / Open Payments authorisation server", () => {
     const h = await createApp({ expires: 100 });
 
     await login(h);
-    h.clock.advance(101);
+    // The last second still counts.
+    h.clock.advance(100);
+    expect((await h.browser.get(`${APP}/`)).status).toBe(200);
+
+    h.clock.advance(1);
     const again = await h.browser.get(`${APP}/`);
 
     expect(again.status).toBe(302);

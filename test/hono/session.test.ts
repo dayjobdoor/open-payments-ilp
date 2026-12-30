@@ -369,6 +369,8 @@ describe("configuration passed to initGnapAuthMiddleware", () => {
 
   it("is accepted when it is valid", () => {
     expect(() => initGnapAuthMiddleware(passed)).not.toThrow();
+    // The longest a 32-bit timer can wait.
+    expect(() => initGnapAuthMiddleware({ ...passed, requestTimeoutMs: 2 ** 31 - 1 })).not.toThrow();
   });
 
   it.each(["http://localhost:3000/gnap", "http://127.0.0.1/gnap", "http://[::1]:3000/gnap"])(
@@ -1650,6 +1652,7 @@ describe("which requests start a login", () => {
     ["a same-origin request", { "Sec-Fetch-Mode": "same-origin" }, 401],
     ["a prefetch (Sec-Purpose)", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "prefetch" }, 401],
     ["a prerender (Sec-Purpose)", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "prefetch;prerender" }, 401],
+    ["a prerender listed with spaces", { "Sec-Fetch-Mode": "navigate", "Sec-Purpose": "foo ; prefetch" }, 401],
     ["a prefetch of a browser without Sec-Fetch headers (Purpose)", { accept: "text/html", Purpose: "prefetch" }, 401],
   ] as const)("%s", async (_name, headers, status) => {
     const h = await createApp();
@@ -1705,17 +1708,18 @@ describe("the authorisation server named at run time or by its answers (trust)",
     expect(h.calls).toEqual([]);
   });
 
-  it.each(["file:///etc/passwd", BASE_URL.replace("https://", "https://user:pass@")])(
-    "refuses %s too",
-    async (endpoint) => {
-      const h = await createApp({ grantEndpoint: () => endpoint });
-      const response = await h.browser.get(`${APP}/`);
+  it.each([
+    "file:///etc/passwd",
+    BASE_URL.replace("https://", "https://user:pass@"),
+    BASE_URL.replace("https://", "https://user@"),
+  ])("refuses %s too", async (endpoint) => {
+    const h = await createApp({ grantEndpoint: () => endpoint });
+    const response = await h.browser.get(`${APP}/`);
 
-      expect(response.status).toBe(500);
-      expect(await response.text()).toContain("The GNAP grant endpoint must use HTTPS");
-      expect(h.calls).toEqual([]);
-    },
-  );
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain("The GNAP grant endpoint must use HTTPS");
+    expect(h.calls).toEqual([]);
+  });
 
   it("takes an https endpoint chosen per request, and an http one of the user's own machine", async () => {
     const https = await createApp({ grantEndpoint: async () => BASE_URL });

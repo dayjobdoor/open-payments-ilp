@@ -120,6 +120,14 @@ describe("IL-DCP response codec matches ilp-protocol-ildcp", () => {
     expect(reasonOf(deserializeIldcpResponse(Result.getOrThrow(wrongFulfillment)))).toBe("invalid-field");
     expect(reasonOf(deserializeIldcpResponse(Result.getOrThrow(truncated)))).toBe("truncated");
   });
+
+  it("rejects a response whose client address is not a valid ILP address", () => {
+    const wire = Buffer.from(Result.getOrThrow(serializeIldcpResponse(responses[0]!)));
+
+    wire[wire.indexOf(Buffer.from("test.operator"))] = 0x21;
+
+    expect(reasonOf(deserializeIldcpResponse(wire))).toBe("invalid-address");
+  });
 });
 
 describe("serveIldcp", () => {
