@@ -79,8 +79,8 @@ releases may contain breaking changes.
   that is not Ed25519 (`malformed`; it was labelled `EdDSA`), and `/stream` `planStreamChunks` with a `maxChunks` that is not
   finite (`RangeError`; `Infinity` lifted the cap, `NaN` planned nothing).
 - `/hono`: a `500` for a configuration read from the environment is `Cache-Control: no-store`, like the other errors.
-- **Security, `/hono`:** a response that sets or deletes a session cookie is `Cache-Control: private, no-store`, unless the handler's
-  own value already has `no-store`. A page or asset marked `public` carried the rotated session, and a shared cache that stores such a response could
+- **Security, `/hono`:** a response that sets or deletes a session cookie is `Cache-Control: private, no-store`, whatever the
+  handler said. A page or asset marked `public` carried the rotated session, and a shared cache that stores such a response could
   hand it to other visitors.
 - `/hono`: two navigations that poll the same pending grant at the same moment share the poll. A server that replaces the continue
   token (Rhyza) refused the second, which started another grant and asked the user for consent again.

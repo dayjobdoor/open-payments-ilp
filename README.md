@@ -1042,7 +1042,7 @@ Security notes:
   return URL without its query string.
 - What the middleware answers itself (redirects, `202`, errors) is `Cache-Control: no-store`; a handler's response without
   the header gets `private, no-cache`. A response that sets or deletes one of the cookies, as after a rotation, is `private, no-store`
-  even when the handler said `public` (a value that already has `no-store` is kept): a shared cache could hand the session to other visitors. Headers for one CDN only
+  whatever the handler said: a shared cache could hand the session to other visitors. Headers for one CDN only
   (`CDN-Cache-Control`) are left alone, so do not use them behind the middleware.
 - Mount `cors()` before the middleware: a preflight carries no cookie, so behind it every call that needs one fails,
   and a `401` cannot be read by the calling script. The session cookie is `SameSite=Lax`: scripts can send it from another origin of the same site

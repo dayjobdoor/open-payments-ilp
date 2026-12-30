@@ -702,9 +702,14 @@ describe("what the middleware answers itself", () => {
 
     expect([first, again, refused, failed, back].map((response) => response.status)).toEqual([302, 302, 401, 401, 302]);
 
-    for (const response of [first, again, refused, failed, back]) {
-      expect(response.headers.get("cache-control")).toBe("no-store");
-    }
+    // Those that set or delete a cookie are `private` too, like any response that does.
+    expect([first, again, refused, failed, back].map((response) => response.headers.get("cache-control"))).toEqual([
+      "private, no-store",
+      "no-store",
+      "no-store",
+      "private, no-store",
+      "private, no-store",
+    ]);
 
     // The page itself keeps the milder default.
     expect((await h.browser.get(url)).headers.get("cache-control")).toBe("private, no-cache");
@@ -795,7 +800,10 @@ describe("rotating the access token", () => {
   it.each([
     ["public, max-age=31536000, immutable", "private, no-store"],
     [undefined, "private, no-store"],
-    ["no-store", "no-store"],
+    ["no-store", "private, no-store"],
+    // RFC 9111 §5.2.2.3: a cache that knows `must-understand` ignores the `no-store` next to it.
+    ["must-understand, no-store, max-age=60", "private, no-store"],
+    ["public, x-no-store", "private, no-store"],
   ])("lets no cache store a page (%s) that carries the rotated session", async (own, expected) => {
     const page = () => new Response("page", { headers: own === undefined ? {} : { "Cache-Control": own } });
     const h = await createApp(
@@ -884,7 +892,7 @@ describe("rotating the access token", () => {
 
       expect(response.status).toBe(302);
       expect(response.headers.get("location")).toBe(`${APP}/?tab=1`);
-      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(attributesOf(cookieLine(response, "gnap-auth-retry"))).toEqual(
         expect.arrayContaining(["httponly", "secure", "path=/", "max-age=30"]),
       );
@@ -1164,13 +1172,6 @@ describe("a handler that returns an immutable response", () => {
 
     expect(response.headers.get("location")).toBe("https://elsewhere.test/");
     expect(deletes(response, "gnap-auth-retry")).toBe(true);
-  });
-
-  it("keeps the Cache-Control of the handler", async () => {
-    const h = await createApp({ access: [incoming] }, { routes });
-    const response = await h.browser.get(`${APP}/no-store`);
-
-    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });
 

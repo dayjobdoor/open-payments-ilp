@@ -179,7 +179,8 @@ export const restoreCookies = (c: Context): void => {
 
   for (const line of lines.values()) if (!carried.includes(line)) c.header("Set-Cookie", line, { append: true });
 
-  if (!/\bno-store\b/i.test(c.res.headers.get("Cache-Control") ?? "")) c.header("Cache-Control", "private, no-store");
+  // Not kept even when it has a `no-store`: next to `must-understand` a cache ignores that one (RFC 9111 §5.2.2.3).
+  c.header("Cache-Control", "private, no-store");
 };
 
 /** `url` without its query string and fragment. */

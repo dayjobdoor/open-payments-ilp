@@ -1000,7 +1000,7 @@ describe("a grant the server does not finish with a callback (RFC 9635 §5.2, po
     expect(first.status).toBe(202);
     expect(first.headers.get("location")).toBeNull();
     expect(first.headers.get("retry-after")).toBe("5");
-    expect(first.headers.get("cache-control")).toBe("no-store");
+    expect(first.headers.get("cache-control")).toBe("private, no-store");
     expect(await first.text()).toContain("pending");
 
     // The wait that remains is announced, and the server is not called before it is over.
