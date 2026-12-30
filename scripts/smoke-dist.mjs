@@ -14,6 +14,8 @@
 //    declarations fails.
 // 4. Bundles each plain entry with nothing imported from it: a `task(...)` or `sync(...)` call without
 //    `/* @__PURE__ */` stays in every consumer's bundle, along with the code it wraps.
+// 5. Compares the names each entry exports, types included, with scripts/public-names.txt: no test imports every type,
+//    so one dropped by mistake would only show in a consumer's build. Meant? `node scripts/smoke-dist.mjs --write-names`.
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
@@ -28,7 +30,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -412,6 +414,39 @@ try {
       console.log(`ok   ${entry}: unused wrappers are dropped from a bundle`);
     }
   }
+
+  // 5. Public names. TypeScript 7 has no JS parser API to build on: this reads the two forms the bundler writes, export
+  //    lists and exported declarations. A form it misses changes the list, so it fails here rather than pass unseen.
+  const namesFile = join(packageDir, "scripts", "public-names.txt");
+  const publicNames = [];
+
+  for (const entry of entries) {
+    const file = join(packageDir, manifest.exports[entry].default);
+    const values = new Set(Object.keys(await import(pathToFileURL(file).href)));
+    const declarations = readFileSync(file.replace(/\.js$/, ".d.ts"), "utf8");
+    const lists = [...declarations.matchAll(/^export (?:type )?\{([^}]*)\}/gm)].flatMap(([, list]) => list.split(","));
+    const listed = lists.map((item) => item.trim().split(/\s+/).at(-1)).filter((name) => name !== "");
+    const declared = [
+      ...declarations.matchAll(
+        /^export (?:declare )?(?:abstract )?(?:interface|type|class|const|let|function|enum) ([\w$]+)/gm,
+      ),
+    ].map(([, name]) => name);
+    const names = new Set([...listed, ...declared]);
+
+    for (const name of values) if (!names.has(name)) failures.push(`${entry}: ${name} has no declaration`);
+    for (const name of [...names].sort()) publicNames.push(`${entry} ${values.has(name) ? "value" : "type"} ${name}`);
+  }
+
+  if (process.argv.includes("--write-names")) writeFileSync(namesFile, `${publicNames.join("\n")}\n`);
+  const saved = readFileSync(namesFile, "utf8").trimEnd().split("\n");
+  const removed = saved.filter((line) => !publicNames.includes(line));
+  const added = publicNames.filter((line) => !saved.includes(line));
+
+  if (removed.length + added.length > 0) {
+    const changes = [...removed.map((line) => `  - ${line}`), ...added.map((line) => `  + ${line}`)].join("\n");
+
+    failures.push(`public names changed; if meant, run \`node scripts/smoke-dist.mjs --write-names\`:\n${changes}`);
+  } else console.log(`ok   ${publicNames.length} public names are those of scripts/public-names.txt`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
