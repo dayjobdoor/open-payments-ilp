@@ -166,6 +166,38 @@ export const createBrowser = (
 /** Far above the fake seconds any login sleeps through, so only a hang reaches it. */
 const MAX_PUMPS = 1_000_000;
 
+/** WebCrypto calls that have not settled: real work off the event loop, which fake time must not overtake. */
+let pendingCrypto = 0;
+
+const { subtle } = crypto;
+
+for (const method of [
+  "decrypt",
+  "deriveKey",
+  "digest",
+  "encrypt",
+  "exportKey",
+  "importKey",
+  "sign",
+  "verify",
+] as const) {
+  const original: (...args: never[]) => Promise<unknown> = subtle[method].bind(subtle);
+
+  Object.defineProperty(subtle, method, {
+    configurable: true,
+    writable: true,
+    value: async (...args: never[]): Promise<unknown> => {
+      pendingCrypto += 1;
+
+      try {
+        return await original(...args);
+      } finally {
+        pendingCrypto -= 1;
+      }
+    },
+  });
+}
+
 /**
  * The browser's `fetch` runs on fake time: let the middleware's sleeps elapse (a second at a time) until `work` is
  * done. Fails when it is still pending after `MAX_PUMPS` rounds, instead of spinning on after a hang.
@@ -180,8 +212,8 @@ export const pump = async <T>(work: Promise<T>): Promise<T> => {
   for (let round = 0; !settled; round += 1) {
     if (round >= MAX_PUMPS) throw new Error(`pump: still pending after ${MAX_PUMPS} rounds`);
 
-    // Signing is real asynchronous work: let it run between the fake seconds.
-    if (vi.getTimerCount() > 0) await vi.advanceTimersByTimeAsync(1000);
+    // On a loaded machine a signature takes longer than a round: a fake second then would time out a healthy request.
+    if (pendingCrypto === 0 && vi.getTimerCount() > 0) await vi.advanceTimersByTimeAsync(1000);
     await new Promise((resolve) => setImmediate(resolve));
   }
 

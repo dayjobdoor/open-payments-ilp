@@ -852,10 +852,10 @@ describe("when the authorisation server cannot be used to start a login", () => 
     expect(response.status).toBe(500);
     expect(response.headers.getSetCookie().some((line) => line.startsWith("gnap-auth="))).toBe(false);
     expect(h.browser.cookies.has("gnap-auth")).toBe(false);
-    // The token and grant nobody holds are revoked before the 500.
-    expect(trace(h.as.calls.filter(({ method }) => method === "DELETE"))).toEqual([
-      "DELETE /token/m1 GNAP mt1",
+    // The token and grant nobody holds are revoked before the 500, at the same time: either may arrive first.
+    expect(trace(h.as.calls.filter(({ method }) => method === "DELETE")).sort()).toEqual([
       "DELETE /continue/2 GNAP c2",
+      "DELETE /token/m1 GNAP mt1",
     ]);
   });
 });
