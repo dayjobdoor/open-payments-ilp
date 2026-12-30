@@ -12,7 +12,10 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "
  */
 export const isLoopbackHost = (hostname: string): boolean => LOOPBACK_HOSTS.has(hostname);
 
-/** RFC 9635 §2.5.2.1, §4.1.1: front-channel URIs are HTTPS, or local to the user's browser. */
+/**
+ * Whether `uri` is HTTPS, or local to the user's browser. Narrower than RFC 9635 §2.5.2.1 and §4.1.1, which also allow
+ * an application-specific scheme.
+ */
 export const isSecureUri = (uri: string): boolean => {
   if (!URL.canParse(uri)) return false;
   const { protocol, hostname } = new URL(uri);
@@ -21,7 +24,8 @@ export const isSecureUri = (uri: string): boolean => {
 };
 
 /**
- * Whether `uri` may be the callback of a grant: RFC 9635 §2.5.2 (absolute, no fragment) and §2.5.2.1 (HTTPS or local).
+ * Whether `uri` may be the callback of a grant here: absolute and without fragment (RFC 9635 §2.5.2), and
+ * {@link isSecureUri}: an application-specific scheme is refused although §2.5.2.1 allows it (docs/requirements.md).
  * The text is checked for `#`: `URL.hash` is `""` for a bare one.
  */
 export const isCallbackUri = (uri: string): boolean => isSecureUri(uri) && !uri.includes("#");
