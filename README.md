@@ -40,7 +40,8 @@ Releases are prereleases on the `beta` dist-tag (`alpha` holds the earlier `0.1.
 `effect` (`^4.0.0`) is a required peer dependency, also of the `/plain/*` entry points, which run the Effect code
 internally. npm 7+, pnpm and Bun install required peers on their own, so `npm i open-payments-ilp@beta` is enough there;
 install `effect` yourself on tooling that does not (npm 6, `legacy-peer-deps`). `better-auth` (`^1.6.19`) is an optional peer dependency used by
-`open-payments-ilp/better-auth`, `/better-auth/client` and `/plain/better-auth` only, `hono` (`^4.7.11 || ^5.0.0`) by `open-payments-ilp/hono` only. The package is ESM only and ships TypeScript declarations.
+`open-payments-ilp/better-auth`, `/better-auth/client` and `/plain/better-auth` only, `hono` (`^4.7.11 || ^5.0.0`) by `open-payments-ilp/hono` only. CI also runs the tests against the oldest
+version of each. The package is ESM only and ships TypeScript declarations.
 
 ## Runtime support
 

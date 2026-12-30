@@ -59,3 +59,35 @@ jobs:
         with:
           node-version: 20.19.3
       - run: node scripts/smoke-dist.mjs
+
+  # The oldest peers `package.json` declares: the lockfile has newer ones, so `check` would not see an API they lack.
+  oldest-peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.15.1
+      - run: bun install --frozen-lockfile
+      - run: bunx vp pack
+      - name: Install the lowest version of each peer range
+        run: |
+          jq -r '.peerDependencies | to_entries[] | "\(.key)@\(.value | split(" ")[0] | ltrimstr("^"))"' package.json > peers.txt
+          cat peers.txt
+          xargs bun add --dev --exact < peers.txt
+          while IFS=@ read -r name version; do
+            [ "$(jq -r .version "node_modules/$name/package.json")" = "$version" ] || { echo "$name is not $version"; exit 1; }
+          done < peers.txt
+      - run: npx tsc -p tsconfig.json --noEmit
+      - run: npx tsc -p tsconfig.test.json
+      - run: bunx vp test run
+        env:
+          CI: "true"
+      # The build above, made with the newer peers, as a consumer with the oldest ones runs it.
+      - run: node scripts/smoke-dist.mjs
