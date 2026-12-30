@@ -21,7 +21,8 @@ both speak. The server-side parts still implement Rafiki's contracts, which Rhyz
 | Token introspection over HTTP, multi-tenancy | none | Rafiki's (`introspection`, `tenants`) |
 | Webhooks | unsigned; `payment_intent.*`, `payment.*`, `grant.revoked` | Rafiki's signature and events only: `/webhooks` is not for Rhyza |
 
-This comes from reading Rhyza's source, not from running against it. Details: [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md#rhyza).
+This comes from Rhyza's source. The payment flow and a `/hono` login were also run against a Rhyza server, by hand; payments between two
+servers, webhooks and ILP were not. Details: [docs/requirements.md](https://github.com/dayjobdoor/open-payments-ilp/blob/main/docs/requirements.md#rhyza).
 
 ## Install
 
@@ -675,7 +676,7 @@ unchanged. The server's `fetch` also delivers the push, and `onError` receives a
 the continuation then answers `404 invalid_continuation`. A modification keeps the fields it does not send, `interact` included, and is
 `400 too_fast` while an announced `wait` lasts; tokens issued before it stay valid, also when the owner refuses it.
 
-**Tenants.** Pass `tenants: (tenantId) => Effect<TenantConfig | null>` (`TenantConfig`: `consentUrl?`, `idpSecret?`) for
+**Tenants.** Pass `tenants: (tenantId) => Effect<TenantConfig | null | undefined>` (`TenantConfig`: `consentUrl?`, `idpSecret?`) for
 Rafiki v2 multi-tenancy: grants are requested at `POST {baseUrl}/{tenantId}` (unknown tenant `404` after the signature
 check), the consent URL and identity-provider secret are per tenant, and the finish `hash` covers the tenant segment.
 A tenant named `introspect` is unreachable: the fixed `POST /introspect` route wins.
@@ -1032,7 +1033,7 @@ Security notes:
   return URL without its query string.
 - What the middleware answers itself (redirects, `202`, errors) is `Cache-Control: no-store`; a handler's response without
   the header gets `private, no-cache`. A response that sets or deletes one of the cookies, as after a rotation, is `private, no-store`
-  whatever the handler said, `public` included: a shared cache could hand the session to other visitors. Headers for one CDN only
+  even when the handler said `public` (a value that already has `no-store` is kept): a shared cache could hand the session to other visitors. Headers for one CDN only
   (`CDN-Cache-Control`) are left alone, so do not use them behind the middleware.
 - Mount `cors()` before the middleware: a preflight carries no cookie, so behind it every call that needs one fails,
   and a `401` cannot be read by the calling script. The session cookie is `SameSite=Lax`: scripts can send it from another origin of the same site
