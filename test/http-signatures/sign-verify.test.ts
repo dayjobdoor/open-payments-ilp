@@ -531,7 +531,7 @@ describe("verifyRequest header shapes", () => {
     ["no keyid parameter", 'sig1=("@method" "@target-uri");created=1767225600', "malformed"],
     ["a covered component that is not a string", 'sig1=(5);created=1767225600;keyid="k1"', "malformed"],
     ["a created that is a string", 'sig1=("@method");created="x";keyid="k1"', "malformed"],
-    ["a decimal created", 'sig1=("@method");created=1767225600.5;keyid="k1"', "unsupported"],
+    ["a decimal created", 'sig1=("@method");created=1767225600.5;keyid="k1"', "malformed"],
     ["a binary parameter", `${input};x=:AAAA:`, "unsupported"],
   ])("rejects a Signature-Input with %s", async (_name, value, reason) => {
     const { request, publicJwk } = await withHeaders({ input: value });

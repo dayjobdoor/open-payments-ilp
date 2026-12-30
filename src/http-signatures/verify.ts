@@ -32,6 +32,9 @@ const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 /** Tolerated clock skew for a `created` time ahead of the verifier's clock. */
 const FUTURE_SKEW_SECONDS = 30;
 
+/** The parameters whose type RFC 9421 §2.3 fixes, except `alg`: only one value of it is supported. */
+const TYPED_PARAMETERS: ReadonlySet<string> = new Set(["created", "expires", "keyid", "nonce", "tag"]);
+
 /**
  * How long a signature verified with the default `maxAgeSeconds` (300) stays acceptable at most: 300 s of age, 30 s
  * of future skew and 1 s for the whole-second rounding of `created` (a signature stamped 30 s ahead of the verifier's
@@ -153,7 +156,9 @@ export const verifyRequest: (
 
     for (const [name, param] of input.params) {
       if (param.type !== "string" && param.type !== "integer" && param.type !== "boolean") {
-        return yield* fail("unsupported", `Unsupported type for signature parameter "${name}"`);
+        return yield* TYPED_PARAMETERS.has(name)
+          ? fail("malformed", `Signature parameter "${name}" has the wrong type`)
+          : fail("unsupported", `Unsupported type for signature parameter "${name}"`);
       }
 
       params.push([name, param.value]);
@@ -167,7 +172,7 @@ export const verifyRequest: (
         return yield* fail("invalid", "The alg parameter must not be included");
       } else if (name === "alg" && !(param.type === "string" && param.value === "ed25519")) {
         return yield* fail("unsupported", "Only the ed25519 algorithm is supported");
-      } else if (["created", "expires", "keyid", "nonce", "tag"].includes(name)) {
+      } else if (TYPED_PARAMETERS.has(name)) {
         return yield* fail("malformed", `Signature parameter "${name}" has the wrong type`);
       }
     }
