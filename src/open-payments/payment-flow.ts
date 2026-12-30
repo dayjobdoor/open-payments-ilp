@@ -3,6 +3,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { verifyInteractionHash } from "../gnap/interaction";
 import { encodeBase64Url } from "../internal/bytes";
+import { isSecureUri } from "../internal/url";
 import type { AuthenticatedClient } from "./client";
 import { OpenPaymentsError, PaymentOutcomeUnknownError, type UnresolvedGrant } from "./errors";
 import * as schemas from "./schemas";
@@ -72,7 +73,11 @@ export interface StartPaymentInput {
   readonly walletAddress: string;
   readonly receiver: PaymentReceiver;
   readonly amount: PaymentAmount;
-  /** Where the authorisation server sends the user back, with `interact_ref` and `hash` (or `result=grant_rejected`). */
+  /**
+   * Where the authorisation server sends the user back, with `interact_ref` and `hash` (or `result=grant_rejected`): an
+   * absolute URI without fragment, `https:` (`http:` for localhost, or when the authorisation server is itself `http:`)
+   * or of a scheme your application handles.
+   */
   readonly finishUri: string;
   /**
    * Limits of the outgoing-payment grant, for a mandate that pays several times (`interval` an ISO 8601 repeating
@@ -229,6 +234,13 @@ const pay = (
       );
   });
 
+const invalidStart = (description: string): OpenPaymentsError =>
+  new OpenPaymentsError({ reason: "invalid-request", message: "Invalid payment request", description });
+
+/** `isSecureUri`, or `http:` at an `http:` authorisation server: only a client with `useHttp` gets an answer from one. */
+const isBrowserUri = (uri: string, authServer: string): boolean =>
+  isSecureUri(uri) || (URL.canParse(uri) && [uri, authServer].every((url) => new URL(url).protocol === "http:"));
+
 const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): AccessOutgoingLimits =>
   limits !== undefined && (limits.debitAmount !== undefined || limits.receiveAmount !== undefined)
     ? limits
@@ -240,14 +252,34 @@ const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): Ac
  * interactive grant: outgoing-payment `create`/`read` for the sender with `limits`, plus quote `create`/`read` so
  * {@link finishPayment} can re-quote. Send the user to `redirect` and store `pending` until they come back.
  * Fails with `OpenPaymentsError`: the client's reasons, and `grant-not-approved` when a non-interactive grant asks for
- * interaction or comes without an access token, or the outgoing-payment grant does not ask for interaction.
+ * interaction or comes without an access token, or the outgoing-payment grant does not ask for interaction. A
+ * `finishUri` or `limits` that cannot work is an `invalid-request` before anything is created. `redirect` is `https:`
+ * (`http:` for localhost, or when the authorisation server is itself `http:`): anything else the server sends, such as
+ * `javascript:`, is a `validation` error and the grant is cancelled (best effort).
  */
 export function startPayment(
   client: AuthenticatedClient,
   input: StartPaymentInput,
 ): Effect.Effect<{ readonly redirect: string; readonly pending: PendingPayment }, OpenPaymentsError> {
   return Effect.gen(function* () {
+    const { finishUri, limits } = input;
+
+    // The authorisation server would refuse these too, but only once an incoming payment nobody will use exists.
+    // RFC 9635 §2.5.2. The text is checked for `#`: `URL.hash` is `""` for a bare one.
+    if (!URL.canParse(finishUri) || finishUri.includes("#")) {
+      return yield* Effect.fail(invalidStart("finishUri must be an absolute URI without fragment"));
+    }
+
+    if (limits?.debitAmount !== undefined && limits.receiveAmount !== undefined) {
+      return yield* Effect.fail(invalidStart("limits may have a debitAmount or a receiveAmount, not both"));
+    }
+
     const sender = yield* client.walletAddress.get({ url: input.walletAddress });
+
+    if (new URL(finishUri).protocol === "http:" && !isBrowserUri(finishUri, sender.authServer)) {
+      return yield* Effect.fail(invalidStart("finishUri must use https (http is only allowed for localhost)"));
+    }
+
     const incomingPayment = yield* resolveIncomingPayment(client, input.receiver, input.amount);
     const quoteToken = yield* nonInteractiveToken(client, sender.authServer, {
       type: "quote",
@@ -270,23 +302,38 @@ export function startPayment(
               type: "outgoing-payment",
               actions: ["create", "read"],
               identifier: sender.id,
-              limits: grantLimits(input.limits, quote),
+              limits: grantLimits(limits, quote),
             },
             { type: "quote", actions: ["create", "read"] },
           ],
         },
-        interact: { start: ["redirect"], finish: { method: "redirect", uri: input.finishUri, nonce: clientNonce } },
+        interact: { start: ["redirect"], finish: { method: "redirect", uri: finishUri, nonce: clientNonce } },
       },
+    );
+
+    const cancelGrant = Effect.ignore(
+      client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value }),
     );
 
     if (!isPendingGrant(grant)) {
       // Granted outright: a live outgoing-payment token this flow will not hand out, so it is revoked (best effort, as
       // in `finishPayment`) before failing with the reason the caller acts on.
-      yield* Effect.ignore(
-        client.grant.cancel({ url: grant.continue.uri, accessToken: grant.continue.access_token.value }),
-      );
+      yield* cancelGrant;
 
       return yield* Effect.fail(notApproved(`${sender.authServer} did not ask for interaction`));
+    }
+
+    // RFC 9635 §4.1.1. The server is of the user's choosing: `location.href = "javascript:…"` runs in the caller's page.
+    if (!isBrowserUri(grant.interact.redirect, sender.authServer)) {
+      yield* cancelGrant;
+
+      return yield* Effect.fail(
+        new OpenPaymentsError({
+          reason: "validation",
+          message: "Unsafe interaction redirect",
+          description: `${sender.authServer} sent an interaction redirect that is neither https nor localhost`,
+        }),
+      );
     }
 
     return {

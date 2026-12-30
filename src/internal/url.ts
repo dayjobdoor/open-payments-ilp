@@ -1,5 +1,5 @@
 /**
- * URL helpers shared by `gnap/server` and `hono`. Web Standards only.
+ * URL helpers shared by `gnap/server`, `hono` and `open-payments`. Web Standards only.
  * @internal Not exported from any public entry point.
  */
 

@@ -15,6 +15,11 @@ releases may contain breaking changes.
 - **Double payment (`/open-payments`, `/plain/open-payments`)**: `finishPayment` and `payWithGrant` no longer repeat the
   request that creates the payment on a client with `retry.retryNonIdempotent`. When the answer to the first attempt was
   lost, the second one could pay again, and the call succeeded without a word about the first payment.
+- **Security (`/open-payments`, `/plain/open-payments`)**: `startPayment` returned whatever interaction redirect the authorisation
+  server sent, `javascript:` and `data:` included, and the payer chooses that server. Anything but `https:` (`http:` for localhost, or
+  when the authorisation server is itself `http:`) now fails with `validation` and the grant is cancelled.
+- `startPayment`: a `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost, and `limits`
+  with both amounts, fail with `invalid-request` before an incoming payment is created. The authorisation server used to refuse them after it.
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
   now holds for an injected `fetch` that ignores its `signal` too, as it already did in `/open-payments`. Such a `fetch` that never answered left the call pending for ever. A response that arrives after the
   timeout is cancelled.

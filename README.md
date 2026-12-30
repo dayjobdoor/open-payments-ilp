@@ -357,7 +357,9 @@ set to a `receiveAmount`; `receiver: { incomingPayment }` uses an existing one),
 `limits` (default: the quote's `debitAmount`; pass `debitAmount` or `receiveAmount` and an `interval` for a mandate that pays
 several times) plus quote `create`/`read`. A server that grants the outgoing payment without interaction gets that grant
 cancelled (best effort) and `startPayment` fails with `grant-not-approved`, as it does when a non-interactive grant comes
-back without an access token. It returns `{ redirect, pending }`: send the user to `redirect` and store `pending`
+back without an access token. A `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost, and `limits` with
+both amounts, fail with `invalid-request` before anything is created. It returns `{ redirect, pending }`: send the user to `redirect` (always `https:`, or `http:` for localhost
+or a development server that is itself `http:`; anything else the server sends fails with `validation`) and store `pending`
 (`PendingPayment`, plain JSON with a format version `v: 1`) until the finish request. **`pending` carries the grant's continue
 token**, a credential: keep it server-side or in a sealed cookie, and use it once (below). `finishPayment(client, { pending, interactRef, hash, clock })`
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a

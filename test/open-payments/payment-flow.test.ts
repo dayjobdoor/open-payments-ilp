@@ -42,6 +42,13 @@ const leaveOnQuote = (
   seconds: number,
 ): void => clock.advance(QUOTE_LIFETIME_SECONDS - seconds - (clock.now().getTime() - quotedAt.getTime()) / 1000);
 
+/** A pending grant answer sending the user to `redirect` instead; any other answer as it is. */
+const withRedirect = async (answer: Response, redirect: string): Promise<Response> => {
+  const body = await answer.json();
+
+  return Response.json(body.interact ? { ...body, interact: { ...body.interact, redirect } } : body);
+};
+
 describe("payment flow", () => {
   it("start, consent and finish create the outgoing payment; the pending payment survives JSON", async () => {
     const network = await createPaymentNetwork([ALICE, BOB]);
@@ -204,6 +211,170 @@ describe("payment flow", () => {
 
     expect(error.reason).toBe("interaction-hash-mismatch");
     expect(count(network.requests, `POST ${pending.continueUri}`)).toBe(0);
+  });
+
+  it.each([
+    ["a script", "javascript:alert(1)"],
+    ["a document in the URL", "data:text/html,<script>alert(1)</script>"],
+    ["plain http on another host", "http://auth.test/interact/1"],
+    ["nothing", ""],
+  ])("never returns %s as the redirect: it fails with validation and cancels the grant", async (_, unsafe) => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const client = network.clientWith(async (request) => {
+      const answer = await network.fetch(request);
+
+      return request.url === BASE_URL ? withRedirect(answer, unsafe) : answer;
+    });
+
+    const error = await fail(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+
+    expect(error.reason).toBe("validation");
+    expect(deletes(network.requests)).toEqual([expect.stringMatching(CANCEL)]);
+  });
+
+  it("returns a redirect to localhost over http", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const client = network.clientWith(async (request) => {
+      const answer = await network.fetch(request);
+
+      return request.url === BASE_URL ? withRedirect(answer, "http://localhost:3006/interact/1") : answer;
+    });
+
+    const { redirect } = await run(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+
+    expect(redirect).toBe("http://localhost:3006/interact/1");
+  });
+
+  it("allows http on any host for the redirect and the finish of an authorisation server that is http itself", async () => {
+    const network = await createPaymentNetwork([]);
+    const next = { uri: "http://auth.local/continue/1", access_token: { value: "continue" } };
+    // A development server: the harness speaks https only, so its answers are canned.
+    const answers: Readonly<Record<string, object>> = {
+      "GET http://wallet.local/alice": {
+        id: "http://wallet.local/alice",
+        authServer: "http://auth.local/",
+        resourceServer: "http://rs.local",
+      },
+      "POST http://rs.local/quotes": { id: "http://rs.local/quotes/1", debitAmount: usd("500") },
+      "POST http://auth.local/": { access_token: { value: "quote" }, continue: next },
+      "POST http://auth.local/ interact": {
+        interact: { redirect: "http://auth.local/interact/1", finish: "server-nonce" },
+        continue: next,
+      },
+    };
+    const client = createAuthenticatedClient({
+      walletAddressUrl: WALLET,
+      keyId: network.clientKey.signingKey.keyId,
+      privateKey: network.clientKey.signingKey.privateKey,
+      useHttp: true,
+      validateResponses: false,
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const interactive = (await request.clone().text()).includes('"interact"') ? " interact" : "";
+
+        return Response.json(answers[`${request.method} ${request.url}${interactive}`]);
+      },
+    });
+
+    const { redirect } = await run(
+      startPayment(client, {
+        walletAddress: "http://wallet.local/alice",
+        receiver: { incomingPayment: "http://rs.local/incoming-payments/1" },
+        amount: { debitAmount: usd("500") },
+        finishUri: "http://shop.local/finish",
+      }),
+    );
+
+    expect(redirect).toBe("http://auth.local/interact/1");
+  });
+
+  it("leaves an application's own scheme in finishUri to the authorisation server", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const sent: string[] = [];
+    const client = network.clientWith(async (request) => {
+      if (request.url === BASE_URL) sent.push(await request.clone().text());
+
+      return network.fetch(request);
+    });
+
+    await Effect.runPromiseExit(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: "shop.app:/finish",
+      }),
+    );
+
+    expect(sent.at(-1)).toContain('"uri":"shop.app:/finish"');
+  });
+
+  it.each([
+    ["is not absolute", { finishUri: "/finish" }],
+    ["has a fragment", { finishUri: `${FINISH}#done` }],
+    ["has an empty fragment", { finishUri: `${FINISH}#` }],
+  ])("refuses a finishUri that %s before anything is sent", async (_, input) => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+
+    const error = await fail(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        ...input,
+      }),
+    );
+
+    expect(error.reason).toBe("invalid-request");
+    expect(network.requests).toEqual([]);
+  });
+
+  it("refuses limits with both amounts before anything is sent", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+
+    const error = await fail(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+        // @ts-expect-error -- the type allows one of the two; a caller without types can pass both.
+        limits: { debitAmount: usd("500"), receiveAmount: usd("500") },
+      }),
+    );
+
+    expect(error.reason).toBe("invalid-request");
+    expect(network.requests).toEqual([]);
+  });
+
+  it("refuses an http finishUri on another host before it creates an incoming payment", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+
+    const error = await fail(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: "http://shop.test/finish",
+      }),
+    );
+
+    expect(error.reason).toBe("invalid-request");
+    expect(network.incoming.size).toBe(0);
   });
 
   it("still fails with grant-not-approved when revoking the grant issued without interaction fails", async () => {
