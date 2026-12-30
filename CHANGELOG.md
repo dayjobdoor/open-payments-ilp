@@ -22,7 +22,8 @@ releases may contain breaking changes.
   incoming payment at the receiver's server before handing over goods. **If you run a shop with this flow, check that you do.** Also,
   set a `urlPolicy` when users type in their wallet address.
 - `startPayment`: a `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost, and `limits`
-  with both amounts, fail with `invalid-request` before an incoming payment is created. The authorisation server used to refuse them after it.
+  with both amounts, fail with `invalid-request` before an incoming payment is created. Rhyza accepts such a `finishUri`: if
+  yours is `http:` on a public host, move it to `https:` (RFC 9635 §2.5.2.1).
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
   now holds for an injected `fetch` that ignores its `signal` too, as it already did in `/open-payments`. Such a `fetch` that never answered left the call pending for ever. A response that arrives after the
   timeout is cancelled.
@@ -31,6 +32,9 @@ releases may contain breaking changes.
   instead of 51 kB (`bun build --minify`).
 - `finishPayment`: when the answer to the grant continuation is lost, the grant is cancelled (best effort). The
   authorisation server may have issued an outgoing-payment token that nobody would hold.
+- `finishPayment` sits out the server's `continue.wait` (five seconds when it names none, RFC 9635 §3.1) before it continues the
+  grant. Rhyza refused a user who approved within five seconds with `400 too_fast`. `PendingPayment` has a new optional
+  member, `continueAt`; values stored by an earlier release still work.
 - `finishPayment`: a stored quote with less than ten seconds left is made anew. It expired on the way, or on a server whose clock
   was ahead, and the refused payment cancelled the grant: the user had to consent again.
 - README: call `finishPayment` once per `pending`. A second call (a reloaded finish page) fails like a refusal although the

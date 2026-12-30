@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -54,6 +55,11 @@ export interface PendingPayment {
   readonly continueUri: string;
   /** `continue.access_token.value` of the pending grant: a credential. */
   readonly continueToken: string;
+  /**
+   * When the grant may be continued, in epoch milliseconds: the server's `continue.wait` after its answer, five seconds
+   * when it named none (RFC 9635 §3.1). Absent from a value stored by an earlier release.
+   */
+  readonly continueAt?: number;
   /** The `interact.finish.nonce` this client sent. */
   readonly clientNonce: string;
   /**
@@ -134,6 +140,7 @@ const decodePendingPayment = Schema.decodeUnknownResult(
     quoteId: Schema.String,
     continueUri: Schema.String,
     continueToken: Schema.String,
+    continueAt: Schema.optionalKey(Schema.Finite),
     clientNonce: Schema.String,
     finishNonce: Schema.String,
     grantEndpoint: Schema.String,
@@ -146,6 +153,12 @@ const decodePendingPayment = Schema.decodeUnknownResult(
 
 /** How long a stored quote must still live to be paid: the request takes time, and the two clocks differ. */
 const QUOTE_MARGIN_MS = 10_000;
+
+/** RFC 9635 §3.1: omission of `continue.wait` MUST be interpreted as five seconds. */
+const DEFAULT_WAIT_SECONDS = 5;
+
+/** The longest part of a `continue.wait` {@link finishPayment} sits out, as in `/hono`: a browser is waiting. */
+const MAX_WAIT_MS = 10_000;
 
 const notApproved = (description: string): OpenPaymentsError =>
   new OpenPaymentsError({ reason: "grant-not-approved", message: "Grant not approved", description });
@@ -270,7 +283,8 @@ export function startPayment(
   return Effect.gen(function* () {
     const { finishUri, limits } = input;
 
-    // The authorisation server would refuse these too, but only once an incoming payment nobody will use exists.
+    // Not left to the authorisation server: one that refuses these does so once an incoming payment nobody will use
+    // exists, and Rhyza accepts any `finishUri`, `http:` ones that would carry `interact_ref` in the clear included.
     // RFC 9635 §2.5.2. The text is checked for `#`: `URL.hash` is `""` for a bare one.
     if (!URL.canParse(finishUri) || finishUri.includes("#")) {
       return yield* Effect.fail(invalidStart("finishUri must be an absolute URI without fragment"));
@@ -352,6 +366,7 @@ export function startPayment(
         quoteId: quote.id,
         continueUri: grant.continue.uri,
         continueToken: grant.continue.access_token.value,
+        continueAt: (yield* Clock.currentTimeMillis) + (grant.continue.wait ?? DEFAULT_WAIT_SECONDS) * 1000,
         clientNonce,
         finishNonce: grant.interact.finish,
         grantEndpoint: sender.authServer,
@@ -363,7 +378,8 @@ export function startPayment(
 
 /**
  * Second half of the flow, on the finish redirect: checks that `pending` is a {@link PendingPayment} of this version
- * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, continues the grant with
+ * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, sits out what is left of the
+ * server's `continue.wait` (five seconds after the start by default; more than ten seconds left is `grant-not-approved`, with nothing sent), continues the grant with
  * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
  * with the granted token when the stored quote's `expiresAt` is less than ten seconds away, and creates the outgoing payment. When the
  * continuation's answer is lost, or, with the token, reading the quote, the re-quote or the payment fails, the grant is
@@ -413,6 +429,15 @@ export function finishPayment(
         }),
       );
     }
+
+    const left = (pending.continueAt ?? 0) - (yield* Clock.currentTimeMillis);
+
+    if (left > MAX_WAIT_MS) {
+      return yield* Effect.fail(notApproved(`The grant may only be continued in ${Math.ceil(left / 1000)} s`));
+    }
+
+    // Continuing earlier is forbidden, and refused with `too_fast`: a user who approves within seconds gets here in time.
+    if (left > 0) yield* Effect.sleep(left);
 
     const continuation = { url: pending.continueUri, accessToken: pending.continueToken };
 

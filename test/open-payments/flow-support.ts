@@ -1,7 +1,10 @@
 import * as Effect from "effect/Effect";
+import { afterEach, vi } from "vite-plus/test";
 import type { AccessItem } from "../../src/gnap/index";
 import { createAuthenticatedClient, type Amount, type Quote } from "../../src/open-payments/index";
 import { BASE_URL, WALLET, createRafikiHarness } from "../gnap-server/support";
+
+afterEach(() => void vi.useRealTimers());
 
 export const RS = "https://rs.test";
 
@@ -196,9 +199,14 @@ export const createPaymentNetwork = async (
 
   const client = clientWith(fetch);
 
-  /** The user consents (or refuses) at the authorisation server; returns the finish redirect's parameters. */
+  /**
+   * The user consents (or refuses) at the authorisation server, which takes them longer than the server's `wait`;
+   * returns the finish redirect's parameters.
+   */
   const consent = async (redirect: string, choice: "accept" | "reject" = "accept") => {
     const back = new URL(await harness.consent(redirect, choice));
+
+    vi.setSystemTime(Date.now() + 6000);
 
     return { interactRef: back.searchParams.get("interact_ref") ?? "", hash: back.searchParams.get("hash") ?? "" };
   };

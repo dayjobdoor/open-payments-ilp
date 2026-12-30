@@ -1,6 +1,8 @@
 import { inspect } from "node:util";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
   createAuthenticatedClient,
   finishPayment,
@@ -636,6 +638,81 @@ describe("payment flow", () => {
     await expect(plain.startPayment({ ...client }, input)).rejects.toThrow(
       new TypeError("Pass a client made by createAuthenticatedClient of this entry"),
     );
+  });
+});
+
+describe("the wait before the grant is continued (RFC 9635 §3.1)", () => {
+  /** A payment whose user comes back at once: `wait` replaces what the authorisation server announced. */
+  const quickUser = async (wait: number | undefined) => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const client = network.clientWith(async (request) => {
+      const answer = await network.fetch(request);
+
+      if (request.url !== BASE_URL) return answer;
+      const body = await answer.json();
+
+      return Response.json({ ...body, continue: { ...body.continue, wait } });
+    });
+
+    vi.setSystemTime("2026-01-01T00:00:00Z");
+    const { redirect, pending } = await run(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+    const back = await network.consent(redirect);
+
+    vi.setSystemTime("2026-01-01T00:00:02Z");
+    const continuations = (): number => count(network.requests, `POST ${pending.continueUri}`);
+    /** `[milliseconds slept, continuation requests sent by then]` */
+    const slept: Array<readonly [number, number]> = [];
+    const nanos = () => BigInt(Date.now()) * 1_000_000n;
+    const clock: Clock.Clock = {
+      currentTimeMillisUnsafe: () => Date.now(),
+      currentTimeMillis: Effect.sync(() => Date.now()),
+      currentTimeNanosUnsafe: nanos,
+      currentTimeNanos: Effect.sync(nanos),
+      monotonicTimeNanosUnsafe: nanos,
+      monotonicTimeNanos: Effect.sync(nanos),
+      sleep: (duration) => Effect.sync(() => void slept.push([Duration.toMillis(duration), continuations()])),
+    };
+    const finish = (stored: PendingPayment) =>
+      finishPayment(client, { pending: stored, ...back }).pipe(Effect.provideService(Clock.Clock, clock));
+
+    return { pending, finish, slept, continuations };
+  };
+
+  it.each([
+    ["the five seconds an omitted wait stands for", undefined, 3000],
+    ["the wait the server announced", 7, 5000],
+  ])("sits out what is left of %s, then pays", async (_, wait, left) => {
+    const { pending, finish, slept } = await quickUser(wait);
+
+    const { payment } = await run(finish(JSON.parse(JSON.stringify(pending))));
+
+    expect(payment.debitAmount).toEqual(usd("500"));
+    expect(slept[0]).toEqual([left, 0]);
+  });
+
+  it("fails rather than continue too early when the server asks for a longer wait than a request can take", async () => {
+    const { pending, finish, continuations } = await quickUser(60);
+
+    const error = await fail(finish(pending));
+
+    expect(error.reason).toBe("grant-not-approved");
+    expect(continuations()).toBe(0);
+  });
+
+  it("finishes a pending payment stored before it knew the wait", async () => {
+    const { pending, finish, slept } = await quickUser(undefined);
+    const { continueAt: _, ...stored } = pending;
+
+    await run(finish(stored));
+
+    expect(slept).toEqual([]);
   });
 });
 

@@ -363,7 +363,8 @@ or a development server that is itself `http:`; anything else the server sends f
 (`PendingPayment`, plain JSON with a format version `v: 1`) until the finish request. **`pending` carries the grant's continue
 token**, a credential: keep it server-side or in a sealed cookie, and use it once (below). `finishPayment(client, { pending, interactRef, hash, clock })`
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
-malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), continues the grant
+malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), waits until the grant may be continued
+(the server's `continue.wait`, five seconds after the start by default, so only a very quick user waits; more than ten seconds left fails with `grant-not-approved`), continues the grant
 (`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` is less than ten seconds
 away by `clock` (default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. Any other
 failure once the token is there (reading the quote, quoting anew, a refused payment) cancels the grant (best effort) before
