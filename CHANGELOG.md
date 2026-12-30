@@ -70,7 +70,7 @@ releases may contain breaking changes.
   tokens do, not a millisecond later.
 - `/ilp`: `postPrepare` refuses a `url` that is not an absolute http(s) URL, or that has credentials, with `invalid-option`.
   It failed with `network` and a message that, on Node, quoted the whole URL, account secret included. The `cause` of a
-  `network` or `timeout` failure is now a copy of the runtime's error without the URL: on Bun every failed connection carried it.
+  `network` or `timeout` failure is now a copy of the runtime's error without the URL: on Bun and Deno every failed connection carried it.
 - `/stream`: `verifyStreamReceipt` authenticates the receipt as it was when the call was made. A caller that reused the buffer while
   `secret` was looked up could be handed a total nobody had signed.
 - On Bun, a view of a resizable `ArrayBuffer` is accepted where bytes are hashed or encrypted; it was a defect.

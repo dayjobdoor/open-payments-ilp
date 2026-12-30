@@ -13,7 +13,7 @@ export type IlpCodecErrorReason =
   | "invalid-type"
   /** An ILP address violates RFC 15. */
   | "invalid-address"
-  /** An expiry timestamp is not a valid `YYYYMMDDhhmmssfff` UTC time. */
+  /** An expiry timestamp is not a valid `YYYYMMDDhhmmssfff` UTC time, or the `ttlMs` of `fetchIldcp` is below 1. */
   | "invalid-timestamp"
   /** Any other field-level violation (wrong fixed length, bad error code, bad UTF-8, ...). */
   | "invalid-field";

@@ -434,13 +434,20 @@ describe("postPrepare failures", () => {
     });
   });
 
-  it("keeps the URL, which may hold an account secret, out of the error whatever the runtime puts there", async () => {
-    const secretUrl = "https://PEER.example/accounts/secret/ilp";
-    // Bun adds the URL as `path`; Deno quotes it in the message.
+  it.each([
+    ["a URL", ""],
+    ["a URL with a fragment", "#eu"],
+    ["a URL with an empty fragment", "#"],
+  ])("keeps %s, which may hold an account secret, out of the error", async (_name, fragment) => {
+    const secretUrl = `https://PEER.example/accounts/secret/ilp${fragment}`;
+    // Bun adds the URL as `path`; Deno quotes it in the message of the `cause`, without the fragment.
+    const refused = new Error(
+      "error sending request for url (https://peer.example/accounts/secret/ilp): client error (Connect)",
+    );
     const error = await failure(
       async () =>
         Promise.reject(
-          Object.assign(new Error(`error sending request for url (${new URL(secretUrl).href}): ${secretUrl}`), {
+          Object.assign(new Error(`fetch failed: ${secretUrl}`, { cause: refused }), {
             code: "ConnectionRefused",
             path: secretUrl,
           }),

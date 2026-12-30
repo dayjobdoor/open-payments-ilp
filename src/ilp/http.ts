@@ -92,7 +92,8 @@ const isSendableUrl = (url: string): boolean => {
 
 /**
  * The name, message and `code` of what `fetch` failed with, and of its direct `cause`; nothing else, and not `url`. Bun
- * keeps the whole URL as a property of the error and Deno quotes it in the message, where a log would find the secret.
+ * keeps the whole URL as a property of the error and Deno quotes it, without the fragment, in the message of the `cause`,
+ * where a log would find the secret.
  */
 const withoutUrl = (cause: unknown, url: string, nested = true): Error => {
   const { href, host } = new URL(url);
@@ -100,7 +101,7 @@ const withoutUrl = (cause: unknown, url: string, nested = true): Error => {
   const inner = nested && cause instanceof Error && cause.cause !== undefined;
 
   const copy = new Error(
-    text.replaceAll(url, host).replaceAll(href, host),
+    [url, href, href.replace(/#.*$/s, "")].reduce((message, form) => message.replaceAll(form, host), text),
     inner ? { cause: withoutUrl(cause.cause, url, false) } : undefined,
   );
 
