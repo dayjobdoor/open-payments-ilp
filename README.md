@@ -371,6 +371,16 @@ the error is returned, and so does a continuation whose answer was lost, because
 the user starts over. (Rhyza replaces the continue token when it continues a grant, so after a lost answer it refuses that cancellation; the token
 nobody holds then expires on its own, after ten minutes by default.)
 
+**A successful `finishPayment` does not prove that you were paid.** It is the answer of the *payer's* server, and a payer can name a
+wallet on a server of their own that reports a payment it never made. Before you hand over goods, ask the *receiver's* server:
+`client.incomingPayment.getPublic({ url: pending.incomingPayment })` and compare `receivedAmount` with the price. The money may arrive a
+little after `finishPayment` returns, so ask again before giving up. `receivedAmount` is optional in the public answer: when it is
+missing, use `client.incomingPayment.get` with an incoming-payment `read` token. Take `pending` from your own storage, not from the browser, and do
+not use `payment.walletAddress` to identify the user: that server can put any wallet there.
+
+**A wallet address typed in by a user makes your server request URLs of their choosing.** Without a `urlPolicy` the client requests any
+`https:` host, internal ones included. Pass one that refuses them; it sees the host name, not the addresses it resolves to.
+
 **Call `finishPayment` once per `pending`.** Users reload the finish page, and browsers can request it twice. A second call
 makes no second payment, but it fails with `http` (`401` or `404`), just like a refusal, although the first one paid: starting over then pays twice.
 So mark `pending` as used in your database, in one atomic step, before the call, and save the result after it. A request that

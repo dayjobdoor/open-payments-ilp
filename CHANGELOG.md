@@ -18,6 +18,9 @@ releases may contain breaking changes.
 - **Security (`/open-payments`, `/plain/open-payments`)**: `startPayment` returned whatever interaction redirect the authorisation
   server sent, `javascript:` and `data:` included, and the payer chooses that server. Anything but `https:` (`http:` for localhost, or
   when the authorisation server is itself `http:`) now fails with `validation` and the grant is cancelled.
+- README: a successful `finishPayment` is the word of the payer's server, not proof of payment. Check `receivedAmount` of the
+  incoming payment at the receiver's server before handing over goods. **If you run a shop with this flow, check that you do.** Also,
+  set a `urlPolicy` when users type in their wallet address.
 - `startPayment`: a `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost, and `limits`
   with both amounts, fail with `invalid-request` before an incoming payment is created. The authorisation server used to refuse them after it.
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout

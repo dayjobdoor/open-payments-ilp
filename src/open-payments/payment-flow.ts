@@ -99,6 +99,10 @@ export interface FinishPaymentInput {
 
 /** Result of {@link finishPayment}: the payment, and the grant's token and continuation to keep paying or manage it. */
 export interface FinishedPayment {
+  /**
+   * What the *sender's* server answered, not proof that the receiver was paid: see {@link finishPayment}. Its
+   * `walletAddress` does not identify the user either.
+   */
   readonly payment: OutgoingPaymentWithSpentAmounts;
   /** The granted access token (`value`, `manage`, `expires_in`, `access`); pass `value` to {@link payWithGrant}. */
   readonly accessToken: GrantWithAccessToken["access_token"];
@@ -256,6 +260,8 @@ const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): Ac
  * `finishUri` or `limits` that cannot work is an `invalid-request` before anything is created. `redirect` is `https:`
  * (`http:` for localhost, or when the authorisation server is itself `http:`): anything else the server sends, such as
  * `javascript:`, is a `validation` error and the grant is cancelled (best effort).
+ *
+ * When the user types in `walletAddress`, the client requests URLs of their choosing: give it a `urlPolicy`.
  */
 export function startPayment(
   client: AuthenticatedClient,
@@ -364,6 +370,8 @@ export function startPayment(
  * revoked (best effort) before the error is returned: `interactRef` is spent, so start over. Do not start over on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with
  * the {@link PaymentOutcomeUnknownError}, next to the `quoteId`: what the grant has spent (`outgoingPayment.getGrantSpentAmounts`) tells.
  * Call it once per `pending`: a repeat (a reloaded page) fails with `http`, like a refusal, although the first call paid.
+ * Success is the word of the *sender's* server, which a payer can run themselves: before you hand anything over, read
+ * `receivedAmount` of `pending.incomingPayment` at the receiver's server (`incomingPayment.getPublic`, or `get` with a token).
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
  * `result=grant_rejected` (Rafiki) has nothing to finish; after a denial at Rhyza this fails with `http` `401`.
  */
