@@ -19,14 +19,14 @@ deliberate, with the reason.
 
 ### Rhyza
 
-Read from Rhyza's source at `722c1bc0` (2026-12-11), not run against it. The rows further down compare with Rafiki, which is what the code was tested against.
+Read from Rhyza's source at `722c1bc0` (2026-12-11). Run against that server on 2026-12-30, by hand, one node, both wallets on it: `startPayment`, `finishPayment` (approved, denied, repeated, payment answer lost), `payWithGrant` within and beyond the limit, token rotation and revocation, grant cancellation, and a `/hono` login and denial. Payments between two servers, webhooks and ILP were not run. The rows further down compare with Rafiki, which is what the code was tested against.
 
 | Contract | Status | Notes |
 | --- | --- | --- |
 | HTTP signatures, grant request, continuation, token management | match | The same `auth-server.yaml` and `@interledger/http-signature-utils`. Ids and tokens are opaque: use them as given. |
 | Continue token | match (clients), as Rafiki (server) | Replaced on every continuation, polls included; the client flow and `/hono` use the latest one, while `/gnap/server` keeps one for the life of the grant. A continuation whose answer was lost cannot be cancelled with the old one. |
 | Finish `hash` | match (clients), opt-in (server) | Unpadded base64url. `finishPayment` and `/hono` accept it; `/gnap/server` and `/better-auth` send it with `finishHashEncoding: "base64url"`. |
-| Denied interaction | match | The finish redirect carries `interact_ref` and `hash` as usual and the continuation is `401 invalid_continuation`: `finishPayment` fails with `http` `401`, `/hono` answers `401`. |
+| Denied interaction | match | The finish redirect carries `interact_ref` and `hash` as usual and the continuation is `401 request_denied`: `finishPayment` fails with `http` `401`, `/hono` answers `401`. |
 | Quote reuse | deviation from Rafiki | For a receiver on the same Rhyza instance a quote is refused only once a payment from it has completed (for one elsewhere, while a payment from it is not cancelled), and a payment's id does not derive from the quote's. Settle an unknown payment by `GET /outgoing-payment-grant`, which counts a payment when it is accepted; an unchanged amount is final only once the quote has expired, since no payment is accepted from an expired quote. |
 | Identity provider API | not implemented | `GET /grant/:id`, `POST /interaction/:grantId/accept`, `/reject`; the browser is sent back with `POST /interaction/:grantId/finish`. |
 | Introspection, multi-tenancy | none in Rhyza | Introspection is internal (gRPC); one instance serves one account servicing entity. |
