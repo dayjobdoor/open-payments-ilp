@@ -443,6 +443,12 @@ export const readPendingPointer = async (
 const refusesRotation = (error: GnapAuthError): boolean =>
   error.status >= 400 && error.status < 500 && ![401, 404, 408, 429].includes(error.status);
 
+/** A call in flight, with the timeout of the request that started it: a joiner may be configured with another. */
+interface SharedRun<T> {
+  readonly running: Promise<T>;
+  readonly timeoutMs: number;
+}
+
 /** A live call fails by its own timeout: whoever joined it gives up only after that. */
 const JOIN_GRACE_MS = 1_000;
 
@@ -450,7 +456,7 @@ const JOIN_GRACE_MS = 1_000;
  * The outcome of a call another request started, or `undefined` for the caller to make it itself: no outcome came
  * although it must have timed out, or it failed with an error of that request (its key, say), not an answer of the server.
  */
-const join = <T>(running: Promise<T>, timeoutMs: number): Promise<T | undefined> =>
+const join = <T>({ running, timeoutMs }: SharedRun<T>): Promise<T | undefined> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(undefined), Math.min(timeoutMs + JOIN_GRACE_MS, MAX_TIMER_MS));
 
@@ -480,26 +486,26 @@ type SharedCall<T> = (c: Context, wire: Wire, credential: Credential) => Promise
  * that none of them loses to another. The credential is kept as a hash.
  */
 const shared = <T>(call: (wire: Wire, credential: Credential) => Promise<T>): SharedCall<T> => {
-  const inFlight = new Map<string, Promise<T>>();
+  const inFlight = new Map<string, SharedRun<T>>();
 
   return async (c, wire, credential) => {
     const key = encodeBase64Url(await sha256(utf8Encode(`${credential.uri}\n${credential.token}`)));
 
     const forget = (running: Promise<T>): void => {
-      if (inFlight.get(key) === running) inFlight.delete(key);
+      if (inFlight.get(key)?.running === running) inFlight.delete(key);
     };
 
-    for (let running = inFlight.get(key); running !== undefined; running = inFlight.get(key)) {
-      const outcome = await join(running, wire.timeoutMs);
+    for (let run = inFlight.get(key); run !== undefined; run = inFlight.get(key)) {
+      const outcome = await join(run);
 
       if (outcome !== undefined) return outcome;
       // Workers abandon the I/O of a request that has ended: its call never settles, and would block the session.
-      forget(running);
+      forget(run.running);
     }
 
     const started: Promise<T> = call(wire, credential).finally(() => forget(started));
 
-    inFlight.set(key, started);
+    inFlight.set(key, { running: started, timeoutMs: wire.timeoutMs });
     keepAlive(c, started);
 
     return started;

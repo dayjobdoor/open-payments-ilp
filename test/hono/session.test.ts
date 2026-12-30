@@ -160,6 +160,7 @@ const controlledTimeouts = () => {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -832,6 +833,65 @@ describe("rotating the access token", () => {
       expect(cookieLine(rotated, "gnap-auth")).toMatch(/^gnap-auth=[^;]+/);
       expect(rotated.headers.get("cache-control")).toBe(expected);
     }
+  });
+
+  it("waits for a shared rotation as long as the request that started it may take, not its own shorter timeout", async () => {
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const slow =
+      (inner: typeof globalThis.fetch): typeof globalThis.fetch =>
+      async (input, init) => {
+        const request = new Request(input, init);
+
+        if (rotation(request)) await gate;
+
+        return inner(request);
+      };
+
+    const h = await createApp({ requestTimeoutMs: 60_000 }, { wrapFetch: slow });
+
+    // A second app of the same process, with the same cookie and server but less patience.
+    const hasty = new Hono();
+
+    hasty.use(
+      "*",
+      initGnapAuthMiddleware({
+        secret: SECRET,
+        externalUrl: APP,
+        grantEndpoint: BASE_URL,
+        access: [outgoing],
+        client: h.wallet,
+        keyId: KEY_ID,
+        privateKey: h.pem,
+        fetch: slow(h.fetch),
+        clock: h.clock.now,
+        refreshInterval: 60,
+        requestTimeoutMs: 20,
+      }),
+    );
+    hasty.use("*", gnapAuthMiddleware());
+    hasty.get("/", (c) => c.text("in"));
+
+    await login(h);
+    h.clock.advance(61);
+    const cookie = `gnap-auth=${h.browser.cookies.get("gnap-auth") ?? ""}`;
+    const sign = vi.spyOn(crypto.subtle, "sign");
+
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const started = h.browser.get(`${APP}/`, XHR);
+
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(1));
+    const joined = hasty.request(`${APP}/`, { headers: { ...XHR, cookie } });
+
+    // The joined request waits on a timer. Its own patience, and the grace, are over long before 30 seconds.
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    await vi.advanceTimersByTimeAsync(30_000);
+    open();
+
+    expect([(await started).status, (await joined).status]).toEqual([200, 200]);
+    expect(rotations(h)).toBe(1);
   });
 
   it("goes on without a request whose own failure ended the shared rotation", async () => {
