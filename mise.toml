@@ -2,8 +2,12 @@
 node = "lts"
 bun = "1.4.4"
 
+# Overrides a global `lockfile_platforms`, which would rewrite mise.lock for the platforms listed there.
+[settings]
+lockfile_platforms = ["linux-arm64", "linux-x64", "macos-arm64", "macos-x64"]
+
 [tasks.check]
-description = "Everything CI runs, in order, except the smoke test on the oldest supported Node versions"
+description = "Everything CI runs, in order, except the runs on the oldest supported Node and peer versions"
 run = [
   "bunx vp fmt --check",
   "bunx vp lint --deny-warnings",
