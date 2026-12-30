@@ -92,11 +92,13 @@ releases may contain breaking changes.
   stores redirects by file extension, as Cloudflare does by default, could send every visitor of a protected `.pdf` to one
   user's pending login.
 - **Security, `/gnap/server`:** a `tenants` hook that answers `undefined` for a tenant it does not know (`map.get(id)`) is a `404`, like
-  `null`. The grant was made for the tenant that does not exist, and one that needs no consent got a token.
+  `null`, and its type allows that. The grant was made for the tenant that does not exist, and one that needs no consent got a token.
+- `/better-auth`: the answers of the consent API, which name the client's wallet address and the access, have `Cache-Control: no-store`.
 - `/http-signatures`: a decimal where a signature parameter must be an integer or a string (`created=1.5`) is `malformed`, like any
   other wrong type (RFC 9421 §2.3). It was `unsupported`.
-- `/gnap/server`: RFC 9635 decides three cases that Open Payments clients do not reach. When the owner refuses a modification
-  (`PATCH /continue/:id`), the tokens issued before it stay valid (§5.3; they died once the browser came back). A modification
+- `/gnap/server`: RFC 9635 decides four cases that Open Payments clients do not reach. When the owner refuses a modification
+  (`PATCH /continue/:id`), the tokens issued before it stay valid (§5.3; they died once the browser came back). With the upgrade,
+  tokens of such a grant are active again until they expire. A modification
   without `interact` keeps the one of the original request (§5.3; it was `400`). A client with `finish.method: "push"` is told of a
   denial too (§4.2; it waited for nothing). A modification within the announced `wait` is `400 too_fast` (§5).
 - `/gnap/server`: the interaction cookies are `Secure` also for a `baseUrl` written `HTTPS://`; `onError` names a missing consent URL

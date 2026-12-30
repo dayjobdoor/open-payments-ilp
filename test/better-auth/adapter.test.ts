@@ -101,6 +101,7 @@ describe("consent by the signed-in user", () => {
 
     const details = await h.asUser(consentPath(pending));
 
+    expect(details.headers.get("cache-control")).toBe("no-store");
     expect(await details.json()).toEqual({
       grantId: expect.any(String),
       client: WALLET,
@@ -117,6 +118,7 @@ describe("consent by the signed-in user", () => {
 
     // The consent API answers where the browser goes next: `/finish`, which is what approves the grant.
     expect(accepted.status).toBe(200);
+    expect(accepted.headers.get("cache-control")).toBe("no-store");
     expect(redirect).toBe(`${h.grantUrl}/interact/${pending.interactId}/${pending.nonce}/finish`);
 
     // SAFETY: the `gnapGrant` rows of the memory adapter are the `GrantRecord`-shaped rows the store wrote.

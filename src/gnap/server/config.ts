@@ -112,7 +112,7 @@ export interface GnapServerConfig {
    * and `idpSecret`, which are not used then. A tenant named `introspect` is unreachable: the fixed `POST /introspect`
    * route wins. Omit for the single-tenant layout (`POST {baseUrl}`).
    */
-  readonly tenants?: (tenantId: string) => Effect.Effect<TenantConfig | null>;
+  readonly tenants?: (tenantId: string) => Effect.Effect<TenantConfig | null | undefined>;
   /**
    * Clock for expiry, `wait` and signature freshness. Default: `new Date()`. One that returns an Invalid Date fails
    * the request with `500` (reported to {@link GnapServerConfig.onError}): nothing would expire.
@@ -163,8 +163,9 @@ export interface GnapServerConfig {
   readonly interaction?: {
     /**
      * Where `GET /interact/:id/:nonce` sends the user. A string gets Rafiki's query parameters (`interactId`,
-     * `nonce`, `clientName`, `clientUri`); a function builds the URL itself. Required to serve interactive grants,
-     * unless {@link GnapServerConfig.tenants} supplies it per tenant.
+     * `nonce`, `clientName`, `clientUri`), and `clientDisplayUri` when the client sent a `display.uri` and the store
+     * keeps it; a function builds the URL itself. Required to serve interactive grants, unless
+     * {@link GnapServerConfig.tenants} supplies it per tenant.
      */
     readonly consentUrl?: TenantConfig["consentUrl"];
     /** Lifetime of an interaction, from the grant request: an integer from 1 to 34560000 (400 days). Default 600 seconds. */

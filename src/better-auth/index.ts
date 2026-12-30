@@ -206,6 +206,8 @@ export function gnap(options: GnapOptions = {}): GnapPlugin {
         // The decision is made in the browser that opened the interaction: its binding cookie is sent along.
         const binding = ctx.request === undefined ? undefined : bindingFromRequest(ctx.request, ctx.params.id);
 
+        ctx.setHeader("Cache-Control", "no-store");
+
         return ctx.json(
           await runOrThrow(
             serverFor(ctx.context).decideInteraction({
@@ -238,6 +240,7 @@ export function gnap(options: GnapOptions = {}): GnapPlugin {
           : await Effect.runPromise(authorize({ userId: ctx.context.session.user.id, details }));
 
       if (allowed !== true) throw APIError.from(403, GNAP_ERROR_CODES.REQUEST_DENIED);
+      ctx.setHeader("Cache-Control", "no-store");
 
       return ctx.json(details);
     },

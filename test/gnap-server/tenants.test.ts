@@ -61,8 +61,7 @@ describe("multi-tenant grant requests", () => {
   });
 
   it("answer a tenant the hook finds nothing for 404, also when it says so with undefined (`map.get(id)`)", async () => {
-    // SAFETY: what an untyped hook, or an index into a record without `noUncheckedIndexedAccess`, answers.
-    const lookup = (id: string) => Effect.succeed(TENANTS.get(id) as TenantConfig);
+    const lookup = (id: string) => Effect.succeed(TENANTS.get(id));
     const h = await createServerHarness({ tenants: lookup, without: ["interaction", "idpSecret"] });
 
     // Needs no consent: without the check it is granted at once, with a token of a tenant that does not exist.

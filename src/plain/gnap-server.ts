@@ -41,7 +41,7 @@ export interface GnapServerConfig extends Omit<
   "store" | "tenants" | "resolveClientKeys" | "interaction" | "introspection" | "onError"
 > {
   readonly store: GnapStore;
-  readonly tenants?: (tenantId: string) => MaybePromise<server.TenantConfig | null>;
+  readonly tenants?: (tenantId: string) => MaybePromise<server.TenantConfig | null | undefined>;
   /**
    * Public keys of the client's wallet address. Return `null`/`undefined` or throw an `HttpSignatureError` to answer
    * `400 invalid_client`; any other throw is a defect: `500`, reported to `onError`.

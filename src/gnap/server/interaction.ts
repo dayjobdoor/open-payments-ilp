@@ -356,7 +356,8 @@ const settle = (core: Core, grant: GrantRecord) =>
 /**
  * `GET /interact/:id/:nonce/finish`: sends the user back to a client that asked for a redirect finish. A client that
  * polls or is pushed the result (`finish.method: "push"`) gets `202` instead. The visit that settled the grant
- * pushes; with `interactionBinding` every later visit of the bound browser pushes again until the client continues.
+ * pushes; with `interactionBinding` every later visit of the bound browser pushes again: an approval until the client
+ * continues, a denial until the interaction expires.
  */
 const finishInteraction = (core: Core, request: Request, { id, nonce }: InteractionParams) =>
   Effect.gen(function* () {
@@ -400,7 +401,8 @@ const finishInteraction = (core: Core, request: Request, { id, nonce }: Interact
     if (decision === "PENDING") return yield* fail(401, "invalid_interaction", "interaction is not active");
 
     // A push that failed is never confirmed, so with a binding (nobody else can reach this point) every later visit of the
-    // bound browser repeats it until the client continues: `interact_ref` is single-use, a second delivery is harmless.
+    // bound browser repeats it: `interact_ref` is single-use, a second delivery is harmless. An approval stops when the
+    // client continues. A denial does not, as its continuation (`404`) leaves no trace, but ends with the interaction.
     const resend = hasInteractionBinding(core) && (grant.state === "APPROVED" || grant.state === "REJECTED");
 
     if ((moved || resend) && interaction.finish !== null) yield* pushFinish(core, found, interaction.finish);

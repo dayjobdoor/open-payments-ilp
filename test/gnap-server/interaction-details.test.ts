@@ -7,7 +7,18 @@ const details = (h: ServerHarness, nonce: string = SEED.nonce) =>
   Effect.runPromise(Effect.result(h.server.getInteraction({ interactId: SEED.interactId, nonce })));
 
 describe("getInteraction", () => {
-  it("shows what the owner decides on, and what was decided", async () => {
+  it.each([
+    ["ACCEPTED", "APPROVED"],
+    ["DENIED", "DENIED"],
+  ] as const)("shows a grant the owner left %s as %s", async (state, shown) => {
+    const h = await createServerHarness({ unvalidated: true });
+
+    await seedGrant(h, { state });
+
+    expect(await details(h)).toMatchObject({ _tag: "Success", success: { state: shown } });
+  });
+
+  it("shows what the owner decides on", async () => {
     const h = await createServerHarness({ unvalidated: true });
     const { grant } = await seedGrant(h, { state: "PENDING" });
     const shown = await details(h);
