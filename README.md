@@ -379,7 +379,8 @@ consent still stands, so do not start over: call it again with the same input af
 
 **A successful `finishPayment` does not prove that you were paid.** It is the answer of the *payer's* server, and a payer can name a
 wallet on a server of their own that reports a payment it never made. Before you hand over goods, ask the *receiver's* server:
-`client.incomingPayment.getPublic({ url: pending.incomingPayment })` and compare `receivedAmount` with the price. The money may arrive a
+`client.incomingPayment.getPublic({ url: pending.incomingPayment })` and compare `receivedAmount` with the price: value, currency and
+scale. Fix the price with a `receiveAmount`; with a `debitAmount` the receiver gets what is left after fees and exchange. The money may arrive a
 little after `finishPayment` returns, so ask again before giving up. `receivedAmount` is optional in the public answer: when it is
 missing, use `client.incomingPayment.get` with an incoming-payment `read` token. Take `pending` from your own storage, not from the browser, and do
 not use `payment.walletAddress` to identify the user: that server can put any wallet there.
@@ -403,6 +404,9 @@ or 5xx, or an unreadable `201`). They send that request once, also when the clie
 To settle the outcome, ask what the grant has spent: `client.outgoingPayment.getGrantSpentAmounts({ url: resourceServer, accessToken })`.
 Rhyza and Rafiki count a payment there when they accept it, not when it completes. Compare it with what the grant had spent before:
 nothing (`null` or `0`) after `finishPayment`, whose grant is new; for `payWithGrant`, the value you read before the call.
+**This only works with one payment at a time per grant:** read the value when every earlier payment under the grant has completed or
+failed, and make no other until this one is settled. Otherwise a payment that fails gives its amount back while this one adds its own, and the total
+looks unchanged although this one was made; or another payment raises it although this one was not.
 
 - **More than before:** the payment was made. Do not pay again.
 - **The same, and the quote has expired** (its `expiresAt`, from `client.quote.get({ url: quoteId, accessToken })`, passed a minute ago): it was not made,
@@ -428,13 +432,14 @@ import * as Effect from "effect/Effect";
 import { startPayment } from "open-payments-ilp/open-payments";
 
 const usd = (value: string) => ({ value, assetCode: "USD", assetScale: 2 });
+const price = usd("500");
 
 // On checkout: store `pending` server-side (it holds a credential) and send the user to `redirect`.
 const { redirect, pending } = await Effect.runPromise(
   startPayment(client, {
     walletAddress: "https://wallet.example/alice",
     receiver: { walletAddress: "https://wallet.example/bob" },
-    amount: { debitAmount: usd("500") },
+    amount: { receiveAmount: price },
     finishUri: "https://shop.example/finish",
     limits: { debitAmount: usd("2000"), interval: "R/2026-12-01T00:00:00Z/P1M" },
   }),
@@ -443,16 +448,20 @@ const { redirect, pending } = await Effect.runPromise(
 
 ```ts
 import * as Effect from "effect/Effect";
-import { finishPayment, payWithGrant } from "open-payments-ilp/open-payments";
+import { finishPayment, isSameAsset, payWithGrant } from "open-payments-ilp/open-payments";
 
 // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`, marked as used before this call:
 const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
 // `payment` is the word of the payer's server. Hand over the goods once the receiver's server has the price:
 const { receivedAmount } = await Effect.runPromise(client.incomingPayment.getPublic({ url: pending.incomingPayment }));
-const paid = receivedAmount !== undefined && BigInt(receivedAmount.value) >= 500n;
+const paid =
+  receivedAmount !== undefined &&
+  isSameAsset(receivedAmount, price) &&
+  BigInt(receivedAmount.value) >= BigInt(price.value);
 
-// Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
+// Later, under the same mandate, one payment at a time. After a `payment-outcome-unknown`, `before` tells whether
+// this payment was made:
 const before = await Effect.runPromise(
   client.outgoingPayment.getGrantSpentAmounts({ url: pending.resourceServer, accessToken: accessToken.value }),
 );
@@ -461,7 +470,7 @@ const next = await Effect.runPromise(
     walletAddress: pending.walletAddress,
     accessToken: accessToken.value,
     receiver: { walletAddress: "https://wallet.example/bob" },
-    amount: { debitAmount: usd("500") },
+    amount: { receiveAmount: price },
   }),
 );
 ```

@@ -401,7 +401,8 @@ export function startPayment(
  *
  * Call it once per `pending`: a repeat (a reloaded page) fails with `http`, like a refusal, although the first call paid.
  * Success is the word of the *sender's* server, which a payer can run themselves: before you hand anything over, read
- * `receivedAmount` of `pending.incomingPayment` at the receiver's server (`incomingPayment.getPublic`, or `get` with a token).
+ * `receivedAmount` of `pending.incomingPayment` at the receiver's server (`incomingPayment.getPublic`, or `get` with a token)
+ * and compare value, currency and scale.
  * Keep `accessToken` to pay again under the same grant with {@link payWithGrant}. A redirect with
  * `result=grant_rejected` (Rafiki) has nothing to finish; after a denial at Rhyza this fails with `http` `401`.
  */
@@ -511,7 +512,8 @@ export function finishPayment(
  * Pays again under a grant already obtained (a mandate): resolves the receiver's incoming payment, quotes and creates
  * the outgoing payment with `accessToken`. The resource server refuses a payment beyond the grant's limits (`http`).
  * Every call quotes anew, so after `payment-outcome-unknown` check what the grant has spent before calling
- * again: a second call can pay twice.
+ * again: a second call can pay twice. That check needs one payment at a time per grant: read what it has spent before
+ * the call, once every earlier payment has completed or failed.
  */
 export function payWithGrant(
   client: AuthenticatedClient,

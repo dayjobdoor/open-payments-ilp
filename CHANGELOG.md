@@ -10,7 +10,7 @@ releases may contain breaking changes.
   `finishPayment` and `payWithGrant` fail with the new reason `payment-outcome-unknown` instead of `transport`, `http` or
   `validation`. `finishPayment` used to cancel the grant and the README said to start over, which paid a second time. The
   error, a `PaymentOutcomeUnknownError` (still an `OpenPaymentsError`), names the `quoteId`, its `cause` is the former error, and `finishPayment` keeps the grant and hands it over as
-  `error.grant` (credentials, left out of logs). Read what the grant has spent before paying again; the README says how. If you match on
+  `error.grant` (credentials, left out of logs). Read what the grant has spent before paying again; the README says how, and that it takes one payment at a time per grant. If you match on
   those reasons around these two functions, add the new one.
 - **Double payment (`/open-payments`, `/plain/open-payments`)**: `finishPayment` and `payWithGrant` no longer repeat the
   request that creates the payment on a client with `retry.retryNonIdempotent`. When the answer to the first attempt was
@@ -19,7 +19,7 @@ releases may contain breaking changes.
   server sent, `javascript:` and `data:` included, and the payer chooses that server. Anything but `https:` (`http:` for localhost, or
   when the authorisation server is itself `http:`) now fails with `validation` and the grant is cancelled.
 - README: a successful `finishPayment` is the word of the payer's server, not proof of payment. Check `receivedAmount` of the
-  incoming payment at the receiver's server before handing over goods. **If you run a shop with this flow, check that you do.** Also,
+  incoming payment at the receiver's server (value, currency and scale) before handing over goods. **If you run a shop with this flow, check that you do.** Also,
   set a `urlPolicy` when users type in their wallet address.
 - `startPayment`: a `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost (unless the
   authorisation server is itself `http:`), and `limits`

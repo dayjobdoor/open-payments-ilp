@@ -53,6 +53,7 @@ import {
   addAmounts,
   createUnauthenticatedClient,
   finishPayment,
+  isSameAsset,
   parseAmountValue,
   payWithGrant,
   startPayment,
@@ -241,13 +242,14 @@ describe("README examples", () => {
 
     // README begin
     const usd = (value: string) => ({ value, assetCode: "USD", assetScale: 2 });
+    const price = usd("500");
 
     // On checkout: store `pending` server-side (it holds a credential) and send the user to `redirect`.
     const { redirect, pending } = await Effect.runPromise(
       startPayment(client, {
         walletAddress: "https://wallet.example/alice",
         receiver: { walletAddress: "https://wallet.example/bob" },
-        amount: { debitAmount: usd("500") },
+        amount: { receiveAmount: price },
         finishUri: "https://shop.example/finish",
         limits: { debitAmount: usd("2000"), interval: "R/2026-12-01T00:00:00Z/P1M" },
       }),
@@ -264,9 +266,13 @@ describe("README examples", () => {
     const { receivedAmount } = await Effect.runPromise(
       client.incomingPayment.getPublic({ url: pending.incomingPayment }),
     );
-    const paid = receivedAmount !== undefined && BigInt(receivedAmount.value) >= 500n;
+    const paid =
+      receivedAmount !== undefined &&
+      isSameAsset(receivedAmount, price) &&
+      BigInt(receivedAmount.value) >= BigInt(price.value);
 
-    // Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
+    // Later, under the same mandate, one payment at a time. After a `payment-outcome-unknown`, `before` tells whether
+    // this payment was made:
     const before = await Effect.runPromise(
       client.outgoingPayment.getGrantSpentAmounts({ url: pending.resourceServer, accessToken: accessToken.value }),
     );
@@ -275,7 +281,7 @@ describe("README examples", () => {
         walletAddress: pending.walletAddress,
         accessToken: accessToken.value,
         receiver: { walletAddress: "https://wallet.example/bob" },
-        amount: { debitAmount: usd("500") },
+        amount: { receiveAmount: price },
       }),
     );
     // README end
