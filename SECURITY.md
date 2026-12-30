@@ -4,7 +4,7 @@
 
 ## Supported versions
 
-Only the latest `beta` release, currently `0.1.0-beta.5` (see `npm view open-payments-ilp dist-tags`). Fixes ship as a new prerelease. Install `open-payments-ilp@beta`: `latest` is moved by hand after a release, so it can lag behind `beta`.
+Only the latest `beta` release, currently `0.1.0-beta.6` (see `npm view open-payments-ilp dist-tags`). Fixes ship as a new prerelease. Install `open-payments-ilp@beta`: `latest` is moved by hand after a release, so it can lag behind `beta`.
 
 ## Reporting a vulnerability
 

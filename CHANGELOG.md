@@ -3,7 +3,7 @@
 This project follows [semantic versioning](https://semver.org/). While the major version is `0`, minor
 releases may contain breaking changes.
 
-## Unreleased
+## 0.1.0-beta.6 (2026-12-30)
 
 - **Double payment (`/open-payments`, `/plain/open-payments`)**: when the request that creates the outgoing payment was sent
   but its outcome is unknown (connection lost, timeout, `408`, 5xx or unreadable `201`),
