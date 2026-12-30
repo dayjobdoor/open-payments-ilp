@@ -260,6 +260,12 @@ describe("README examples", () => {
     // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`, marked as used before this call:
     const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
 
+    // `payment` is the word of the payer's server. Hand over the goods once the receiver's server has the price:
+    const { receivedAmount } = await Effect.runPromise(
+      client.incomingPayment.getPublic({ url: pending.incomingPayment }),
+    );
+    const paid = receivedAmount !== undefined && BigInt(receivedAmount.value) >= 500n;
+
     // Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
     const before = await Effect.runPromise(
       client.outgoingPayment.getGrantSpentAmounts({ url: pending.resourceServer, accessToken: accessToken.value }),
@@ -275,6 +281,7 @@ describe("README examples", () => {
     // README end
 
     expect(payment.walletAddress).toBe("https://wallet.example/alice");
+    expect(paid).toBe(true);
     expect(before.spentDebitAmount).toEqual(usd("500"));
     expect(next.grantSpentDebitAmount).toEqual(usd("1000"));
   });

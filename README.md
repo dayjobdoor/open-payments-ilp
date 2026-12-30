@@ -71,7 +71,7 @@ packed build on Node 20.19.3 and 22.13.0 too. `engines` is not set because the r
   `APIError` from its consent endpoints (the GNAP protocol routes answer with GNAP error bodies). Protocol strings (GNAP error `code`s, ILP error codes) are wire values and keep the protocol's spelling.
 - **Explicit time.** Anything that reads the current time takes `clock?: () => Date` (default `new Date()`):
   `verifyRequest`, `signWebhook`, `verifyWebhookSignature`, `isValidWebhookSignature`, `fetchIldcp`, the Open Payments clients (the
-  `created` of their signatures), `finishPayment` (a quote's `expiresAt`), `createGnapServer`, the `/better-auth` plugin and `/hono`. Pure codecs and helpers take
+  `created` of their signatures), `startPayment` and `finishPayment` (when the grant may be continued, a quote's `expiresAt`), `createGnapServer`, the `/better-auth` plugin and `/hono`. Pure codecs and helpers take
   the value itself: `expiresAt`, `serveIldcp({ now })`, `currentAccessIntervalStart(anchor, interval, now)` and
   `SignOptions.created` (the last two default to the current time).
 - **Tracing.** Each HTTP exchange is an Effect span: a call of the Open Payments clients (`open-payments GET`, one span
@@ -357,20 +357,24 @@ set to a `receiveAmount`; `receiver: { incomingPayment }` uses an existing one),
 `limits` (default: the quote's `debitAmount`; pass `debitAmount` or `receiveAmount` and an `interval` for a mandate that pays
 several times) plus quote `create`/`read`. A server that grants the outgoing payment without interaction gets that grant
 cancelled (best effort) and `startPayment` fails with `grant-not-approved`, as it does when a non-interactive grant comes
-back without an access token. A `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost, and `limits` with
+back without an access token. A `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost (unless the
+authorisation server is itself `http:`, for development), and `limits` with
 both amounts, fail with `invalid-request` before anything is created. It returns `{ redirect, pending }`: send the user to `redirect` (always `https:`, or `http:` for localhost
 or a development server that is itself `http:`; anything else the server sends fails with `validation`) and store `pending`
 (`PendingPayment`, plain JSON with a format version `v: 1`) until the finish request. **`pending` carries the grant's continue
 token**, a credential: keep it server-side or in a sealed cookie, and use it once (below). `finishPayment(client, { pending, interactRef, hash, clock })`
 checks, before anything is sent, that `pending` is a version 1 `PendingPayment` (`invalid-pending` for another version or a
 malformed value) and that the finish redirect's `hash` matches (`interaction-hash-mismatch`), waits until the grant may be continued
-(the server's `continue.wait`, five seconds after the start by default, so only a very quick user waits; more than ten seconds left fails with `grant-not-approved`), continues the grant
+(the server's `continue.wait`, five seconds after the start by default, so only a very quick user waits), continues the grant
 (`grant-not-approved` when no access token comes back), re-quotes when the stored quote's `expiresAt` is less than ten seconds
 away by `clock` (default `new Date()`), and creates the outgoing payment; it returns `{ payment, accessToken, continue }`. Any other
 failure once the token is there (reading the quote, quoting anew, a refused payment) cancels the grant (best effort) before
 the error is returned, and so does a continuation whose answer was lost, because it may have issued a token: the `interactRef` is spent, so
 the user starts over. (Rhyza replaces the continue token when it continues a grant, so after a lost answer it refuses that cancellation; the token
 nobody holds then expires on its own, after ten minutes by default.)
+
+When the server asked for a longer wait and more than ten seconds of it are left, `finishPayment` fails with `too-early`. Nothing was sent and the
+consent still stands, so do not start over: call it again with the same input after `pending.continueAt` (epoch milliseconds).
 
 **A successful `finishPayment` does not prove that you were paid.** It is the answer of the *payer's* server, and a payer can name a
 wallet on a server of their own that reports a payment it never made. Before you hand over goods, ask the *receiver's* server:
@@ -442,6 +446,10 @@ import { finishPayment, payWithGrant } from "open-payments-ilp/open-payments";
 
 // On `GET /finish?interact_ref=…&hash=…`, with the stored `pending`, marked as used before this call:
 const { payment, accessToken } = await Effect.runPromise(finishPayment(client, { pending, interactRef, hash }));
+
+// `payment` is the word of the payer's server. Hand over the goods once the receiver's server has the price:
+const { receivedAmount } = await Effect.runPromise(client.incomingPayment.getPublic({ url: pending.incomingPayment }));
+const paid = receivedAmount !== undefined && BigInt(receivedAmount.value) >= 500n;
 
 // Later, under the same mandate. After a `payment-outcome-unknown`, `before` tells whether this payment was made:
 const before = await Effect.runPromise(

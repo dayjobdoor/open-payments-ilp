@@ -379,6 +379,47 @@ describe("payment flow", () => {
     expect(network.incoming.size).toBe(0);
   });
 
+  it("refuses an http finishUri when the wallet names an authorisation server that is not a URL", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const client = network.clientWith(async (request) => {
+      const answer = await network.fetch(request);
+
+      return request.url === ALICE ? Response.json({ ...(await answer.json()), authServer: "not a url" }) : answer;
+    });
+
+    const error = await fail(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: "http://shop.test/finish",
+      }),
+    );
+
+    expect(error.reason).toBe("invalid-request");
+  });
+
+  it("creates no incoming payment when the sender's authorisation server refuses the quote grant", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const client = network.clientWith(async (request) =>
+      request.url === BASE_URL && (await request.clone().text()).includes('"quote"')
+        ? Response.json({ error: "request_denied" }, { status: 403 })
+        : network.fetch(request),
+    );
+
+    const error = await fail(
+      startPayment(client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+      }),
+    );
+
+    expect(error).toMatchObject({ reason: "http", status: 403 });
+    expect(network.incoming.size).toBe(0);
+  });
+
   it("still fails with grant-not-approved when revoking the grant issued without interaction fails", async () => {
     const network = await createPaymentNetwork([ALICE, BOB], { requiresInteraction: () => false });
     const refused: string[] = [];
@@ -432,6 +473,7 @@ describe("payment flow", () => {
         receiver: { walletAddress: BOB },
         amount: { debitAmount: usd("500") },
         finishUri: FINISH,
+        clock: network.clock.now,
       }),
     );
     const back = await network.consent(redirect);
@@ -454,6 +496,7 @@ describe("payment flow", () => {
         receiver: { walletAddress: BOB },
         amount: { debitAmount: usd("500") },
         finishUri: FINISH,
+        clock: network.clock.now,
       }),
     );
     const back = await network.consent(redirect);
@@ -509,6 +552,7 @@ describe("payment flow", () => {
         receiver: { walletAddress: BOB },
         amount: { debitAmount: usd("500") },
         finishUri: FINISH,
+        clock: network.clock.now,
       }),
     );
     const back = await network.consent(redirect);
@@ -697,13 +741,57 @@ describe("the wait before the grant is continued (RFC 9635 §3.1)", () => {
     expect(slept[0]).toEqual([left, 0]);
   });
 
-  it("fails rather than continue too early when the server asks for a longer wait than a request can take", async () => {
+  it("fails with too-early when the wait is longer than a request can take, and pays when called again later", async () => {
     const { pending, finish, continuations } = await quickUser(60);
 
     const error = await fail(finish(pending));
 
-    expect(error.reason).toBe("grant-not-approved");
+    expect(error.reason).toBe("too-early");
     expect(continuations()).toBe(0);
+
+    vi.setSystemTime(pending.continueAt!);
+    const { payment } = await run(finish(pending));
+
+    expect(payment.debitAmount).toEqual(usd("500"));
+  });
+
+  it("measures the wait with the caller's clock on both sides of the redirect", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+    const at = (time: string) => () => new Date(time);
+
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+        clock: at("2040-01-01T00:00:00Z"),
+      }),
+    );
+    const back = await network.consent(redirect);
+    const early = await fail(finishPayment(network.client, { pending, ...back, clock: at("2039-12-31T23:59:00Z") }));
+
+    expect(early.reason).toBe("too-early");
+    await run(finishPayment(network.client, { pending, ...back, clock: at("2040-01-01T00:00:05Z") }));
+    expect(network.outgoing.size).toBe(1);
+  });
+
+  it("stores no time to wait for when the clock answers an Invalid Date, so the payment can be finished", async () => {
+    const network = await createPaymentNetwork([ALICE, BOB]);
+
+    const { redirect, pending } = await run(
+      startPayment(network.client, {
+        walletAddress: ALICE,
+        receiver: { walletAddress: BOB },
+        amount: { debitAmount: usd("500") },
+        finishUri: FINISH,
+        clock: () => new Date(Number.NaN),
+      }),
+    );
+    const stored: PendingPayment = JSON.parse(JSON.stringify(pending));
+
+    await run(finishPayment(network.client, { pending: stored, ...(await network.consent(redirect)) }));
+    expect(network.outgoing.size).toBe(1);
   });
 
   it("finishes a pending payment stored before it knew the wait", async () => {
@@ -732,6 +820,7 @@ describe("a payment whose outcome is unknown", () => {
         receiver: { walletAddress: BOB },
         amount: { debitAmount: usd("500") },
         finishUri: FINISH,
+        clock: network.clock.now,
         ...(limits !== undefined && { limits }),
       }),
     );

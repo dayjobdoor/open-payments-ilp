@@ -34,6 +34,7 @@ export const createPaymentNetwork = async (
   const quotes = new Map<string, Quote>();
   const spent = new Map<string, bigint>();
   const outgoing = new Map<string, object>();
+  const received = new Map<string, bigint>();
   /** `METHOD url` of every request any server received, in order. */
   const requests: Array<string> = [];
   let next = 0;
@@ -79,6 +80,11 @@ export const createPaymentNetwork = async (
         createdAt: now.toISOString(),
         methods: [{ type: "ilp", ilpAddress: "test.rs.receiver", sharedSecret: "c2VjcmV0" }],
       });
+    }
+
+    // The public answer, for a reader without a token. Money arrives at once here.
+    if (request.method === "GET" && incoming.has(request.url)) {
+      return json(200, { authServer: BASE_URL, receivedAmount: usd((received.get(request.url) ?? 0n).toString()) });
     }
 
     if (request.method === "POST" && request.url === `${RS}/quotes`) {
@@ -150,6 +156,7 @@ export const createPaymentNetwork = async (
       };
 
       outgoing.set(id, payment);
+      received.set(quote.receiver, (received.get(quote.receiver) ?? 0n) + BigInt(quote.receiveAmount.value));
 
       return json(201, { ...payment, grantSpentDebitAmount: usd(total.toString()) });
     }

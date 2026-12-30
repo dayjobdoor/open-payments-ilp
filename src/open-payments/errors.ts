@@ -30,7 +30,8 @@ export type OpenPaymentsErrorReason =
    * credentials or a fragment or is refused by `urlPolicy` (which includes a policy that throws), an access token that
    * is empty or cannot be sent as an HTTP header value, a `requestTimeoutMs` that is not an integer from 0 to 2147483647, or
    * a `maxResponseBytes`, `retry.baseDelayMs` or `retry.maxDelayMs` that is not a finite number of at least 0.
-   * `startPayment`: a `finishUri` that is not an absolute URI without fragment, or is `http:` on another host than localhost.
+   * `startPayment`: a `finishUri` that is not an absolute URI without fragment, or is `http:` on another host than
+   * localhost while the authorisation server is not `http:` itself; `limits` with both amounts.
    */
   | "invalid-request"
   /** Returned by the amount helpers (`parseAmountValue`, `compareAmounts`, `addAmounts`, …): a value out of range or malformed, or assets differ. */
@@ -44,6 +45,11 @@ export type OpenPaymentsErrorReason =
   | "invalid-pending"
   /** `finishPayment`: the finish redirect's `hash` does not match the pending payment; the grant was not continued. */
   | "interaction-hash-mismatch"
+  /**
+   * `finishPayment`: the authorisation server asked to wait for more than ten seconds longer (`continue.wait`). Nothing
+   * was sent and the user's consent still stands: call it again with the same input after `pending.continueAt`.
+   */
+  | "too-early"
   /**
    * The payment flow got no usable grant: a non-interactive grant asked for interaction or came without an access
    * token, the outgoing-payment grant did not ask for interaction, or its continuation came back without an access token.

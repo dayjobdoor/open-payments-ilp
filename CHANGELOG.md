@@ -21,7 +21,8 @@ releases may contain breaking changes.
 - README: a successful `finishPayment` is the word of the payer's server, not proof of payment. Check `receivedAmount` of the
   incoming payment at the receiver's server before handing over goods. **If you run a shop with this flow, check that you do.** Also,
   set a `urlPolicy` when users type in their wallet address.
-- `startPayment`: a `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost, and `limits`
+- `startPayment`: a `finishUri` that is not absolute, has a fragment or is `http:` on a host other than localhost (unless the
+  authorisation server is itself `http:`), and `limits`
   with both amounts, fail with `invalid-request` before an incoming payment is created. Rhyza accepts such a `finishUri`: if
   yours is `http:` on a public host, move it to `https:` (RFC 9635 §2.5.2.1).
 - `/ilp` `postPrepare`, `/hono` and `/gnap/server` (client key and wallet address lookups, the finish push): their timeout
@@ -34,7 +35,11 @@ releases may contain breaking changes.
   authorisation server may have issued an outgoing-payment token that nobody would hold.
 - `finishPayment` sits out the server's `continue.wait` (five seconds when it names none, RFC 9635 §3.1) before it continues the
   grant. Rhyza refused a user who approved within five seconds with `400 too_fast`. `PendingPayment` has a new optional
-  member, `continueAt`; values stored by an earlier release still work.
+  member, `continueAt`; values stored by an earlier release still work. With more than ten seconds left it sends nothing and fails with
+  the new reason `too-early`: call it again later. The wait is measured with `clock`, which `startPayment` now takes too; if you
+  pass one to `finishPayment`, pass it to both.
+- `startPayment` asks for the quote grant before it creates the incoming payment: a server that refuses the grant no longer
+  leaves an unused incoming payment behind.
 - `finishPayment`: a stored quote with less than ten seconds left is made anew. It expired on the way, or on a server whose clock
   was ahead, and the refused payment cancelled the grant: the user had to consent again.
 - README: call `finishPayment` once per `pending`. A second call (a reloaded finish page) fails like a refusal although the

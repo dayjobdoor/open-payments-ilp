@@ -1,4 +1,3 @@
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -90,6 +89,10 @@ export interface StartPaymentInput {
    * interval). Without a `debitAmount` or `receiveAmount` here, the grant is limited to the quote's `debitAmount`.
    */
   readonly limits?: AccessOutgoingLimits;
+  /**
+   * Time source for `pending.continueAt`. Defaults to `new Date()`. Give {@link finishPayment} one that agrees with it.
+   */
+  readonly clock?: () => Date;
 }
 
 /** Input of {@link finishPayment}: the stored pending payment and the finish redirect's query parameters. */
@@ -99,7 +102,7 @@ export interface FinishPaymentInput {
   readonly interactRef: string;
   /** `hash` of the finish redirect. */
   readonly hash: string;
-  /** Time source for the quote's `expiresAt`. Defaults to `new Date()`. */
+  /** Time source for the quote's `expiresAt` and `pending.continueAt`. Defaults to `new Date()`. */
   readonly clock?: () => Date;
 }
 
@@ -256,7 +259,7 @@ const invalidStart = (description: string): OpenPaymentsError =>
 
 /** `isSecureUri`, or `http:` at an `http:` authorisation server: only a client with `useHttp` gets an answer from one. */
 const isBrowserUri = (uri: string, authServer: string): boolean =>
-  isSecureUri(uri) || (URL.canParse(uri) && [uri, authServer].every((url) => new URL(url).protocol === "http:"));
+  isSecureUri(uri) || [uri, authServer].every((url) => URL.canParse(url) && new URL(url).protocol === "http:");
 
 const grantLimits = (limits: AccessOutgoingLimits | undefined, quote: Quote): AccessOutgoingLimits =>
   limits !== undefined && (limits.debitAmount !== undefined || limits.receiveAmount !== undefined)
@@ -281,7 +284,7 @@ export function startPayment(
   input: StartPaymentInput,
 ): Effect.Effect<{ readonly redirect: string; readonly pending: PendingPayment }, OpenPaymentsError> {
   return Effect.gen(function* () {
-    const { finishUri, limits } = input;
+    const { finishUri, limits, clock = () => new Date() } = input;
 
     // Not left to the authorisation server: one that refuses these does so once an incoming payment nobody will use
     // exists, and Rhyza accepts any `finishUri`, `http:` ones that would carry `interact_ref` in the clear included.
@@ -297,14 +300,17 @@ export function startPayment(
     const sender = yield* client.walletAddress.get({ url: input.walletAddress });
 
     if (new URL(finishUri).protocol === "http:" && !isBrowserUri(finishUri, sender.authServer)) {
-      return yield* Effect.fail(invalidStart("finishUri must use https (http is only allowed for localhost)"));
+      return yield* Effect.fail(
+        invalidStart("finishUri must use https (http is only allowed for localhost or with an http authServer)"),
+      );
     }
 
-    const incomingPayment = yield* resolveIncomingPayment(client, input.receiver, input.amount);
+    // Before the incoming payment: a server that refuses this must not leave one behind that nobody will use.
     const quoteToken = yield* nonInteractiveToken(client, sender.authServer, {
       type: "quote",
       actions: ["create", "read"],
     });
+    const incomingPayment = yield* resolveIncomingPayment(client, input.receiver, input.amount);
     const payer: Payer = {
       walletAddress: sender.id,
       resourceServer: sender.resourceServer,
@@ -356,6 +362,8 @@ export function startPayment(
       );
     }
 
+    const continueAt = clock().getTime() + (grant.continue.wait ?? DEFAULT_WAIT_SECONDS) * 1000;
+
     return {
       redirect: grant.interact.redirect,
       pending: {
@@ -366,7 +374,8 @@ export function startPayment(
         quoteId: quote.id,
         continueUri: grant.continue.uri,
         continueToken: grant.continue.access_token.value,
-        continueAt: (yield* Clock.currentTimeMillis) + (grant.continue.wait ?? DEFAULT_WAIT_SECONDS) * 1000,
+        // Not a NaN of an Invalid Date: JSON would store it as `null`, which the finish refuses after the user consented.
+        ...(Number.isFinite(continueAt) && { continueAt }),
         clientNonce,
         finishNonce: grant.interact.finish,
         grantEndpoint: sender.authServer,
@@ -378,13 +387,18 @@ export function startPayment(
 
 /**
  * Second half of the flow, on the finish redirect: checks that `pending` is a {@link PendingPayment} of this version
- * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, sits out what is left of the
- * server's `continue.wait` (five seconds after the start by default; more than ten seconds left is `grant-not-approved`, with nothing sent), continues the grant with
- * `interactRef` (`grant-not-approved` when no access token comes back), re-quotes
- * with the granted token when the stored quote's `expiresAt` is less than ten seconds away, and creates the outgoing payment. When the
- * continuation's answer is lost, or, with the token, reading the quote, the re-quote or the payment fails, the grant is
- * revoked (best effort) before the error is returned: `interactRef` is spent, so start over. Do not start over on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with
- * the {@link PaymentOutcomeUnknownError}, next to the `quoteId`: what the grant has spent (`outgoingPayment.getGrantSpentAmounts`) tells.
+ * (`invalid-pending`) and `hash` (`interaction-hash-mismatch`), both before anything is sent, sits out what is left of
+ * the server's `continue.wait` (five seconds after the start by default), continues the grant with `interactRef`
+ * (`grant-not-approved` when no access token comes back), re-quotes with the granted token when the stored quote's
+ * `expiresAt` is less than ten seconds away, and creates the outgoing payment. With more than ten seconds of the wait
+ * left it fails with `too-early` and sends nothing: call it again with the same input after `pending.continueAt`.
+ *
+ * When the continuation's answer is lost, or, with the token, reading the quote, the re-quote or the payment fails, the
+ * grant is revoked (best effort) before the error is returned: `interactRef` is spent, so start over. Do not start over
+ * on `payment-outcome-unknown`: the payment may exist, so the grant is kept and comes with the
+ * {@link PaymentOutcomeUnknownError}, next to the `quoteId`: what the grant has spent
+ * (`outgoingPayment.getGrantSpentAmounts`) tells.
+ *
  * Call it once per `pending`: a repeat (a reloaded page) fails with `http`, like a refusal, although the first call paid.
  * Success is the word of the *sender's* server, which a payer can run themselves: before you hand anything over, read
  * `receivedAmount` of `pending.incomingPayment` at the receiver's server (`incomingPayment.getPublic`, or `get` with a token).
@@ -430,10 +444,16 @@ export function finishPayment(
       );
     }
 
-    const left = (pending.continueAt ?? 0) - (yield* Clock.currentTimeMillis);
+    const left = (pending.continueAt ?? 0) - clock().getTime();
 
     if (left > MAX_WAIT_MS) {
-      return yield* Effect.fail(notApproved(`The grant may only be continued in ${Math.ceil(left / 1000)} s`));
+      return yield* Effect.fail(
+        new OpenPaymentsError({
+          reason: "too-early",
+          message: "Too early to continue the grant",
+          description: `The grant may only be continued in ${Math.ceil(left / 1000)} s`,
+        }),
+      );
     }
 
     // Continuing earlier is forbidden, and refused with `too_fast`: a user who approves within seconds gets here in time.
